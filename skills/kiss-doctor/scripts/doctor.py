@@ -343,12 +343,15 @@ CODEGRAPH_MIN = (1, 6, 4)   # rules/codegraph.md's blind-spot list is checked on
 
 
 def check_index(repo):
-    """A WARN when `codegraph status -j` says the repo's index needs a rebuild (a CodeGraph upgrade changed its extraction)."""
+    """A WARN when `codegraph status -j` says the repo's index needs a rebuild: its own flag (a CodeGraph upgrade changed
+    its extraction), or an index an older CodeGraph built (1.6.5 and 1.6.6 ask for `codegraph index` with the flag false)."""
     try:
         status = json.loads(run(["codegraph", "status", "-j", repo])) if repo and shutil.which("codegraph") else {}
     except ValueError:
         status = {}
-    if isinstance(status, dict) and (status.get("index") or {}).get("reindexRecommended") is True:
+    index = (status.get("index") or {}) if isinstance(status, dict) else {}
+    built, now = index.get("builtWithVersion"), status.get("version") if index else None
+    if index.get("reindexRecommended") is True or built and now and built != now:
         where = status.get("projectPath") or repo                        # a worktree's status reads its main checkout's index
         return [("WARN", "device", 'the CodeGraph index of %s needs a rebuild: run codegraph index "%s"' % (where, where), "Tools you need")]
     return []
@@ -1411,7 +1414,12 @@ def selftest():
             assert not os.path.isdir(os.path.join(repo, ".codegraph"))
             for status, warns in (({"initialized": True, "index": {"reindexRecommended": True}}, 1),
                                   ({"initialized": True, "index": {"reindexRecommended": False}}, 0),
-                                  ({"initialized": False, "projectPath": repo}, 0)):
+                                  ({"initialized": False, "projectPath": repo}, 0),
+                                  # `codegraph status -j` (1.6.6) over an index 1.6.4 built: the flag stays false
+                                  ({"initialized": True, "version": "1.6.6", "index": {"builtWithVersion": "1.6.4",
+                                                                                     "reindexRecommended": False}}, 1),
+                                  ({"initialized": True, "version": "1.6.6", "index": {"builtWithVersion": "1.6.6",
+                                                                                     "reindexRecommended": False}}, 0)):
                 fake_cg("1.6.4", status)
                 cg = [r for r in check_index(repo) if r[0] == "WARN"]
                 assert len(cg) == warns, (status, cg)

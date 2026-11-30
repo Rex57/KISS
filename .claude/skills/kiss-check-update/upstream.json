@@ -147,7 +147,7 @@
       "package": "@colbymchenry/codegraph",
       "github": "colbymchenry/codegraph",
       "tool": "codegraph",
-      "version": "1.6.4",
+      "version": "1.6.6",
       "commands": {
         "explore": [
           "-p"
@@ -185,7 +185,7 @@
     },
     {
       "name": "claude-code-mods",
-      "build": "2.1.330"
+      "build": "2.1.332"
     }
   ]
 }
