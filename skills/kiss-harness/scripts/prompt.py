@@ -52,9 +52,9 @@ BOTH = ("Do the fix round above first, then build the tickets the continue line 
 RECHECK_ONLY = "Do only the recheck below: the prompt above is your standing rules; end with the recheck's json block."
 ROLES = ("implementer", "reviewer")
 # a line that orders the run of the full check (5.3), not one that only names the check a failure came from
-# at a line's or a clause's start: after a list mark, an id ("F2:"), ":", ";", ",", "then" or "and"
-FULL_CHECK_ORDER = re.compile(r"(?:^|[:;,]|\bthen\b|\band\b)\s*(?:[-*]\s+|\d+[.)]\s+)?(?:[A-Z]+-?\d+:\s*)?"
-                              r"(?:re-?run|run|start|through)\s+the\s+full check\b", re.I | re.M)
+# at a line's or a clause's start: after a list mark, an id ("F2:"), ":", ";", ",", "then", "and" or "please"
+FULL_CHECK_ORDER = re.compile(r"(?:^|[:;,]|\bthen\b|\band\b|\bplease\b)\s*(?:[-*]\s+|\d+[.)]\s+)?(?:[A-Z]+-?\d+:\s*)?"
+                              r"(?:re-?run|run|start|through)\s+(?:(?:the|a)\s+)?full check\b", re.I | re.M)
 FILES = {"severity": ("FINDINGS", "review-{}.md"), "fix": ("FINDINGS", "fix-{}.md"), "recheck": ("ANSWER", "answer-{}.md")}
 
 
@@ -584,7 +584,10 @@ def selftest():
                             ("## Full check failures (from the full check at abc1234)\n- F4: test_clock fails: fix the bound", False),
                             ("- F5: test_a failed in the full check; fix its bound", False), ("Run the full check.", True),
                             ("- F2: the test run by the full check fails on a slow disk", False),
-                            ("- F4: the selftest that runs through the full check container failed", False)):
+                            ("- F4: the selftest that runs through the full check container failed", False),
+                            # the old regex's (e34418c) true cases that 3ecbe92 lost: no "the", "a", and "please" before the order
+                            ("- F1: rerun full check after the fix", True), ("- F2: fix the bound, then run a full check", True),
+                            ("- F3: please run the full check after the fix", True)):
             with open(os.path.join(R, "fix-5.md"), "w") as f:
                 f.write(body)
             e = io.StringIO()
