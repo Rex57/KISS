@@ -49,6 +49,7 @@ BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of sec
 HANDOFF_STEPS = ("2", "3", "4")
 BOTH = ("Do the fix round above first, then build the tickets the continue line names; end with one message that holds "
         "both reports, the fix round's first.")
+RECHECK_ONLY = "Do only the recheck below: the prompt above is your standing rules; end with the recheck's json block."
 ROLES = ("implementer", "reviewer")
 # a line that orders the run of the full check (5.3), not one that only names the check a failure came from
 FULL_CHECK_ORDER = re.compile(r"\b(?:re-?run|run|start|through)\b[^.;:\n]{0,20}\bfull check\b", re.I)
@@ -239,7 +240,7 @@ def handoff(R, keys, call, now=time.time):
             sys.exit(f"handoff: missing {p}")
         call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
         return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
-                          f"Your last findings: {p}", "", prompt("recheck", R, call, now)])
+                          f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import tickets   # here, not at the top: tickets.py imports this file
     try:
@@ -550,7 +551,9 @@ def selftest():
                 f.write(body)
         rh = at("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
         parts = [rh.index(x) for x in ("You review Run 9: the commits abc..b3", f"Read `{R}/progress.md` first: it is the record of the work so far.",
-                                        f"Your last findings: {R}/review-2.md", "The implementer answered round 2 of your findings")]
+                                        f"Your last findings: {R}/review-2.md",
+                                        "Do only the recheck below: the prompt above is your standing rules; end with the recheck's json block.",
+                                        "The implementer answered round 2 of your findings")]
         assert parts == sorted(parts) and "ANSWER-TWO" in rh and "a2..b3" in rh, rh[:300]
         assert not re.search(r"\$[A-Z_]+", rh), "no $NAME left"
         for name in ("review-2.md", "answer-2.md"):                         # each missing file is named
