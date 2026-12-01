@@ -156,8 +156,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`).
    Recheck findings that are all low and touch no guard, data or owner rule open no new fix round: they join the merge
    gate's kiss-mini offer.
-   Before each one, the context check of step 5: a marked implementer or reviewer is replaced by the handoff (a new
-   implementer gets `prompt.py handoff R ROUND=<n>`: its standing rules, then this round's fix prompt).
+   Before each one, the context check of step 5: a marked implementer or reviewer is replaced by the handoff (both forms,
+   `ROLE=reviewer` and the implementer's with open tickets: the handoff paragraph of `references/agents.md`).
    At most 2 fix rounds per review and 3 per run; then a gate. A fix that touches no guard, data or owner rule (a
    full-check failure, a low finding a recheck finds inside the lines of the round's own fix) passes the cap with no
    gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
