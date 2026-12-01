@@ -583,7 +583,8 @@ INSTALL = [
      "agents": {"claude": ["write {kiss}/rules/codegraph.md to {copy}"]}},
     {"key": "rule-move", "what": "move the CodeGraph section of {file} to {copy}", "source": "https://github.com/Rex57/KISS (rules/codegraph.md)",
      "changes": 'writes {copy}, a copy of rules/codegraph.md; removes the lines of {file} from "{first}" to {until}, after a backup'
-                " beside the file; your own lines inside that section are lost, and kept in the backup; start a new session for it to load",
+                " beside the file; your own lines inside that section are lost, and kept in the backup; start a new session for it to load"
+                "; Claude Code loads ~/.claude/rules/*.md by itself, so no @ line is added (an @ import of it too would load the rule twice)",
      "agents": {"claude": ["move the CodeGraph section of {file} to {copy} with {kiss}/rules/codegraph.md"]}},
     {"key": "rule-replace", "what": "replace the CodeGraph section of {file}", "source": "https://github.com/Rex57/KISS (rules/codegraph.md)",
      "changes": 'replaces the lines of {file} from "{first}" to {until} with all of rules/codegraph.md, after a backup'
@@ -1535,6 +1536,8 @@ def selftest():
             mine = rule_items()
             assert len(mine) == 1 and mine[0]["what"] == "move the CodeGraph section of %s to %s" % (os.path.realpath(main_md), copy), mine
             assert copy in mine[0]["changes"] and os.path.realpath(main_md) in mine[0]["changes"] and "backup" in mine[0]["changes"] and "start a new session" in mine[0]["changes"], mine
+            assert mine[0]["changes"].endswith("; Claude Code loads ~/.claude/rules/*.md by itself, so no @ line is added (an @ import"
+                                               " of it too would load the rule twice)"), mine[0]["changes"]   # run 12, scope 3.2
             lines, ok, *_ = apply(mine, "all")
             backups = glob.glob(main_md + ".kiss-backup-*")
             assert ok and whole(copy) == real and whole(main_md) == "# Me\n\nabove\n\n## Mine\nbelow\n", (lines, whole(main_md))
