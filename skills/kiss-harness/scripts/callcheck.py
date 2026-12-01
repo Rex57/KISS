@@ -251,6 +251,7 @@ def selftest():
     selftest_moved()
     selftest_moved_resigned()
     selftest_limit()
+    selftest_real_process()
     selftest_languages()
     print("callcheck selftest ok")
     return 0
@@ -367,6 +368,48 @@ def selftest_limit():
         assert "[grep only] b.py:2  slow()" in free and "stopped after" not in free, free
     finally:
         shutil.rmtree(W)
+
+
+def selftest_real_process():
+    """D13 with a real process: a stub `codegraph` first on PATH sleeps 30 s for `slow`; for `enclosing` it prints at once
+    the output of a real `codegraph callers -p <W> -j -l 2000 enclosing` (CodeGraph 1.6.6, run 12's worktree; one caller
+    and one edge kept). With a limit of 2 s, slow prints D13's stop line, enclosing is checked and printed, under 15 s."""
+    import shutil, tempfile
+    real = {"symbol": "enclosing", "filteredOut": False, "definitions": [{
+        "definition": {"name": "enclosing", "kind": "function", "filePath": "skills/kiss-harness/scripts/cgcallers.py", "startLine": 66,
+                       "id": "function:84c85ff365cf906d479239fdc45515ec", "qualifiedName": "enclosing", "language": "python"},
+        "roots": ["function:84c85ff365cf906d479239fdc45515ec"],
+        "callers": [{"id": "function:2df807abe81733f71eacf8dbded24d24", "name": "many", "kind": "function",
+                     "filePath": "skills/kiss-harness/scripts/cgcallers.py", "startLine": 391, "relationships": ["calls"],
+                     "lines": [497, 519], "recursive": False}],
+        "edges": [{"source": "function:2df807abe81733f71eacf8dbded24d24", "target": "function:84c85ff365cf906d479239fdc45515ec",
+                   "kind": "calls", "metadata": {"confidence": 0.9, "resolvedBy": "exact-match", "refName": "enclosing"},
+                   "line": 497, "column": 61, "provenance": None}], "total": 2, "limit": 2000, "truncated": False}],
+        "total": 2, "limit": 2000, "truncated": False}
+    W = repo({"s.py": "def slow():\n    return 1\n", "q.py": "def enclosing():\n    return 2\n"}, {"s.py": "X = 1\n", "q.py": "Y = 2\n"})
+    bin_ = tempfile.mkdtemp()
+    with open(os.path.join(bin_, "enclosing.json"), "w") as f:
+        json.dump(real, f)
+    with open(os.path.join(bin_, "codegraph"), "w") as f:      # exec: the timeout kills the sleep itself, no child holds the pipe
+        f.write('#!/bin/sh\ncase "$1" in\n'
+                'status) printf \'{"initialized": true, "projectPath": "%s", "worktreeMismatch": null}\' "$3" ;;\n'
+                'sync) echo "Already up to date" ;;\nfiles) echo "[]" ;;\n'
+                'callers) for a; do last=$a; done\n  [ "$last" = slow ] && exec sleep 30\n  cat "$(dirname "$0")/$last.json" ;;\nesac\n')
+    os.chmod(os.path.join(bin_, "codegraph"), 0o755)
+    path = os.environ.get("PATH", "")
+    os.environ["PATH"] = bin_ + os.pathsep + path
+    try:
+        began = time.monotonic()
+        out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, servers={}, limit=2), limit=2)
+        took = time.monotonic() - began
+        assert cgcallers.STOP % ("slow", 2) in out.splitlines(), out
+        block = out[out.index("== removed: enclosing"):]
+        assert "definition  skills/kiss-harness/scripts/cgcallers.py:66  function enclosing" in block, out
+        assert "[cg only  ] skills/kiss-harness/scripts/cgcallers.py:497  many" in block, out
+        assert took < 15, took                                  # a backstop: the guard is the stop line
+    finally:
+        os.environ["PATH"] = path
+        shutil.rmtree(W), shutil.rmtree(bin_)
 
 
 def selftest_moved():
