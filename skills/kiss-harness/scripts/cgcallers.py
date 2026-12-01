@@ -327,10 +327,11 @@ def lsp_refs(W, defs, text, servers, clock, limit=LSP_LIMIT):
     return refs, notes
 
 
-def run(cmd, cwd):
-    """stdout; on a failure also the exit code and stderr, so the output says why."""
+def run(cmd, cwd, timeout=None):
+    """stdout; on a failure also the exit code and stderr, so the output says why. Past `timeout` seconds,
+    subprocess.TimeoutExpired (many() turns it into the name's stop line)."""
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except OSError as e:
         return "exit 127: %s" % e
     return p.stdout if p.returncode == 0 else "%s\nexit %d: %s" % (p.stdout, p.returncode, p.stderr.strip())
@@ -380,6 +381,9 @@ def main(argv=None, cg=None, git=None, read=read_file, servers=SERVERS, clock=ti
     return 0
 
 
+STOP = "callcheck: %s: stopped after %d s, not compared: run cgcallers by hand"   # D13's line, its one home
+
+
 class Stopped(Exception):
     """A target past many()'s limit."""
 
@@ -389,8 +393,11 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
     server session for all. Returns (the refusal when W has no index of its own, else '', the sync line, [the text of
     each target, in order], [the LSP notes]); a target whose read fails gets a `[cgcallers failed]` line as its text, and
     one whose file scan passes `limit` seconds on `clock` (callcheck's D13) gets its stop line."""
-    runner = cg or (lambda args: run(["codegraph"] + args, W))
-    cg = lambda args: COLOUR.sub("", runner(args))        # FORCE_COLOR or CI puts colour codes in sync's line
+    runner = cg or (lambda args, timeout=None: run(["codegraph"] + args, W, timeout))
+    cg = lambda args, **kw: COLOUR.sub("", runner(args, **kw))   # FORCE_COLOR or CI puts colour codes in sync's line
+
+    def timed(args):                        # a name's codegraph call gets the time that name has left (D13)
+        return cg(args) if limit is None else cg(args, timeout=limit - (clock() - start))   # none left: TimeoutExpired at once
     index = other_index(runner(["status", "-j", W]), W)
     if index:                                             # a folder inside another checkout reads that one's index
         return ("codegraph: no index of its own in %s: `codegraph status` names %s; run `codegraph init \"%s\" </dev/null` first"
@@ -429,7 +436,7 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
         lines, start = [], clock() if limit is not None else 0   # no look at the clock without a limit (the LSP's own deadline)
         try:
             try:
-                found = json.loads(cg(["callers", "-p", W, "-j", "-l", "2000"] + (["-f", only] if only else []) + [name]) or "{}")
+                found = json.loads(timed(["callers", "-p", W, "-j", "-l", "2000"] + (["-f", only] if only else []) + [name]) or "{}")
             except json.JSONDecodeError:
                 found = {}
             if found.get("filteredOut"):
@@ -439,7 +446,7 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
                 lines.append("codegraph: no definition named %s in %s (check the name, the index: codegraph status \"%s\")" % (name, W, W))
             elif indexed is None:
                 try:
-                    indexed = [(f["path"], f.get("language", "")) for f in json.loads(cg(["files", "-p", W, "-j"]) or "[]")]
+                    indexed = [(f["path"], f.get("language", "")) for f in json.loads(timed(["files", "-p", W, "-j"]) or "[]")]
                 except json.JSONDecodeError:
                     indexed = []
             word = name.rsplit(".", 1)[-1]           # Class.method: codegraph takes it whole, the code has the method word
@@ -492,8 +499,8 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
                     if (f, ln) not in matched:
                         rows.append(("cg guess" if guess else "cg only", f, ln or 0, who, ""))
                 mine.append((dd, (t, head, rows, len({(c["filePath"], c["name"]) for c in who_cg.values()}))))
-        except Stopped:
-            lines.append("callcheck: %s: stopped after %d s, not compared: run cgcallers by hand" % (name, limit))
+        except (Stopped, subprocess.TimeoutExpired):
+            lines.append(STOP % (name, limit))
             mine = []
         except Exception as e:                       # one target's failure: its note, and the other targets go on
             lines.append("[cgcallers failed] %s: %s" % (type(e).__name__, str(e)[:500]))

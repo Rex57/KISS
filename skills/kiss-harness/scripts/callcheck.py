@@ -57,10 +57,9 @@ OTHER_DEF = {".swift": (KEYWORD_DEF, SWIFT_INIT), ".go": (KEYWORD_DEF,), ".rs": 
              ".php": (PHP_DEF,), ".rb": (RUBY_DEF,),
              **{e: (TYPED_DEF, JS_DEF[2]) for e in (".java", ".cs") + C_FAMILY}}
 COMPARED = PY + JS + tuple(OTHER_DEF)
-# D13: each name's time; shortcut: cgcallers' pass and the word search are each held to it, not their sum, and a codegraph
-# call already running is not cut; hold the sum when one name's two parts together often pass it
+# D13: each name's time; shortcut: cgcallers' pass and the word search are each held to it, not their sum, and the one
+# codegraph sync before the names is not held; hold the sum when one name's two parts together often pass it
 LIMIT = 120
-STOP = "callcheck: %s: stopped after %d s, not compared: run cgcallers by hand"
 
 
 def git(W, *args, missing_ok=False):
@@ -164,7 +163,7 @@ def check(W, spec, callers=None, clock=time.monotonic, limit=LIMIT):
     """callers(W, [(name, file)]) is cgcallers' one pass: (a refusal, the sync line, [a text per target], [notes]).
     Each name gets `limit` seconds on `clock`; past it, its STOP line, and the next name goes on."""
     callers = callers or (lambda W_, t: cgcallers.many(W_, t, clock=clock, limit=limit))
-    hits = lambda name, path: (lambda rows: [STOP % (name, limit)] if rows is None else rows)(word_hits(W, name, path, clock, limit))
+    hits = lambda name, path: (lambda rows: [cgcallers.STOP % (name, limit)] if rows is None else rows)(word_hits(W, name, path, clock, limit))
     found, other = changes(W, spec)
     asked = [(name, path) for kind, name, path, note in found if kind != "moved"]
     refusal, said, texts, notes = callers(W, asked) if asked else ("", "", [], [])
@@ -288,10 +287,14 @@ def selftest_one_pass():
     W = repo({"m%d.py" % i: "def f%d():\n    return %d\n" % (i, i) for i in range(5)} | {"keep.py": "def keep():\n    return 0\n"},
              {"m%d.py" % i: "X = %d\n" % i for i in range(5)})
     count = tempfile.mktemp()
-    calls = []
+    calls, timeouts = [], []
 
-    def fake_cg(args):
+    def fake_cg(args, timeout=None):
         calls.append(args[0])
+        if timeout is not None:
+            timeouts.append(timeout)
+        if args[0] == "callers" and args[-1] == "f2" and "slow f2" in calls:
+            raise subprocess.TimeoutExpired(args, timeout)
         if args[0] == "status":
             return json.dumps({"initialized": True, "projectPath": W, "worktreeMismatch": None})
         if args[0] == "sync":
@@ -322,13 +325,22 @@ def selftest_one_pass():
         block = out[out.index("== removed: f3"):out.index("== removed: f4")]
         assert "[cgcallers failed] RuntimeError: it broke" in block and "definition" not in block, out
         assert out.count("definition  keep.py:1  function f") == 4, out           # the other targets' blocks still print
-        # D13 in cgcallers' pass: a method's scan of every file passes 120 s (50 s per look); the next name still prints
+        # D13 in cgcallers' pass: a method's scan of every file passes 120 s (30 s per look: the callers and files calls
+        # look too); the next name still prints
         calls[:] = ["method f2"]
-        tick = iter(range(0, 10 ** 6, 50)).__next__
+        tick = iter(range(0, 10 ** 6, 30)).__next__
         out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, cg=fake_cg, servers={}, clock=tick, limit=120))
         block = out[out.index("== removed: f2"):out.index("== removed: f3")]
         assert "callcheck: f2: stopped after 120 s, not compared: run cgcallers by hand" in block and "definition  keep" not in block, out
         assert out.count("definition  keep.py:1  function f") == 4, out
+        # F2: a name's codegraph call runs with the time that name has left; a timeout gives its stop line, the next goes on
+        calls[:], timeouts[:] = ["slow f2"], []
+        tick = iter(range(0, 10 ** 6, 30)).__next__
+        out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, cg=fake_cg, servers={}, clock=tick, limit=120))
+        block = out[out.index("== removed: f2"):out.index("== removed: f3")]
+        assert "callcheck: f2: stopped after 120 s, not compared: run cgcallers by hand" in block and "definition  keep" not in block, out
+        assert out.count("definition  keep.py:1  function f") == 4, out
+        assert timeouts and all(0 < s <= 120 for s in timeouts) and calls.count("sync") == 1, timeouts
     finally:
         shutil.rmtree(W)
         os.path.exists(count) and os.remove(count)
