@@ -186,9 +186,15 @@ Matt Pocock's `code-review` is not part of a run: the reviewer and `ponytail-rev
 **Claude Code**
 
 ```bash
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin marketplace add https://github.com/mattpocock/skills.git
 claude plugin marketplace add Rex57/KISS
 claude plugin install kiss@kiss
 ```
+
+The first two lines let the KISS install also install ponytail and Matt Pocock's skills. KISS installs without
+them: then its install line names both as "left out". After `claude plugin uninstall kiss@kiss`,
+`claude plugin prune` removes the ones the KISS install added; a plugin you installed yourself stays.
 
 **Codex** (the CLI; the IDE extension has no plugins)
 
