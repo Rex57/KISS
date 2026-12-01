@@ -13,9 +13,12 @@ When your tool list differs from this page, trust the tool list.
 
 **The handoff, when a subagent cannot be continued, or when `metrics.py R --context` marks it at a round
 boundary (its context has grown past the bound):** start a new one with the same prompt as the first, plus the
-new message, plus: "Read `R/progress.md` first: it is the record of the work so far." For a reviewer, add its last
-findings file. For an implementer in a fix round, `prompt.py handoff R ROUND=<n>` prints the whole prompt: the
-implementer's standing rules without its per-ticket steps, then that round's fix prompt. `progress.md` and the commits hold everything the next agent needs; that is why the implementer
+new message, plus: "Read `R/progress.md` first: it is the record of the work so far." In a fix round,
+`prompt.py handoff R ROLE=implementer|reviewer ROUND=<n>` prints the whole prompt, never joined by hand. The implementer's
+(the default ROLE): its standing rules without its per-ticket steps, then that round's fix prompt; while tickets are
+still open, its whole prompt, the fix prompt, the continue text and a line that asks for both reports in one message,
+the fix round's first. The reviewer's (with `FIX_BASE=` and `FIX_HEAD=`, as for the recheck): its standing prompt, the
+progress line, the path of its last findings file `R/review-<n>.md`, then round n's recheck prompt. `progress.md` and the commits hold everything the next agent needs; that is why the implementer
 writes them after each ticket.
 
 **A kiss-mini worker** starts the same way, in the background, and is never continued (a redo is a new

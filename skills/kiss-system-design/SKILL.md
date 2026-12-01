@@ -32,7 +32,9 @@ when no decision is open.
    Ask breadth-first across the whole product: every open decision you can state exactly now.
    Write `map.md` with its parts: Destination, Notes, Decisions so far, Open decisions (each typed `research`,
    `prototype`, `grilling` or `task`, with what blocks it), Not yet clear, Out of scope. Write one file per open
-   decision in `decisions/`. A question you cannot state exactly yet goes to Not yet clear; work beyond the
+   decision in `decisions/`. For each new part of the map, ask the owner kiss-harness's prior-art question (its step 1,
+   word for word, with "the spec" read as "this part's design"); a yes adds a `research` decision for that part, under
+   the same research rules. A question you cannot state exactly yet goes to Not yet clear; work beyond the
    destination goes to Out of scope. Then start each `research` decision in the background (step 4). Done when
    every open decision has its file and its type.
 4. **Work the map, one decision at a time** (research may run side by side). Take the first open decision that

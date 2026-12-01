@@ -1979,3 +1979,106 @@ for (const [name, opts] of [['another project', { project: '/elsewhere' }], ['a 
     expect(w.store[`kiss-mini/task/${ID}`].state).toBe('working')
   })
 }
+
+// D8, D12: a worker's question holds its worktree and branch until the owner answers in the pane or presses Discard.
+const WAITING = 'State: waiting for you\nSummary: Should add() also take floats?\nBranch: none'
+const ANSWER_LINE = 'Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.'
+const keptLine = (t: { worktree?: string, branch?: string }) => `Worktree: ${t.worktree} (branch ${t.branch}) holds the waiting worker's work: reuse it or Discard it in the pane.`
+const removes = (w: ReturnType<typeof world>) => git(w).filter(l => l.includes('worktree remove') || l.includes('branch -D'))
+/** The days pass by moving the task's own times back (the 5 s timer forbids a real advance of days); then each pass runs. */
+async function daysLater($: any, w: ReturnType<typeof world>, days: number) {
+  const t = entry(w, ID)
+  for (const k of ['started', 'claimed', 'finished', 'deliveredAt'] as const) if (typeof t[k] === 'number') t[k] -= days * DAY
+  await w.clock.advance(120_000)
+}
+
+test('WAITING: a returned code task waiting for the owner keeps its worktree and branch through tick, orphans and prune past 8 days', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true, WAITING)
+  const { worktree, branch } = entry(w, ID)
+  expect([entry(w, ID).state, !!worktree, !!branch]).toEqual(['waiting for you', true, true])
+  await daysLater($, w, 9)
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(removes(w)).toEqual([])
+  expect(rmRuns(w)).toEqual([])
+  expect(entry(w, ID)).toMatchObject({ state: 'waiting for you', worktree, branch })
+})
+
+test('WAITING (interrupt): its host session ends, orphans stops it, and its worktree and branch stay for a Discard in the pane', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true, WAITING)
+  const { worktree, branch } = entry(w, ID)
+  w.session = 'h2'
+  for (let i = 0; i < 5; i++) await w.clock.advance(60_000)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'its host session ended', worktree, branch })
+  const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+  expect(lines.slice(lines.indexOf('Summary: its host session ended'), lines.indexOf('Summary: its host session ended') + 2))
+    .toEqual(['Summary: its host session ended', keptLine({ worktree, branch })])
+  await daysLater($, w, 9)
+  expect(removes(w)).toEqual([])
+  expect(entry(w, ID)).toMatchObject({ worktree, branch })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('WAITING (interrupt): a working task stopped the same way sends no Worktree line', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true })
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' })
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  expect(entry(w, ID)).toMatchObject({ state: 'working' })
+  expect(entry(w, ID).worktree).toBeTruthy()
+  w.session = 'h2'
+  for (let i = 0; i < 5; i++) await w.clock.advance(60_000)
+  const msg = w.sent.at(-1)?.text ?? ''
+  expect(entry(w, ID).state).toBe('failed')
+  expect(msg).toContain('Summary: its host session ended')
+  expect(msg).not.toContain('Worktree:')
+})
+
+test('WAITING (failure after the first write): a report message the sender cannot take still leaves the worktree and branch', async ($, on) => {
+  const w = world(on, { delivered: false })
+  await handoff($, w, true, WAITING)
+  const { worktree, branch } = entry(w, ID)
+  expect(w.sent.at(-1)?.text).toContain('State: waiting for you')
+  await daysLater($, w, 9)
+  expect(removes(w)).toEqual([])
+  expect(entry(w, ID)).toMatchObject({ state: 'waiting for you', worktree, branch })
+})
+
+test('WAITING: the message a waiting task sends its sender holds the Answer line word for word', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true, WAITING)
+  const msg = w.sent.at(-1)?.text ?? ''
+  expect(msg).toContain('State: waiting for you')
+  expect(msg.split('\n')).toContain(ANSWER_LINE)
+})
+
+for (const [state, answer, ahead] of [['ready', READY, 1], ['done', 'State: done\nSummary: nothing to change.\nBranch: none', 0], ['failed', 'State: failed\nSummary: no.\nBranch: none', 0]] as const) {
+  test(`WAITING: the message of a ${state} task has no Answer line`, async ($, on) => {
+    const w = world(on)
+    w.ahead = ahead
+    await handoff($, w, true, answer)
+    const msg = w.sent.at(-1)?.text ?? ''
+    expect(msg).toContain(`State: ${state}`)
+    expect(msg).not.toContain('Answer:')
+  })
+}
+
+test('WAITING: the owner\'s answer from the pane resumes the same worker in the same worktree and branch', async ($, on) => {
+  const w = world(on)
+  tools(on)
+  await handoff($, w, true, WAITING)
+  const { worktree, branch } = entry(w, ID)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.input({ key: `answer-${ID}`, text: 'yes, floats too' })
+  await ui.unmount()
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent.at(-1)?.text ?? '' } as never)
+  expect(w.sent.at(-1)?.to).toContain('w1')
+  expect(w.sent.at(-1)?.text).toContain('yes, floats too')
+  expect(w.spawned.length).toBe(1)
+  expect(entry(w, ID)).toMatchObject({ state: 'working', agentId: 'w1', worktree, branch })
+  expect(removes(w)).toEqual([])
+})

@@ -337,6 +337,8 @@ function reportMessage(t: Task, answer: string) {
   return [
     `kiss-mini task ${t.id} (${t.kind}): ${t.title.slice(0, 120)}`,
     `State: ${t.state}`,
+    // D12: only the owner's press answers a worker; the sender must not start a redo while it waits.
+    ...(t.state === 'waiting for you' ? ['Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.'] : []),
     `Summary: ${t.report ?? ''}`,
     // A worker that names no branch: the task's own, with the commits counted at its report.
     line('Branch', isCode(t) && t.branch && t.ahead !== undefined ? `${t.branch} (${t.ahead} commits)` : 'none'),
@@ -413,7 +415,9 @@ async function look($: $, t: Task): Promise<{ state: State; status: string }> {
 async function stop($: $, t: Task, why: string) {
   const stopped: Task = { ...t, state: 'failed', report: why, stopped: true, finished: await $.clock.now() }
   await save($, stopped)
-  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...stopped, log: t.log ?? 'none' }, '') }).catch(() => {})
+  // A stopped waiting worker's work stays in its worktree: point the sender there, not at a redo from the base.
+  const kept = t.state === 'waiting for you' && t.worktree ? `\nWorktree: ${t.worktree} (branch ${t.branch}) holds the waiting worker's work: reuse it or Discard it in the pane.` : ''
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...stopped, log: t.log ?? 'none' }, '').replace(/^Summary:.*$/m, s => s + kept) }).catch(() => {})
   for (const x of await tasks($)) if (!x.host) await run($, x.id)
   await refresh($)
 }

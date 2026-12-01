@@ -14,7 +14,8 @@ the first task: it holds the kinds, the states, the brief, the report and the wo
 On Claude Code with the KISS mod, `/kiss-mini` and the `mcp__kiss__handoff` tool run the same flow through a background
 host, and the `/kiss-mini` pane shows the tasks: use them, not the steps below. With the mod, a task's report comes
 to the session that sent it as one message (the hand-off's `return: true`): do not poll the task folders for it; the
-message's `Full log` path holds the whole text.
+message's `Full log` path holds the whole text. A `waiting for you` task's message adds its `Answer:` line: ask the owner
+to answer in the `/kiss-mini` pane (no agent can answer a worker), and start no redo while the task waits.
 These steps are for an agent without it.
 
 ## Skills the worker uses when they are installed
@@ -65,7 +66,8 @@ skipped, and the worker does what the "Without it" column says.
    Tell the owner in one line: the id, the kind and the title.
 5. **The report:** when it arrives, save it whole as `T/report.md`, then give its `State`, `Summary`, `Branch`, `Tests` and
    `Full log` lines as they are. Do not redo or extend the work. A `waiting for you` report holds a question: ask it, then start a new worker with the
-   brief plus the answer.
+   brief plus the answer, in the same worktree and on the same branch (the brief's `Worktree:` and `Branch:` lines
+   unchanged); no step removes them first.
 6. **Watch:** without the mod, a watch is checked on request: at each `status`, run its check again (`gh pr view`,
    `gh run view`, or the command) and report a change.
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" 7 kiss-mini`

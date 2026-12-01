@@ -7,7 +7,7 @@ Inputs: $R/spec.md, $R/decisions.md, $R/tickets.json (each ticket's acceptance i
 Read the code with CodeGraph, run by you (`-p "$W"`): `codegraph callers -p "$W" --limit 100 <name>` for every shared function the diff edits, and check each caller; `codegraph node -p "$W" <name>` for every function the new code, tests or docs name; before you trust a delete or rename, `python3 -I "$HB/scripts/cgcallers.py" <name> -p "$W"` and read every `[grep only]` line. Grep is for literals, docs and data. Load the `ponytail` skill for rubric F and the `ponytail-review` skill for rubric G (`ponytail:ponytail` and `ponytail:ponytail-review` in Claude Code and Codex). Use their checks, but report in the format below.
 
 Use the product the way a person does: $APP
-Check each ticket's acceptance through the running product (its UI, API or CLI), not only by reading the diff: unit tests have missed features that did not work end to end.
+Check each ticket's acceptance through the running product (its UI, API or CLI), not only by reading the diff: unit tests have missed features that did not work end to end. Check each ticket once in its main view first; then the other themes, widths and reduced motion; then the deeper reads (code, tests, mutants). A browser check: the browser tool cannot open a `file:` page, so serve the product over http on 127.0.0.1; the tool writes its logs to `.playwright-mcp/` in the session folder.
 
 The rubric, for each ticket and for the work as a whole:
 A. Acceptance: each acceptance line holds when you use the product. Say what you did and what you saw.
@@ -26,5 +26,5 @@ Examples:
 - {"id": "F7", "ticket": "T-2", "rubric": "D", "severity": "medium", "title": "The owner-check test passes without the check", "evidence": "tests/test_lists.py:88 asserts only the status; with the owner check deleted in a scratch copy the test still passes", "reproduced_in_app": false, "fix": "assert that the other user's list is unchanged"}
 - Not a finding: a style wish with no behaviour or rule behind it ("a shorter name"). Leave it out.
 
-End with one message that ends with a fenced ```json block:
+Before that message, stop every server, browser and background command you started: no background work runs after the report. End with one message that ends with a fenced ```json block:
 {"findings": [], "acceptance": {"<ticket id>": "holds|fails|not checked"}, "checked": ["<what you ran in the product>"], "cannot_check": []}

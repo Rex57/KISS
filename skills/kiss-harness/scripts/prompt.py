@@ -5,20 +5,28 @@
                                                              VERSION (the running plugin's), and WARN for each
                                                              facts line the run needs and PROJECT lacks
   python3 -I prompt.py <implementer|reviewer|severity|fix|recheck> R [KEY=VALUE ...]
-  python3 -I prompt.py handoff R ROUND=<n> [KEY=VALUE ...]   a new implementer's prompt for fix round n: the
-                                                             implementer's standing rules (no per-ticket steps),
-                                                             then the fix step's prompt of round n
+  python3 -I prompt.py handoff R [ROLE=implementer|reviewer] ROUND=<n> [KEY=VALUE ...]   a new agent's prompt for fix
+                                                             round n. implementer (the default): its standing rules
+                                                             (no per-ticket steps), then the fix step's prompt of round
+                                                             n; while tickets are open, its whole prompt, the fix
+                                                             prompt, the continue text and a line that asks for both
+                                                             reports, the fix round's first. reviewer: its standing
+                                                             prompt, "Read R/progress.md first", the path of
+                                                             review-<n>.md, then round n's recheck prompt (FIX_BASE,
+                                                             FIX_HEAD; HEAD defaults to FIX_HEAD)
   python3 -I prompt.py wait R <seconds>                      record one owner wait (a gate, a decision, a pause)
+  python3 -I prompt.py budget R <seconds>                    record the owner's budget for the run (a budget gate)
   python3 -I prompt.py --selftest
 
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
-project facts file), TITLE, BASE, SMOKE, APP. A step takes only the values that change per call: HEAD, ROUND,
+project facts file), TITLE, BASE, SMOKE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
 implementer's answer); the sort writes sort-<ROUND>.json. Filled here: HB (the skill folder) and CLOCK (ELAPSED and
 BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget."). With no ELAPSED in the call, ELAPSED is now minus the
-START that `start` wrote in run.json minus each recorded wait (no START: no clock). With ELAPSED and no BUDGET, the
-budget is 10 minutes per ticket in R/tickets.json plus 2 hours for the reviews and fix rounds, plus the facts
+START that `start` wrote in run.json minus each recorded wait (no START: no clock). The budget is the call's BUDGET,
+else run.json's (from `start` or `budget`), else 10 minutes x the sum of the ticket weights in R/tickets.json (1 to
+3, default 1) plus 2 hours for the reviews and fix rounds, plus the facts
 file's `Full check time:` minutes when it has that line. A value the template
 needs that neither run.json nor the call gives is an error that names it. Every call prints a line on stderr when
 a KISS version folder beside the running one holds a higher version (in its manifest).
@@ -34,21 +42,38 @@ FACTS = {"Full check time:": "the budget adds no time for the full check", "Smok
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
-START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP"}
+START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP", "BUDGET"}
 WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause), after `start`"
+BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
 # implementer.md's steps that hold for a fix too (CodeGraph, the build and test rules, the checks); its others are per ticket
 HANDOFF_STEPS = ("2", "3", "4")
+BOTH = ("Do the fix round above first, then build the tickets the continue line names; end with one message that holds "
+        "both reports, the fix round's first.")
+RECHECK_ONLY = "Do only the recheck below: the prompt above is your standing rules; end with the recheck's json block."
+ROLES = ("implementer", "reviewer")
+# a line that orders the run of the full check (5.3), not one that only names the check a failure came from
+# at a line's or a clause's start: after a list mark, an id ("F2:"), ":", ";", ",", "then", "and" or "please"
+FULL_CHECK_ORDER = re.compile(r"(?:^|[:;,]|\bthen\b|\band\b|\bplease\b)\s*(?:[-*]\s+|\d+[.)]\s+)?(?:[A-Z]+-?\d+:\s*)?"
+                              r"(?:re-?run|run|start|through)\s+(?:(?:the|a)\s+)?full check\b", re.I | re.M)
 FILES = {"severity": ("FINDINGS", "review-{}.md"), "fix": ("FINDINGS", "fix-{}.md"), "recheck": ("ANSWER", "answer-{}.md")}
 
 
 def budget(run):
-    """Seconds for a run: 10 min per ticket in run/tickets.json, plus 2 h, plus the facts file's full check time."""
-    with open(os.path.join(run, "tickets.json")) as f:
-        s = PER_TICKET_S * len(json.load(f)) + REVIEW_S
+    """Seconds for a run: run/run.json's BUDGET when the owner set one (D16); else 10 min x the sum of the ticket
+    weights in run/tickets.json (a ticket without one counts 1; D17), plus 2 h, plus the facts file's full check time."""
     try:
-        with open(os.path.join(run, "run.json")) as f, open(json.load(f)["PROJECT"]) as p:
+        with open(os.path.join(run, "run.json")) as f:
+            r = json.load(f)
+    except (OSError, ValueError):
+        r = {}
+    if isinstance(r, dict) and "BUDGET" in r:
+        return int(r["BUDGET"])
+    with open(os.path.join(run, "tickets.json")) as f:
+        s = PER_TICKET_S * sum(t.get("weight", 1) for t in json.load(f)) + REVIEW_S
+    try:
+        with open(r["PROJECT"]) as p:
             m = re.search(r"^\W*Full check time:\s*(\d+)", p.read(), re.M)
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, TypeError):
         m = None
     return s + 60 * int(m.group(1)) if m else s
 
@@ -129,14 +154,19 @@ def start(R, values, root=ROOT, now=time.time):
     unknown = sorted(set(values) - START_KEYS)
     if unknown:
         sys.exit(f"start: unknown keys {', '.join(unknown)} (known: {', '.join(sorted(START_KEYS))})")
+    if "BUDGET" in values:
+        if not re.fullmatch(r"[1-9]\d*", values["BUDGET"]):
+            sys.exit(f"start: BUDGET is a positive whole number of seconds, not {values['BUDGET']!r}")
+        values = dict(values, BUDGET=int(values["BUDGET"]))
     v = version(root) or "unknown"
     try:
         with open(os.path.join(R, "run.json")) as f:
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
-    # a second start (new values) keeps the run's start time and its waits: the clock goes on
-    save(R, dict(values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
+    # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
+    kept = {"BUDGET": old["BUDGET"]} if "BUDGET" in old else {}
+    save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
     out = [f"wrote {os.path.join(R, 'run.json')}: {', '.join(sorted(values))}, VERSION {v}"]
     try:
         with open(values.get("PROJECT", "")) as p:
@@ -165,6 +195,27 @@ def wait(R, args):
     return f"recorded a wait of {args[0]}s in {path}: {sum(run['WAITS'])}s of owner waits in all"
 
 
+def set_budget(R, args):
+    """Record the owner's budget in R/run.json (D16): every later prompt, `tickets.py continue` and `metrics.py --record`
+    read it before the computed one."""
+    if len(args) != 1 or not re.fullmatch(r"[1-9]\d*", args[0]):
+        sys.exit(f"usage: {BUDGET_FORM}")
+    path = os.path.join(R, "run.json")
+    try:
+        with open(path) as f:
+            run = json.load(f)
+    except (OSError, ValueError):
+        run = {}
+    if "START" not in run:
+        sys.exit(f"no start time in {path}: run `prompt.py start` first; usage: {BUDGET_FORM}")
+    run["BUDGET"] = int(args[0])
+    try:
+        save(R, run)
+    except OSError as e:
+        sys.exit(f"budget: cannot write {path}: {e.strerror or e}; it is unchanged")
+    return f"recorded a budget of {args[0]}s in {path}"
+
+
 def handoff_text():
     """The head of a fix round's handoff: implementer.md's paragraphs before its per-ticket steps (not its first) and
     its HANDOFF_STEPS, renumbered; read from the template, never copied."""
@@ -173,6 +224,36 @@ def handoff_text():
     return ("Read `$R/progress.md` first: you are a new implementer of $TITLE, for fix round $ROUND, and that file holds "
             "the work so far.\n\n" + "\n\n".join(head.strip().split("\n\n")[1:]) + "\n\nFor each item of the fix list below:\n"
             + "\n".join(f"{n}. {i.split('. ', 1)[1]}" for n, i in enumerate(items, 1)) + "\n")
+
+
+def handoff(R, keys, call, now=time.time):
+    """A new agent's prompt for fix round ROUND. ROLE=implementer (the default): the implementer's standing rules, then
+    the round's fix prompt; while tickets are open, its whole prompt instead of the standing rules, and after the fix
+    prompt the continue text and BOTH. ROLE=reviewer: its standing prompt, the progress line, its last findings file and
+    the round's recheck prompt (HEAD defaults to FIX_HEAD)."""
+    role = keys.pop("ROLE", "implementer")
+    if role not in ROLES:
+        sys.exit(__doc__)
+    if "ROUND" not in keys:
+        sys.exit("handoff: missing ROUND")
+    if role == "reviewer":
+        p = os.path.join(R, f"review-{keys['ROUND']}.md")
+        if not os.path.isfile(p):
+            sys.exit(f"handoff: missing {p}")
+        call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
+        return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
+                          f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import tickets   # here, not at the top: tickets.py imports this file
+    try:
+        rows = tickets.load(R)
+    except (OSError, ValueError):
+        rows = []
+    head = fill("handoff", keys, handoff_text())
+    if not tickets.open_tickets(rows):
+        return head + "\n" + prompt("fix", R, call, now)
+    return (head.split("\n\n", 1)[0] + "\n\n" + prompt("implementer", R, call, now) + "\n" + prompt("fix", R, call, now)
+            + "\n" + tickets.continue_text(rows) + "\n" + BOTH + "\n")
 
 
 def prompt(step, R, call, now=time.time):
@@ -185,7 +266,7 @@ def prompt(step, R, call, now=time.time):
     if "ELAPSED" not in call and "START" in keys:           # D4: no ELAPSED typed by hand
         keys["ELAPSED"] = elapsed(keys, now)
     if step == "handoff":
-        return fill(step, keys, handoff_text()) + "\n" + prompt("fix", R, call, now)
+        return handoff(R, keys, call, now)
     if step in FILES:
         if "ROUND" not in keys:
             sys.exit(f"{step}: missing ROUND")
@@ -194,7 +275,7 @@ def prompt(step, R, call, now=time.time):
         if not os.path.isfile(p):
             sys.exit(f"{step}: missing {p}")
         keys[name] = open(p).read().strip()
-        if step == "fix" and re.search(r"\bfull check\b", keys[name], re.I):   # the implementer never runs it (T-7)
+        if step == "fix" and FULL_CHECK_ORDER.search(keys[name]):   # the implementer never runs it (T-7)
             print("WARN: the fix list asks for the full check: the controller runs it once at the end; name the tests instead",
                   file=sys.stderr)
     return fill(step, keys)
@@ -203,10 +284,12 @@ def prompt(step, R, call, now=time.time):
 def main(argv, root=ROOT, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3 or argv[1] not in ("start", "wait", "handoff") + STEPS or "=" in argv[2]:
+    if len(argv) < 3 or argv[1] not in ("start", "wait", "budget", "handoff") + STEPS or "=" in argv[2]:
         sys.exit(__doc__)
     if argv[1] == "wait":
         return print(wait(os.path.abspath(argv[2]), argv[3:]))
+    if argv[1] == "budget":
+        return print(set_budget(os.path.abspath(argv[2]), argv[3:]))
     step, R, values = argv[1], os.path.abspath(argv[2]), pairs(argv[3:])
     warn = newer(root)
     if warn:
@@ -434,6 +517,8 @@ def selftest():
             pass
         assert open(os.path.join(R, "run.json")).read() == kept and sorted(os.listdir(R)) == ["run.json", "tickets.json"], os.listdir(R)
         # the fix-round handoff: the implementer's standing rules, then round 2's fix prompt; no per-ticket steps
+        with open(os.path.join(R, "tickets.json"), "w") as f:              # every ticket passes: the handoff of before
+            json.dump([{"id": "T-1", "passes": True}], f)
         with open(os.path.join(R, "fix-2.md"), "w") as f:
             f.write("FIX-LIST-TWO")
         ho, impl = at("handoff", R, "ROUND=2"), at("implementer", R)
@@ -450,6 +535,36 @@ def selftest():
         for text in (fix2, ho):                     # F16: the commit step in the fix prompt, which the handoff ends with
             assert "callcheck.py" in text and "explicit path" in text and "as before" not in text, text
         assert "missing ROUND" in refused("handoff", R) and "fix-3.md" in refused("handoff", R, "ROUND=3")
+        assert "continue:" not in ho and at("handoff", R, "ROUND=2", "ROLE=implementer") == ho, "ROLE defaults to implementer"
+        for bad in ("ROLE=tester", "ROLE=", "ROLE=Reviewer"):
+            assert refused("handoff", R, "ROUND=2", bad) == __doc__, bad
+        # an implementer's handoff while tickets are open: its whole prompt, the fix round, then the continue text and
+        # the line that asks for both reports, the fix round's first
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1", "title": "done one", "passes": True}, {"id": "T-2", "title": "open one", "passes": False}], f)
+        hs = at("handoff", R, "ROUND=2")
+        assert hs.startswith(f"Read `{R}/progress.md` first") and "FIX-LIST-TWO" in hs and "1. Seed it" in hs, hs[:300]
+        assert hs.rstrip().endswith("continue: open tickets T-2 (open one). 1 of 2 pass. Build only these, then stop with your final message.\n"
+                                    + BOTH), hs[-600:]
+        assert hs.index("FIX-LIST-TWO") < hs.index("continue: open tickets"), "the fix round comes first"
+        # a reviewer's handoff: its standing prompt, the progress line, its last findings file, then the round's recheck
+        for name, body in (("review-2.md", "REVIEW-TWO"), ("answer-2.md", "ANSWER-TWO")):
+            with open(os.path.join(R, name), "w") as f:
+                f.write(body)
+        rh = at("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
+        parts = [rh.index(x) for x in ("You review Run 9: the commits abc..b3", f"Read `{R}/progress.md` first: it is the record of the work so far.",
+                                        f"Your last findings: {R}/review-2.md",
+                                        "Do only the recheck below: the prompt above is your standing rules; end with the recheck's json block.",
+                                        "The implementer answered round 2 of your findings")]
+        assert parts == sorted(parts) and "ANSWER-TWO" in rh and "a2..b3" in rh, rh[:300]
+        assert not re.search(r"\$[A-Z_]+", rh), "no $NAME left"
+        for name in ("review-2.md", "answer-2.md"):                         # each missing file is named
+            os.rename(os.path.join(R, name), os.path.join(R, name + "-kept"))
+            assert os.path.join(R, name) in refused("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3"), name
+            os.rename(os.path.join(R, name + "-kept"), os.path.join(R, name))
+        assert "missing ROUND" in refused("handoff", R, "ROLE=reviewer")
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1"}], f)
         # T-7: a fix list that asks for the full check: one WARN on stderr, the whole prompt on stdout
         with open(os.path.join(R, "fix-4.md"), "w") as f:
             f.write("- F1: the guard misses a case; then run the full check")
@@ -463,6 +578,56 @@ def selftest():
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(e):
             main(["prompt.py", "fix", R, "ROUND=2"], now=lambda: clock[0])
         assert e.getvalue() == "", "no full check asked: no WARN"
+        # 5.3: the WARN fires on a line that orders the implementer to run the full check, never on one that only names it
+        for body, warns in (("- F1: the guard misses a case; then run the full check", True),
+                            ("- F2: rerun the full check after the fix", True), ("- F3: through the full check: all selftests pass", True),
+                            ("## Full check failures (from the full check at abc1234)\n- F4: test_clock fails: fix the bound", False),
+                            ("- F5: test_a failed in the full check; fix its bound", False), ("Run the full check.", True),
+                            ("- F2: the test run by the full check fails on a slow disk", False),
+                            ("- F4: the selftest that runs through the full check container failed", False),
+                            # the old regex's (e34418c) true cases that 3ecbe92 lost: no "the", "a", and "please" before the order
+                            ("- F1: rerun full check after the fix", True), ("- F2: fix the bound, then run a full check", True),
+                            ("- F3: please run the full check after the fix", True)):
+            with open(os.path.join(R, "fix-5.md"), "w") as f:
+                f.write(body)
+            e = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(e):
+                main(["prompt.py", "fix", R, "ROUND=5"], now=lambda: clock[0])
+            assert bool(e.getvalue()) == warns, (body, e.getvalue())
+    # D16, D17: the owner's budget in run.json wins over the computed one; the computed one counts the ticket weights
+    with tempfile.TemporaryDirectory() as R:
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1", "weight": 2}, {"id": "T-2"}], f)
+        assert budget(R) == 9000, "weight 2 is 20 min, no weight 10 min, plus 2 h: 150 min"
+        path = os.path.join(R, "run.json")
+        for bad in (["22800"], ["x"]):                                       # before a start: the usage line
+            assert "usage: budget R <seconds>" in stops("budget", R, *bad), bad
+        assert not os.path.exists(path)
+        assert "BUDGET" in stops("start", R, "PROJECT=/w/.kiss/project.md", *start_keys, "BUDGET=abc"), "start: a whole number"
+        run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys, "BUDGET=21000")
+        assert json.load(open(path))["BUDGET"] == 21000, "start writes BUDGET into run.json"
+        assert run("implementer", R, "ELAPSED=1").count("Time: elapsed 1s of a 21000s budget.") == 1
+        assert run("budget", R, "22800") == f"recorded a budget of 22800s in {path}\n"
+        assert "Time: elapsed 1s of a 22800s budget." in run("implementer", R, "ELAPSED=1") and budget(R) == 22800
+        run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)          # a second start keeps the owner's budget
+        assert budget(R) == 22800
+        kept = open(path).read()
+        for bad in (["x"], ["1.5"], ["-5"], [""], [], ["1", "2"], ["BUDGET=100"], ["0"], ["00"]):
+            assert "usage: budget R <seconds>" in stops("budget", R, *bad), bad
+            assert open(path).read() == kept, bad
+        for bad in ("0", "00"):                                              # a budget of 0 s: refused, as at the budget step
+            assert "BUDGET" in stops("start", R, "PROJECT=/w/.kiss/project.md", *start_keys, "BUDGET=" + bad), bad
+            assert open(path).read() == kept, bad
+        os.mkdir(path + ".tmp")                                              # the write fails: a folder where the temporary file goes
+        why = stops("budget", R, "100")
+        os.rmdir(path + ".tmp")
+        assert "cannot write" in why and path in why and open(path).read() == kept and json.load(open(path))["BUDGET"] == 22800, why
+        os.rename(path, path + "-kept")                                      # a folder in run.json's place
+        os.mkdir(path)
+        why = stops("budget", R, "100")
+        os.rmdir(path)
+        os.rename(path + "-kept", path)
+        assert "no start time" in why and "usage: budget R <seconds>" in why, why
     assert ("You build the open tickets in" in out and "at most 3 open tickets per turn" in out
             and "end your turn with one line that names the tickets you built and the next open one" in out), "D2: batches of 3"
     print("prompt selftest ok")

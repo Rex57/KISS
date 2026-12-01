@@ -20,7 +20,8 @@ timeout after a large change).
 `Class.method`), never `grep "def X"` + `sed -n`; the tests for changed files → `codegraph affected -p "W" <files>`.
 
 **grep, find or Read only for:** a literal, a count, or a file CodeGraph does not index
-(`codegraph files -p "W" --format flat --no-metadata` lists what it does).
+(`codegraph files -p "W" --format flat --no-metadata` lists what it does). In Code Mode, a JavaScript search of a
+file's text for a definition counts as grep.
 
 **`callers` is incomplete:** it misses a method called on an untyped parameter or value, and a call through `getattr`
 or an index with a string. 0 callers proves nothing: with 0 callers or two or more definitions, and before a delete,

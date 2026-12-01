@@ -22,7 +22,7 @@ first idea to the upkeep of a running project:
 | Phase | KISS skill | What it brings in |
 |---|---|---|
 | Design | `kiss-system-design`, then step 1 of `kiss-harness` | `grilling`, `domain-modeling`, `codebase-design`, `prototype`, `research` |
-| Build | `kiss-harness`, with `kiss-mini` for side tasks | `tdd`, `diagnosing-bugs`, `ponytail`, CodeGraph, `pr` |
+| Build | `kiss-harness`, with `kiss-mini` for side tasks | `research` (prior art, on your yes), `tdd`, `diagnosing-bugs`, `ponytail`, CodeGraph, `pr` |
 | Review | the reviewer of `kiss-harness` | `ponytail-review`, CodeGraph callers |
 | Clean | `kiss-code-clean`, `kiss-housekeeping` | `ponytail-audit`, `ponytail-debt`, CodeGraph |
 | Maintain | `kiss-dream`, `kiss-doctor`, the docs Upkeep | agentmemory (optional) |
@@ -66,7 +66,7 @@ What KISS adds:
 
 | Skill | What it does |
 |---|---|
-| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (10 minutes per ticket, plus 2 hours for reviews and fixes, plus the full check time from the facts file). |
+| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, 20 for a heavy UI ticket, plus 2 hours for reviews and fixes, plus the full check time from the facts file). |
 | `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
 | `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
 | `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. After that, each harness close runs its Upkeep when your facts file names the gate. |
@@ -107,7 +107,7 @@ yourself from its link, once per device, then run `kiss-doctor`: it checks each 
 | Node.js and npm | CodeGraph runs on Node | `kiss-doctor setup` (your package manager), or [nodejs.org](https://nodejs.org) |
 | [CodeGraph](https://github.com/colbymchenry/codegraph) | The ticket seeds, the reviewer's caller checks, the global rule | `kiss-doctor setup`, or `npm install -g @colbymchenry/codegraph` (1.6.4 or later: `kiss-doctor` WARNs on an older one), then `codegraph init "<repo>" </dev/null` in each project (after an upgrade `kiss-doctor` WARNs when an index needs `codegraph index "<repo>"`) |
 | [ponytail](https://github.com/DietrichGebert/ponytail) | `ponytail`: the smallest complete change per ticket and the reviewer's rubric F; `ponytail-review`: the reviewer's rubric G (risk, load, speed); `ponytail-debt`: the list of new `shortcut:` comments at the close; `ponytail-audit` and `ponytail-debt`: `kiss-code-clean`'s audit report and debt ledger | `kiss-doctor setup`, or see "Install ponytail" below |
-| [Matt Pocock's skills](https://github.com/mattpocock/skills) | `grilling`: the questions; `domain-modeling`: a glossary and ADRs, when the project turns domain docs on; `tdd`: the implementer's red-green loop; `codebase-design` and `prototype`: step 1, for an interface change and a decision the owner can try; `diagnosing-bugs`: the implementer, a failure it cannot explain; `pr`: a pull request body at the push gate; `research`: `kiss-system-design`'s research decisions and `kiss-mini`'s question task | `kiss-doctor setup`, or see "Install Matt Pocock's skills" below |
+| [Matt Pocock's skills](https://github.com/mattpocock/skills) | `grilling`: the questions; `domain-modeling`: a glossary and ADRs, when the project turns domain docs on; `tdd`: the implementer's red-green loop; `codebase-design` and `prototype`: step 1, for an interface change and a decision the owner can try; `diagnosing-bugs`: the implementer, a failure it cannot explain; `pr`: a pull request body at the push gate; `research`: prior art in `kiss-harness` step 1 (on your yes), `kiss-system-design`'s research decisions and `kiss-mini`'s question task | `kiss-doctor setup`, or see "Install Matt Pocock's skills" below |
 | `cgcallers` (in this repo) | CodeGraph's callers plus a word search of the importing files, before a delete or rename | `kiss-doctor setup` (into `~/.local/bin`, or the folder `KISS_BIN` names), or `install -m 755 skills/kiss-harness/scripts/cgcallers.py ~/.local/bin/cgcallers` (that folder on your `PATH`) |
 | [pyright](https://github.com/microsoft/pyright) (optional) | `cgcallers`' LSP pass for Python | `kiss-doctor setup` (for a repo with Python files), or `npm install -g pyright` |
 | [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) (optional) | `cgcallers`' LSP pass for JS/TS (it needs TypeScript 5 or 6: TypeScript 7 has no `tsserver.js`) | `kiss-doctor setup` (for a repo with JS/TS files), or `npm install -g typescript-language-server typescript@5` |
@@ -186,9 +186,15 @@ Matt Pocock's `code-review` is not part of a run: the reviewer and `ponytail-rev
 **Claude Code**
 
 ```bash
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin marketplace add https://github.com/mattpocock/skills.git
 claude plugin marketplace add Rex57/KISS
 claude plugin install kiss@kiss
 ```
+
+The first two lines let the KISS install also install ponytail and Matt Pocock's skills. KISS installs without
+them: then its install line names both as "left out". After `claude plugin uninstall kiss@kiss`,
+`claude plugin prune` removes the ones the KISS install added; a plugin you installed yourself stays.
 
 **Codex** (the CLI; the IDE extension has no plugins)
 

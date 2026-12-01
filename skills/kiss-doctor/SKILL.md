@@ -60,8 +60,9 @@ a shell profile or Codex's `config.toml`.
    the script calls "not installed" (a session loaded from a plugin folder, or a KISS repo newer than the install)
    is INFO with that reason, never FAIL; in Claude Code the script prints it as INFO itself.
 3. **Report** the feedback mode line (on or off, and where it is set), every INFO line with its reason, and every WARN and FAIL line with its fix, taken from the README section in its `[fix: ...]`
-   (`$KD/../../README.md`). End the report with one line: "Ready for a KISS run" when no line is FAIL, else the FAIL lines to
-   fix first. Done when each WARN and FAIL line has its fix.
+   (`$KD/../../README.md`). End the report with one line per agent checked: "Ready for a KISS run on <agent>" when that agent
+   has no FAIL line, else that agent's FAIL lines to fix first; then name `kiss-doctor <agent>` to check only the agents
+   in use. Done when each WARN and FAIL line has its fix.
 4. **Fix on the owner's yes.** The owner installs tools, skills and the CodeGraph rule with `kiss-doctor setup`
    (or the README links); never append or replace the rule by hand. On Claude Code a missing rule gets the item that writes
    a copy to `rules/kiss.md` under the config folder, and a section in `CLAUDE.md` that is older or edited gets the item

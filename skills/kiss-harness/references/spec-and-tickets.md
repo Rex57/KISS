@@ -74,5 +74,9 @@ Write `R/spec.md` from `templates/spec.md`. Read the code first, and use the pro
     `symbols`, and its spec names the rule each reader keeps.
   - A ticket that adds or changes a message to an agent (a continue message, a prompt line): check it against that
     agent's standing prompt, and give it an acceptance line that names what the agent then does.
+- **A value from a prototype** (a size, a time, a colour) names the decision it follows; when a decision sets the
+  rule, the line states the rule, not only the value.
+- **A deletion** of code as dead or reached only by tests cites a check of every caller's input shapes (`cgcallers`
+  and the arguments each caller passes).
 - **Ask the owner** about the breakdown: is the size right (too large, too small), is each blocking link real,
   should a ticket be merged or split? Change the list until the owner says yes.

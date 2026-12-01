@@ -12,7 +12,8 @@ from one cgcallers pass in this process for the whole diff; for a name no defini
 it prints the word hits cgcallers' search finds in the tracked files of that language. A name removed from one file and
 defined in another file of the diff prints one `moved: NAME OLD -> NEW` line and the word hits that still reach it
 through OLD, in place of its cgcallers block. The count line counts the names checked and the caller lines to read. After it, a diff
-with any other code file prints a "language not covered" line that names those files.
+with any other code file prints a "language not covered" line that names those files. Each name gets 120 s; past it,
+it prints `callcheck: <name>: stopped after 120 s, not compared: run cgcallers by hand` and goes on with the next name.
 """
 import ast
 import json
@@ -20,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -55,6 +57,9 @@ OTHER_DEF = {".swift": (KEYWORD_DEF, SWIFT_INIT), ".go": (KEYWORD_DEF,), ".rs": 
              ".php": (PHP_DEF,), ".rb": (RUBY_DEF,),
              **{e: (TYPED_DEF, JS_DEF[2]) for e in (".java", ".cs") + C_FAMILY}}
 COMPARED = PY + JS + tuple(OTHER_DEF)
+# D13: each name's time; shortcut: cgcallers' pass and the word search are each held to it, not their sum, and the one
+# codegraph sync before the names is not held; hold the sum when one name's two parts together often pass it
+LIMIT = 120
 
 
 def git(W, *args, missing_ok=False):
@@ -124,9 +129,11 @@ def changes(W, spec):
             for k, n, f, note in out], other
 
 
-def word_hits(W, name, path):
+def word_hits(W, name, path, clock=time.monotonic, limit=None):
     """The code lines that still name a function no definition holds, by cgcallers' own rules: the word search in
-    its file and the files that import its module (any file for a method), with no namesake's def line."""
+    its file and the files that import its module (any file for a method), with no namesake's def line; None when the
+    search passes `limit` seconds on `clock`."""
+    start = clock()
     suffix = os.path.splitext(path)[1]
     word, ext = name.rsplit(".", 1)[-1], next((g for g in (PY, JS, C_FAMILY, JVM_FAMILY) if suffix in g), (suffix,))
     lang = "python" if ext == PY else "typescript" if ext == JS else suffix
@@ -136,6 +143,8 @@ def word_hits(W, name, path):
     rows = []
     for f in git(W, "ls-files", "-z").split("\0"):
         if f.endswith(ext):
+            if limit is not None and clock() - start > limit:
+                return None
             try:
                 src = cgcallers.read_file(os.path.join(W, f))
             except OSError:
@@ -150,8 +159,11 @@ def word_hits(W, name, path):
     return rows
 
 
-def check(W, spec, callers=cgcallers.many):
-    """callers(W, [(name, file)]) is cgcallers' one pass: (a refusal, the sync line, [a text per target], [notes])."""
+def check(W, spec, callers=None, clock=time.monotonic, limit=LIMIT):
+    """callers(W, [(name, file)]) is cgcallers' one pass: (a refusal, the sync line, [a text per target], [notes]).
+    Each name gets `limit` seconds on `clock`; past it, its STOP line, and the next name goes on."""
+    callers = callers or (lambda W_, t: cgcallers.many(W_, t, clock=clock, limit=limit))
+    hits = lambda name, path: (lambda rows: [cgcallers.STOP % (name, limit)] if rows is None else rows)(word_hits(W, name, path, clock, limit))
     found, other = changes(W, spec)
     asked = [(name, path) for kind, name, path, note in found if kind != "moved"]
     refusal, said, texts, notes = callers(W, asked) if asked else ("", "", [], [])
@@ -159,15 +171,15 @@ def check(W, spec, callers=cgcallers.many):
     lines = [said] if said else []
     for kind, name, path, note in found:
         if kind == "moved":
-            lines.append("\n".join(["\nmoved: %s %s -> %s" % (name, path, note)] + word_hits(W, name, path)))
+            lines.append("\n".join(["\nmoved: %s %s -> %s" % (name, path, note)] + hits(name, path)))
             continue
         lines.append("\n== %s: %s (%s)%s" % (kind, name, path, " " + note if note else ""))
         text = next(texts)
         if kind != "signature" and ("no definition named" in text or "matches file" in text):   # none left in this file
-            text = text.rstrip() + "\n" + "\n".join(["word search (no definition holds %s any more):" % name] + word_hits(W, name, path))
+            text = text.rstrip() + "\n" + "\n".join(["word search (no definition holds %s any more):" % name] + hits(name, path))
         lines.append(text.rstrip())
     lines += notes
-    to_read = sum(l.startswith("[") for t in lines for l in t.splitlines())
+    to_read = sum(l.startswith("[") or l.endswith("run cgcallers by hand") for t in lines for l in t.splitlines())   # a stop line is read too
     lines.append("\ncallcheck: %d names checked (removed, renamed or re-signed), %d caller lines to read" % (len(found), to_read))
     if other:
         lines.append("callcheck: language not covered, not compared: %s; run cgcallers by hand on what they remove or re-sign" % ", ".join(other))
@@ -238,6 +250,8 @@ def selftest():
     selftest_one_pass()
     selftest_moved()
     selftest_moved_resigned()
+    selftest_limit()
+    selftest_real_process()
     selftest_languages()
     print("callcheck selftest ok")
     return 0
@@ -274,10 +288,14 @@ def selftest_one_pass():
     W = repo({"m%d.py" % i: "def f%d():\n    return %d\n" % (i, i) for i in range(5)} | {"keep.py": "def keep():\n    return 0\n"},
              {"m%d.py" % i: "X = %d\n" % i for i in range(5)})
     count = tempfile.mktemp()
-    calls = []
+    calls, timeouts = [], []
 
-    def fake_cg(args):
+    def fake_cg(args, timeout=None):
         calls.append(args[0])
+        if timeout is not None:
+            timeouts.append(timeout)
+        if args[0] == "callers" and args[-1] == "f2" and "slow f2" in calls:
+            raise subprocess.TimeoutExpired(args, timeout)
         if args[0] == "status":
             return json.dumps({"initialized": True, "projectPath": W, "worktreeMismatch": None})
         if args[0] == "sync":
@@ -287,7 +305,8 @@ def selftest_one_pass():
         if args[-1] == "f3" and "boom" in calls:
             raise RuntimeError("it broke")
         # a namesake in keep.py: codegraph shows it instead of the file's own, gone, definition
-        return json.dumps({"definitions": [{"definition": {"name": args[-1], "kind": "function", "filePath": "keep.py", "startLine": 1,
+        kind = "method" if "method " + args[-1] in calls else "function"           # a method: every file is scanned
+        return json.dumps({"definitions": [{"definition": {"name": args[-1], "kind": kind, "filePath": "keep.py", "startLine": 1,
                                                            "language": "python"}, "callers": [], "edges": []}],
                            "filteredOut": True, "note": "no definition of %s matches file" % args[-1]})
     server = {"python": [sys.executable, "-c", "open(%r, 'a').write('x')\n" % count + cgcallers.FAKE_LSP, "[]"]}
@@ -307,9 +326,90 @@ def selftest_one_pass():
         block = out[out.index("== removed: f3"):out.index("== removed: f4")]
         assert "[cgcallers failed] RuntimeError: it broke" in block and "definition" not in block, out
         assert out.count("definition  keep.py:1  function f") == 4, out           # the other targets' blocks still print
+        # D13 in cgcallers' pass: a method's scan of every file passes 120 s (30 s per look: the callers and files calls
+        # look too); the next name still prints
+        calls[:] = ["method f2"]
+        tick = iter(range(0, 10 ** 6, 30)).__next__
+        out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, cg=fake_cg, servers={}, clock=tick, limit=120))
+        block = out[out.index("== removed: f2"):out.index("== removed: f3")]
+        assert "callcheck: f2: stopped after 120 s, not compared: run cgcallers by hand" in block and "definition  keep" not in block, out
+        assert out.count("definition  keep.py:1  function f") == 4, out
+        # F2: a name's codegraph call runs with the time that name has left; a timeout gives its stop line, the next goes on
+        calls[:], timeouts[:] = ["slow f2"], []
+        tick = iter(range(0, 10 ** 6, 30)).__next__
+        out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, cg=fake_cg, servers={}, clock=tick, limit=120))
+        block = out[out.index("== removed: f2"):out.index("== removed: f3")]
+        assert "callcheck: f2: stopped after 120 s, not compared: run cgcallers by hand" in block and "definition  keep" not in block, out
+        assert out.count("definition  keep.py:1  function f") == 4, out
+        assert timeouts and all(0 < s <= 120 for s in timeouts) and calls.count("sync") == 1, timeouts
     finally:
         shutil.rmtree(W)
         os.path.exists(count) and os.remove(count)
+
+
+def selftest_limit():
+    """D13: a name past 120 s on the clock prints its stop line, and the next name is still checked; a name under the
+    limit prints the same lines as with no limit. A fake clock: 50 s per look."""
+    import shutil
+    W = repo({"a.py": "def slow():\n    return 1\n", "b.py": "from a import slow\nslow()\n", "c.py": "from a import slow\nslow()\n",
+              "d.py": "from a import slow\nslow()\n", "z.ts": "export function quick(n: number) {\n  return n\n}\nquick(1)\n"},
+             {"a.py": "X = 1\n", "z.ts": "export const keep = 1\nquick(1)\n"})
+    gone = per_name(lambda W_, n, p: "codegraph: no definition named %s" % n)
+    stop = "callcheck: %s: stopped after 120 s, not compared: run cgcallers by hand"
+    try:
+        tick = iter(range(0, 10 ** 6, 50)).__next__
+        out = check(W, "--cached", gone, clock=tick)
+        assert stop % "slow" in out.splitlines() and stop % "quick" not in out, out       # 4 .py files: past 120 s
+        assert "[grep only] b.py" not in out, out
+        quick = out[out.index("== removed: quick"):].split("\ncallcheck:")[0]
+        assert "[grep only] z.ts:2  quick(1)" in quick, out                               # the next name: checked and printed
+        free = check(W, "--cached", gone, clock=tick, limit=None)
+        assert quick == free[free.index("== removed: quick"):].split("\ncallcheck:")[0], (quick, free)   # under the limit: as before
+        assert "[grep only] b.py:2  slow()" in free and "stopped after" not in free, free
+    finally:
+        shutil.rmtree(W)
+
+
+def selftest_real_process():
+    """D13 with a real process: a stub `codegraph` first on PATH sleeps 30 s for `slow`; for `enclosing` it prints at once
+    the output of a real `codegraph callers -p <W> -j -l 2000 enclosing` (CodeGraph 1.6.6, run 12's worktree; one caller
+    and one edge kept). With a limit of 2 s, slow prints D13's stop line, enclosing is checked and printed, under 15 s."""
+    import shutil, tempfile
+    real = {"symbol": "enclosing", "filteredOut": False, "definitions": [{
+        "definition": {"name": "enclosing", "kind": "function", "filePath": "skills/kiss-harness/scripts/cgcallers.py", "startLine": 66,
+                       "id": "function:84c85ff365cf906d479239fdc45515ec", "qualifiedName": "enclosing", "language": "python"},
+        "roots": ["function:84c85ff365cf906d479239fdc45515ec"],
+        "callers": [{"id": "function:2df807abe81733f71eacf8dbded24d24", "name": "many", "kind": "function",
+                     "filePath": "skills/kiss-harness/scripts/cgcallers.py", "startLine": 391, "relationships": ["calls"],
+                     "lines": [497, 519], "recursive": False}],
+        "edges": [{"source": "function:2df807abe81733f71eacf8dbded24d24", "target": "function:84c85ff365cf906d479239fdc45515ec",
+                   "kind": "calls", "metadata": {"confidence": 0.9, "resolvedBy": "exact-match", "refName": "enclosing"},
+                   "line": 497, "column": 61, "provenance": None}], "total": 2, "limit": 2000, "truncated": False}],
+        "total": 2, "limit": 2000, "truncated": False}
+    W = repo({"s.py": "def slow():\n    return 1\n", "q.py": "def enclosing():\n    return 2\n"}, {"s.py": "X = 1\n", "q.py": "Y = 2\n"})
+    bin_ = tempfile.mkdtemp()
+    with open(os.path.join(bin_, "enclosing.json"), "w") as f:
+        json.dump(real, f)
+    with open(os.path.join(bin_, "codegraph"), "w") as f:      # exec: the timeout kills the sleep itself, no child holds the pipe
+        f.write('#!/bin/sh\ncase "$1" in\n'
+                'status) printf \'{"initialized": true, "projectPath": "%s", "worktreeMismatch": null}\' "$3" ;;\n'
+                'sync) echo "Already up to date" ;;\nfiles) echo "[]" ;;\n'
+                'callers) for a; do last=$a; done\n  [ "$last" = slow ] && exec sleep 30\n  cat "$(dirname "$0")/$last.json" ;;\nesac\n')
+    os.chmod(os.path.join(bin_, "codegraph"), 0o755)
+    path = os.environ.get("PATH", "")
+    os.environ["PATH"] = bin_ + os.pathsep + path
+    try:
+        began = time.monotonic()
+        out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, servers={}, limit=2), limit=2)
+        took = time.monotonic() - began
+        assert cgcallers.STOP % ("slow", 2) in out.splitlines(), out
+        block = out[out.index("== removed: enclosing"):]
+        assert "definition  skills/kiss-harness/scripts/cgcallers.py:66  function enclosing" in block, out
+        assert "[cg only  ] skills/kiss-harness/scripts/cgcallers.py:497  many" in block, out
+        assert took < 15, took                                  # a backstop: the guard is the stop line
+    finally:
+        os.environ["PATH"] = path
+        shutil.rmtree(W), shutil.rmtree(bin_)
 
 
 def selftest_moved():

@@ -466,10 +466,13 @@ def measured(R, index=index):
         inp += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0)
         hour += (u.get("cache_creation") or {}).get("ephemeral_1h_input_tokens", 0)
     ix = index(R) if callable(index) else index
+    # D21: a UI review with 0 browser calls shows here; a call inside a Code Mode script is its own (virtual) entry
+    browser = sum(1 for x in rows if x["role"] == "reviewers" and "playwright" in x["tool"] and "browser_" in x["tool"])
     return (f"Tokens: output {k(sum(out.values()))} (implementer {k(out['implementer'])}, reviewers "
             f"{k(out['reviewers'])}, controller {k(out['controller'])}"
             f"{' (the session also carries another run)' if carries else ''}), input {k(inp)} "
-            f"({round(100 * reads / inp) if inp else 0}% cache reads), 1-hour cache writes {k(hour)}; {share(rows, ix)}"), rows
+            f"({round(100 * reads / inp) if inp else 0}% cache reads), 1-hour cache writes {k(hour)}; "
+            f"reviewer browser calls {browser}; {share(rows, ix)}"), rows
 
 
 def measure(R, index=index):
@@ -676,7 +679,7 @@ def selftest():
         # symbol searches 1 (def read), code reads 1 (app.py, not notes.md); apart: literal 2 (grep -rn x, an empty
         # Grep), 2 greps after a pipe, 1 blocked (def build); share 4 / (4 + 1 + 1); the controller's Grep is not counted
         want = ("Tokens: output 4k (implementer 2k, reviewers 1k, controller 1k), input 13k (71% cache reads), "
-                "1-hour cache writes 2k; CodeGraph share (v2) 0.67 (CodeGraph 4, of it seed scripts 1; symbol searches 1; "
+                "1-hour cache writes 2k; reviewer browser calls 0; CodeGraph share (v2) 0.67 (CodeGraph 4, of it seed scripts 1; symbol searches 1; "
                 "code reads 1; apart: literal searches 2, greps after a pipe 2, on docs or data 0, counts 0, blocked 1)")
         assert tokens(R) == want.split("; CodeGraph share")[0] + "; CodeGraph share (v2) n/a (no CodeGraph index for /x)", tokens(R)
         got = tokens(R, index=FAKE)
@@ -891,6 +894,48 @@ def selftest():
         with contextlib.redirect_stderr(io.StringIO()):                     # F17: waits past the wall time: 0, never negative
             got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 600)
         assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 0 of 150 (owner wait 30 left out); "), got
+        with open(os.path.join(f_, "run.json"), "w") as f:                  # D16: the owner's budget in run.json, not the computed one
+            json.dump({"W": W, "START": 1_000_000, "WAITS": [600, 1200], "BUDGET": 22800}, f)
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
+        assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 90 of 380 (owner wait 30 left out); "), got
+    # D10, D20, D21: a Code Mode session. Each call inside a REPL script is its own assistant entry (isVirtual, a uuid
+    # message id, a repl_ tool id, 0 tokens), copied from a real Code Mode transcript (Claude Code 2.1.333, 1 Dec);
+    # the REPL entry carries the tokens. The subagent's meta toolUseId is the virtual Agent entry's id.
+    def virtual(mid, tools):
+        return {"type": "assistant", "isVirtual": True, "madeBy": "other", "message": {
+            "id": mid, "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence", "content": [
+                {"type": "tool_use", "id": i, "name": t, "input": c} for i, t, c in tools],
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                      "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0}}}}
+    R9 = "/x/runs/r9"
+    browser = "mcp__plugin_playwright_playwright__browser_"
+    with tempfile.TemporaryDirectory() as C:
+        os.environ["CLAUDE_CONFIG_DIR"] = C
+        S = os.path.join(C, "projects", "-x", "s1")
+        put(S + ".jsonl", [said("c0", 1000, 10, 0, 0, tools=[("REPL", {"code": f"await $`python3 -I /h/prompt.py start {R9} W=/w`; await tools.Agent({{}})"})]),
+                           virtual("0b1e-1", [("repl_c1", "Bash", {"command": f'python3 -I /h/prompt.py start {R9} W=/w'})]),
+                           virtual("0b1e-2", [("repl_a1", "Agent", {"prompt": "go", "subagent_type": "kiss:kiss-reviewer"})]),
+                           virtual("0b1e-3", [("repl_a2", "Agent", {"prompt": "go", "subagent_type": "kiss:kiss-implementer"})])])
+        code = 'await $`codegraph explore -p /w read`; await $`grep -n "full check" app.py`; await tools.mcp__plugin_playwright_playwright__browser_click({})'
+        put(os.path.join(S, "subagents", "agent-v1.jsonl"), [
+            user(f"You are the reviewer of {R9}"),
+            said("r1", 3000, 20, 1000, 2000, tools=[("REPL", {"code": code}), (browser + "navigate", {"url": "http://127.0.0.1:8000/"})]),
+            virtual("5c1a-1", [("repl_b1", "Bash", {"command": "codegraph explore -p /w read"})]),
+            virtual("5c1a-2", [("repl_b2", "Bash", {"command": 'grep -n "full check" app.py'})]),
+            virtual("5c1a-3", [("repl_b3", browser + "click", {}), ("repl_b4", browser + "snapshot", {})])],
+            "kiss:kiss-reviewer", "repl_a1")
+        put(os.path.join(S, "subagents", "agent-v2.jsonl"), [user(f"You are the implementer. R = {R9}"),
+                                                             said("i1", 1000, 1, 0, 0, tools=[(browser + "click", {})])],
+            "kiss:kiss-implementer", "repl_a2")
+        got = tokens(R9, index=FAKE)
+        # output 1000 + 3000 + 1000; input 10 + 3020 + 1, reads 2000 of 3031 = 66%; the virtual entries add no token; one CodeGraph call, one literal search, the REPL in no
+        # class; 3 browser calls of the reviewer (1 direct, 2 inside the script), the implementer's not counted
+        assert got == ("Tokens: output 5k (implementer 1k, reviewers 3k, controller 1k), input 3k (66% cache reads), "
+                       "1-hour cache writes 0k; reviewer browser calls 3; CodeGraph share (v2) 1.00 (CodeGraph 1, of it seed scripts 0; "
+                       "symbol searches 0; code reads 0; apart: literal searches 1, greps after a pipe 0, on docs or data 0, "
+                       "counts 0, blocked 0)"), got
+        assert call_kinds("REPL", {"code": code}, FAKE) == [], "the REPL wrapper is in no class"
     print("metrics selftest ok")
 
 
