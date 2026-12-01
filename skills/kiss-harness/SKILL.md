@@ -91,9 +91,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    full in each `prompt.py` and `metrics.py` command, not a variable: `metrics.py` finds the run by it. Show the owner
    each WARN it prints for a facts line the file lacks, before the build: it says what no line means, and the file needs
    no edit unless the owner wants another behaviour. Any `prompt.py` call that prints "KISS <new>
-   is installed" on stderr: tell the owner to start the run in a new session. Then `prompt.py implementer R` →
+   is installed" on stderr: tell the owner to start the run in a new session; one found after the merge gate's checks
+   started (step 10.2 on) may finish the close in this session. Then `prompt.py implementer R` →
    start ONE subagent with that text, on the model and effort of the Models rule (`references/agents.md`), in the
-   background. It builds at most 3 open tickets per turn, then ends the turn with a line that names them and the next
+   background. It builds at most 3 open tickets per turn (2 in a run of more than 8 tickets), then ends the turn with a line that names them and the next
    open one, so the context check of step 5 runs between batches. Give every path absolute. SCR is in the repo (git-ignored by step 4 of "Before the first run"), never a session scratch folder, which a
    session restart can delete. `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file.
 5. **When it stops:** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN
@@ -102,14 +103,20 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    `Skipped:` and `Risk:` line into one of three buckets: fix now (in the continue message), owner (a decision,
    asked at once) or log; write each line and its bucket into the "Triage" part of `R/decisions.md`. Each
    `Reviewer checks:` line is triaged like a `Skipped:` line; a ticket entry (`## <ID> <commit>`) with no `Mutants:` line is a fix-now line.
+   A fix-now line on a frozen ticket whose acceptance it changes is written in decisions.md as your ruling, with the
+   acceptance line it narrows.
    A triage claim about the base code cites its file and line. A fix-now line found after a review goes into that
    round's `sort-<n>.json` with a severity (step 8). Run `callcheck.py -p
-   W <the HEAD at the last stop, or BASE at the first>..HEAD` and send each caller line it prints to read to the implementer. Open tickets and no
-   BLOCKED: `tickets.py continue R` (it names at most 3 open tickets; its clock is prompt.py's) → send it to the SAME implementer (after a risky ticket,
+   W <the HEAD at the last stop, or BASE at the first>..HEAD`, read its caller lines, and send the implementer the lines that
+   are not namesakes, with the path of the whole output (never the whole list). For each file it names as not covered
+   (its language), read the diff's removed and re-signed functions in that file by hand, and list them in the Triage part. Open tickets and no
+   BLOCKED: `tickets.py continue R` (it names at most 3 open tickets, 2 in a run of more than 8; its clock is prompt.py's) → send it to the SAME implementer (after a risky ticket,
    step 6's `--review` message goes instead). When it stopped on a held check and the solo reviewer still runs, send
    nothing; when that reviewer stops, send "product free" with the next continue. Before each continue, fix
    round and recheck, run `metrics.py R --context` (Claude Code): an agent it marks gets the handoff of
-   [references/agents.md](references/agents.md) instead, and the round goes to the new one. After 3 continuations, a
+   [references/agents.md](references/agents.md) instead, and the round goes to the new one. In a run of more than 8 tickets, start a new implementer
+   after every second turn (4 tickets), at that ticket boundary, before `metrics.py` marks it: `prompt.py implementer
+   R`, the progress line of that handoff and the continue text. After 3 continuations, a
    gate. On BLOCKED: a decision when the block needs a choice, else a gate.
 6. **A risky ticket** is reviewed alone (step 7 on its commits) as soon as the implementer names it; otherwise the
    final review covers it. Start the solo reviewer (with "one at a time" in the facts file's `Shared test resources:`,
@@ -126,8 +133,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2 times
    the slowest time seen, is a fix before the merge gate. A final review may start while a solo review's fix round
    still runs, because it works in its own clone of the head (the fix round keeps its own recheck); with "one at a time"
-   in the facts file, only after the solo reviewer stops. The full check of step 10.2 may run beside the final review,
-   at the reviewed HEAD; a later commit gets it again (step 10.5).
+   in the facts file, only after the solo reviewer stops. The full check never runs beside a review or a recheck (step 10.2).
 8. **Sort:** you sort (no subagent) by the rules `prompt.py severity R ROUND=<n>` prints, into `R/sort-<n>.json`
    (with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
    then go on. Each owner finding is a decision.
@@ -142,7 +148,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    gate's kiss-mini offer.
    Before each one, the context check of step 5: a marked implementer or reviewer is replaced by the handoff (a new
    implementer gets `prompt.py handoff R ROUND=<n>`: its standing rules, then this round's fix prompt).
-   At most 2 fix rounds per review and 3 per run; then a gate. At the cap, when only low or medium findings that
+   At most 2 fix rounds per review and 3 per run; then a gate. A fix that touches no guard, data or owner rule (a
+   full-check failure, a low finding a recheck finds inside the lines of the round's own fix) passes the cap with no
+   gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
    touch no guard, data or owner rule are left: no gate; run the close, and the merge gate offers them as one
    kiss-mini task. Any other finding left asks a gate.
 10. **Close**, in this order, after the last fix round:
@@ -150,7 +158,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
        (U4 when the run changed the map), and report the gate's result. `none (owner declined)`: nothing. No line: ask
        the owner once for a docs First run; a no goes into the facts file as `Docs gate: none (owner declined)`
        (committed by explicit path before the merge gate when git tracks that file), a yes starts it after the gate.
-    2. **The full check**, yours, at W's HEAD after the docs (the facts file names it). Write `Full check at <sha>:
+    2. **The full check**, yours, at W's HEAD after the docs (the facts file names it). Start it only after every agent
+       has stopped and the last recheck has nothing to fix: on a shared test container a reviewer's product run fails
+       timing tests, and a later fix commit makes it run again. Write `Full check at <sha>:
        <result>` (`pass`, or `fail: <what failed>`) into `R/decisions.md`. A failure is a fix round, then this step again.
     3. `ponytail-debt` on `git -C W diff <base>..<head>`: each new `shortcut:` comment with its limit.
     4. **Look back** by [references/retro.md](references/retro.md): the candidates for the owner, most severe first
@@ -178,7 +188,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
           --no-ff <branch>`.
        2. When main moved since BASE (`git -C MAIN rev-parse main` is not BASE): run the build step and the checks of
           the files both sides changed (in `git diff --name-only BASE main` and in `git diff --name-only BASE W's
-          HEAD`) on the merge result in `<tmp>`. A failure is a gate.
+          HEAD`) on the merge result in `<tmp>`; a built file both sides changed is rebuilt by the build step, never
+          merged as text. A failure is a gate.
        3. Move main to that tested commit by a fast-forward only: `git -C <the worktree that holds main> merge
           --ff-only <sha>` (`git worktree list` shows it; usually MAIN), or `git -C <tmp> push . HEAD:main` when no
           worktree holds main. A refusal (MAIN's own changes touch the same files) is a gate: never force it.
@@ -197,7 +208,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
 **The pause:** on the owner's "pause", stop the subagent, and write `## Pause <time>` into `R/decisions.md`: HEAD,
 `git -C W status`, the open tickets, the next exact command and the elapsed time. The clock stops. On "resume",
 run `prompt.py wait R <the pause's seconds>`, then continue the same agent (the handoff of
-[references/agents.md](references/agents.md) when it cannot be reached). A move to another session is a pause: pause
+[references/agents.md](references/agents.md) when it cannot be reached). An API or billing error that stops the agents is an owner-side pause: write `## Stop <time>` with the last write
+time of W as the clock's end, and resume as after a pause. A move to another session is a pause: pause
 in the old one, resume in the new one. After a crash or a session restart, run `git -C W status` first, and name each
 uncommitted file in the continue or handoff message, so the agent commits it or sets it aside.
 

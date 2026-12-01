@@ -10,7 +10,7 @@
   python3 -I tickets.py render RUN       write issues/<ID>.md, the text briefs.py seeds
   python3 -I tickets.py open RUN         the open tickets, one per line
   python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]   the controller's message (at most 3 open
-                                         tickets, in file order), or nothing when all pass; without ELAPSED= and
+                                         tickets, in file order; 2 in a run of more than 8 tickets), or nothing when all pass; without ELAPSED= and
                                          BUDGET=, the clock of prompt.py from RUN/run.json (none without a start; its
                                          budget: run.json's BUDGET, else the computed one); with --review (a risky ticket under review alone), only the open
                                          tickets that do not depend on it, up to the first risky one, or nothing
@@ -31,6 +31,7 @@ import prompt  # noqa: E402  (the run's clock and budget are prompt.py's own)
 
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
 BATCH = 3   # D2: the most open tickets one implementer turn builds, so the context check runs between batches
+LONG, LONG_BATCH = 8, 2   # D15: a run of more than 8 tickets builds at most 2 per turn
 OPTIONAL = {"files": list, "symbols": list, "seeds": list, "depends_on": list, "risky": bool}
 JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 # shortcut: a fixed list of code file types (check runs without W's index); add a type when a project needs it
@@ -153,7 +154,7 @@ def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
     stop = next((r["id"] for r in go if r.get("risky")), None) if review else None
     if stop:                                                   # a risky ticket keeps its own solo review
         go = go[:[r["id"] for r in go].index(stop) + 1]
-    go = go[:BATCH]
+    go = go[:LONG_BATCH if len(rows) > LONG else BATCH]
     clock = f" Elapsed {elapsed}s / {budget}s." if elapsed is not None and budget is not None else ""
     text = ("continue: open tickets " + ", ".join(f"{r['id']} ({r['title']})" for r in go)
             + f". {len(rows) - len(left)} of {len(rows)} pass.{clock}")
@@ -222,6 +223,10 @@ def selftest():
                                     "Build only these, then stop with your final message."), continue_text(seven)
     assert continue_text(seven[5:]).startswith("continue: open tickets T-6 (t6), T-7 (t7). 0 of 2 pass."), continue_text(seven[5:])
     five = [dict(t, passes=True) for t in seven[:3]] + seven[3:]
+    nine = [dict(good[0], id=f"T-{i}", title=f"t{i}") for i in range(1, 10)]   # D15: more than 8 tickets: 2 per turn
+    assert continue_text(nine).startswith("continue: open tickets T-1 (t1), T-2 (t2). 0 of 9 pass."), continue_text(nine)
+    assert continue_text(nine[:8]).startswith("continue: open tickets T-1 (t1), T-2 (t2), T-3 (t3). 0 of 8 pass."), continue_text(nine[:8])
+    assert continue_text([dict(r, passes=True) for r in nine[:7]] + nine[7:]).startswith("continue: open tickets T-8 (t8), T-9 (t9). 7 of 9 pass.")
     assert continue_text(five).startswith("continue: open tickets T-4 (t4), T-5 (t5), T-6 (t6). 3 of 7 pass."), continue_text(five)
     second = [dict(seven[0], passes=True, risky=True), seven[1], dict(seven[2], risky=True)] + seven[3:]
     assert continue_text(second, review="T-1").startswith("continue: open tickets T-2 (t2), T-3 (t3). 1 of 7 pass."), "the risky stop holds"
