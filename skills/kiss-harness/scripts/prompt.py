@@ -155,8 +155,8 @@ def start(R, values, root=ROOT, now=time.time):
     if unknown:
         sys.exit(f"start: unknown keys {', '.join(unknown)} (known: {', '.join(sorted(START_KEYS))})")
     if "BUDGET" in values:
-        if not re.fullmatch(r"\d+", values["BUDGET"]):
-            sys.exit(f"start: BUDGET is a whole number of seconds, not {values['BUDGET']!r}")
+        if not re.fullmatch(r"[1-9]\d*", values["BUDGET"]):
+            sys.exit(f"start: BUDGET is a positive whole number of seconds, not {values['BUDGET']!r}")
         values = dict(values, BUDGET=int(values["BUDGET"]))
     v = version(root) or "unknown"
     try:
@@ -198,7 +198,7 @@ def wait(R, args):
 def set_budget(R, args):
     """Record the owner's budget in R/run.json (D16): every later prompt, `tickets.py continue` and `metrics.py --record`
     read it before the computed one."""
-    if len(args) != 1 or not re.fullmatch(r"\d+", args[0]):
+    if len(args) != 1 or not re.fullmatch(r"[1-9]\d*", args[0]):
         sys.exit(f"usage: {BUDGET_FORM}")
     path = os.path.join(R, "run.json")
     try:
@@ -609,8 +609,11 @@ def selftest():
         run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)          # a second start keeps the owner's budget
         assert budget(R) == 22800
         kept = open(path).read()
-        for bad in (["x"], ["1.5"], ["-5"], [""], [], ["1", "2"], ["BUDGET=100"]):
+        for bad in (["x"], ["1.5"], ["-5"], [""], [], ["1", "2"], ["BUDGET=100"], ["0"], ["00"]):
             assert "usage: budget R <seconds>" in stops("budget", R, *bad), bad
+            assert open(path).read() == kept, bad
+        for bad in ("0", "00"):                                              # a budget of 0 s: refused, as at the budget step
+            assert "BUDGET" in stops("start", R, "PROJECT=/w/.kiss/project.md", *start_keys, "BUDGET=" + bad), bad
             assert open(path).read() == kept, bad
         os.mkdir(path + ".tmp")                                              # the write fails: a folder where the temporary file goes
         why = stops("budget", R, "100")
