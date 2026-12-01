@@ -191,8 +191,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
        (the share's evidence after a tidy-up moves the transcripts). It refuses when the last `Full check at` line is not a
        pass at W's HEAD.
     7. The **merge gate**: each logged item in one table row (the item; its state: done later, nothing to fix, or
-       fixable; your recommendation) and their count, the look-back questions, and each later commit with the checks it
-       got. A push, a pull request or any write to a remote is its own gate; `pr` writes a pull request's body.
+       fixable; your recommendation) and their count, the look-back questions, each fix that passed the fix-round cap
+       with no gate (step 9), and each later commit with the checks it got. A push, a pull request or any write to a
+       remote is its own gate; `pr` writes a pull request's body.
     8. **The merge**, beside the main checkout, never in it (another session may use MAIN):
        1. `git -C MAIN worktree add --detach <tmp> main` (`<tmp>` in the scratch folder), then `git -C <tmp> merge
           --no-ff <branch>`.
