@@ -12,7 +12,8 @@ from one cgcallers pass in this process for the whole diff; for a name no defini
 it prints the word hits cgcallers' search finds in the tracked files of that language. A name removed from one file and
 defined in another file of the diff prints one `moved: NAME OLD -> NEW` line and the word hits that still reach it
 through OLD, in place of its cgcallers block. The count line counts the names checked and the caller lines to read. After it, a diff
-with any other code file prints a "language not covered" line that names those files.
+with any other code file prints a "language not covered" line that names those files. Each name gets 120 s; past it,
+it prints `callcheck: <name>: stopped after 120 s, not compared: run cgcallers by hand` and goes on with the next name.
 """
 import ast
 import json
@@ -20,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -55,6 +57,10 @@ OTHER_DEF = {".swift": (KEYWORD_DEF, SWIFT_INIT), ".go": (KEYWORD_DEF,), ".rs": 
              ".php": (PHP_DEF,), ".rb": (RUBY_DEF,),
              **{e: (TYPED_DEF, JS_DEF[2]) for e in (".java", ".cs") + C_FAMILY}}
 COMPARED = PY + JS + tuple(OTHER_DEF)
+# D13: each name's time; shortcut: cgcallers' pass and the word search are each held to it, not their sum, and a codegraph
+# call already running is not cut; hold the sum when one name's two parts together often pass it
+LIMIT = 120
+STOP = "callcheck: %s: stopped after %d s, not compared: run cgcallers by hand"
 
 
 def git(W, *args, missing_ok=False):
@@ -124,9 +130,11 @@ def changes(W, spec):
             for k, n, f, note in out], other
 
 
-def word_hits(W, name, path):
+def word_hits(W, name, path, clock=time.monotonic, limit=None):
     """The code lines that still name a function no definition holds, by cgcallers' own rules: the word search in
-    its file and the files that import its module (any file for a method), with no namesake's def line."""
+    its file and the files that import its module (any file for a method), with no namesake's def line; None when the
+    search passes `limit` seconds on `clock`."""
+    start = clock()
     suffix = os.path.splitext(path)[1]
     word, ext = name.rsplit(".", 1)[-1], next((g for g in (PY, JS, C_FAMILY, JVM_FAMILY) if suffix in g), (suffix,))
     lang = "python" if ext == PY else "typescript" if ext == JS else suffix
@@ -136,6 +144,8 @@ def word_hits(W, name, path):
     rows = []
     for f in git(W, "ls-files", "-z").split("\0"):
         if f.endswith(ext):
+            if limit is not None and clock() - start > limit:
+                return None
             try:
                 src = cgcallers.read_file(os.path.join(W, f))
             except OSError:
@@ -150,8 +160,11 @@ def word_hits(W, name, path):
     return rows
 
 
-def check(W, spec, callers=cgcallers.many):
-    """callers(W, [(name, file)]) is cgcallers' one pass: (a refusal, the sync line, [a text per target], [notes])."""
+def check(W, spec, callers=None, clock=time.monotonic, limit=LIMIT):
+    """callers(W, [(name, file)]) is cgcallers' one pass: (a refusal, the sync line, [a text per target], [notes]).
+    Each name gets `limit` seconds on `clock`; past it, its STOP line, and the next name goes on."""
+    callers = callers or (lambda W_, t: cgcallers.many(W_, t, clock=clock, limit=limit))
+    hits = lambda name, path: (lambda rows: [STOP % (name, limit)] if rows is None else rows)(word_hits(W, name, path, clock, limit))
     found, other = changes(W, spec)
     asked = [(name, path) for kind, name, path, note in found if kind != "moved"]
     refusal, said, texts, notes = callers(W, asked) if asked else ("", "", [], [])
@@ -159,15 +172,15 @@ def check(W, spec, callers=cgcallers.many):
     lines = [said] if said else []
     for kind, name, path, note in found:
         if kind == "moved":
-            lines.append("\n".join(["\nmoved: %s %s -> %s" % (name, path, note)] + word_hits(W, name, path)))
+            lines.append("\n".join(["\nmoved: %s %s -> %s" % (name, path, note)] + hits(name, path)))
             continue
         lines.append("\n== %s: %s (%s)%s" % (kind, name, path, " " + note if note else ""))
         text = next(texts)
         if kind != "signature" and ("no definition named" in text or "matches file" in text):   # none left in this file
-            text = text.rstrip() + "\n" + "\n".join(["word search (no definition holds %s any more):" % name] + word_hits(W, name, path))
+            text = text.rstrip() + "\n" + "\n".join(["word search (no definition holds %s any more):" % name] + hits(name, path))
         lines.append(text.rstrip())
     lines += notes
-    to_read = sum(l.startswith("[") for t in lines for l in t.splitlines())
+    to_read = sum(l.startswith("[") or l.endswith("run cgcallers by hand") for t in lines for l in t.splitlines())   # a stop line is read too
     lines.append("\ncallcheck: %d names checked (removed, renamed or re-signed), %d caller lines to read" % (len(found), to_read))
     if other:
         lines.append("callcheck: language not covered, not compared: %s; run cgcallers by hand on what they remove or re-sign" % ", ".join(other))
@@ -238,6 +251,7 @@ def selftest():
     selftest_one_pass()
     selftest_moved()
     selftest_moved_resigned()
+    selftest_limit()
     selftest_languages()
     print("callcheck selftest ok")
     return 0
@@ -287,7 +301,8 @@ def selftest_one_pass():
         if args[-1] == "f3" and "boom" in calls:
             raise RuntimeError("it broke")
         # a namesake in keep.py: codegraph shows it instead of the file's own, gone, definition
-        return json.dumps({"definitions": [{"definition": {"name": args[-1], "kind": "function", "filePath": "keep.py", "startLine": 1,
+        kind = "method" if "method " + args[-1] in calls else "function"           # a method: every file is scanned
+        return json.dumps({"definitions": [{"definition": {"name": args[-1], "kind": kind, "filePath": "keep.py", "startLine": 1,
                                                            "language": "python"}, "callers": [], "edges": []}],
                            "filteredOut": True, "note": "no definition of %s matches file" % args[-1]})
     server = {"python": [sys.executable, "-c", "open(%r, 'a').write('x')\n" % count + cgcallers.FAKE_LSP, "[]"]}
@@ -307,9 +322,39 @@ def selftest_one_pass():
         block = out[out.index("== removed: f3"):out.index("== removed: f4")]
         assert "[cgcallers failed] RuntimeError: it broke" in block and "definition" not in block, out
         assert out.count("definition  keep.py:1  function f") == 4, out           # the other targets' blocks still print
+        # D13 in cgcallers' pass: a method's scan of every file passes 120 s (50 s per look); the next name still prints
+        calls[:] = ["method f2"]
+        tick = iter(range(0, 10 ** 6, 50)).__next__
+        out = check(W, "--cached", lambda W_, t: cgcallers.many(W_, t, cg=fake_cg, servers={}, clock=tick, limit=120))
+        block = out[out.index("== removed: f2"):out.index("== removed: f3")]
+        assert "callcheck: f2: stopped after 120 s, not compared: run cgcallers by hand" in block and "definition  keep" not in block, out
+        assert out.count("definition  keep.py:1  function f") == 4, out
     finally:
         shutil.rmtree(W)
         os.path.exists(count) and os.remove(count)
+
+
+def selftest_limit():
+    """D13: a name past 120 s on the clock prints its stop line, and the next name is still checked; a name under the
+    limit prints the same lines as with no limit. A fake clock: 50 s per look."""
+    import shutil
+    W = repo({"a.py": "def slow():\n    return 1\n", "b.py": "from a import slow\nslow()\n", "c.py": "from a import slow\nslow()\n",
+              "d.py": "from a import slow\nslow()\n", "z.ts": "export function quick(n: number) {\n  return n\n}\nquick(1)\n"},
+             {"a.py": "X = 1\n", "z.ts": "export const keep = 1\nquick(1)\n"})
+    gone = per_name(lambda W_, n, p: "codegraph: no definition named %s" % n)
+    stop = "callcheck: %s: stopped after 120 s, not compared: run cgcallers by hand"
+    try:
+        tick = iter(range(0, 10 ** 6, 50)).__next__
+        out = check(W, "--cached", gone, clock=tick)
+        assert stop % "slow" in out.splitlines() and stop % "quick" not in out, out       # 4 .py files: past 120 s
+        assert "[grep only] b.py" not in out, out
+        quick = out[out.index("== removed: quick"):].split("\ncallcheck:")[0]
+        assert "[grep only] z.ts:2  quick(1)" in quick, out                               # the next name: checked and printed
+        free = check(W, "--cached", gone, clock=tick, limit=None)
+        assert quick == free[free.index("== removed: quick"):].split("\ncallcheck:")[0], (quick, free)   # under the limit: as before
+        assert "[grep only] b.py:2  slow()" in free and "stopped after" not in free, free
+    finally:
+        shutil.rmtree(W)
 
 
 def selftest_moved():

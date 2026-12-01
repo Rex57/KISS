@@ -380,10 +380,15 @@ def main(argv=None, cg=None, git=None, read=read_file, servers=SERVERS, clock=ti
     return 0
 
 
-def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, clock=time.monotonic):
+class Stopped(Exception):
+    """A target past many()'s limit."""
+
+
+def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, clock=time.monotonic, limit=None):
     """One pass for a list of targets (NAME, FILE or None): one status read, one sync, one file list and one language
     server session for all. Returns (the refusal when W has no index of its own, else '', the sync line, [the text of
-    each target, in order], [the LSP notes]); a target whose read fails gets a `[cgcallers failed]` line as its text."""
+    each target, in order], [the LSP notes]); a target whose read fails gets a `[cgcallers failed]` line as its text, and
+    one whose file scan passes `limit` seconds on `clock` (callcheck's D13) gets its stop line."""
     runner = cg or (lambda args: run(["codegraph"] + args, W))
     cg = lambda args: COLOUR.sub("", runner(args))        # FORCE_COLOR or CI puts colour codes in sync's line
     index = other_index(runner(["status", "-j", W]), W)
@@ -421,7 +426,7 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
 
     out, alldefs, blocks = [], [], []       # blocks: (target index, head, rows, callers) per definition
     for t, (name, only) in enumerate(targets):
-        lines = []
+        lines, start = [], clock() if limit is not None else 0   # no look at the clock without a limit (the LSP's own deadline)
         try:
             try:
                 found = json.loads(cg(["callers", "-p", W, "-j", "-l", "2000"] + (["-f", only] if only else []) + [name]) or "{}")
@@ -466,6 +471,8 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
                             c["name"], m.get("confidence") == 0.4 and m.get("resolvedBy") == "exact-match")
                 rows, matched = [], set()
                 for f in files:
+                    if limit is not None and clock() - start > limit:
+                        raise Stopped
                     body = text(f).splitlines()
                     hits, spans = scan(f, langs.get(f), word)
                     for ln, receivers in hits.items():
@@ -485,6 +492,9 @@ def many(W, targets, every=False, cg=None, read=read_file, servers=SERVERS, cloc
                     if (f, ln) not in matched:
                         rows.append(("cg guess" if guess else "cg only", f, ln or 0, who, ""))
                 mine.append((dd, (t, head, rows, len({(c["filePath"], c["name"]) for c in who_cg.values()}))))
+        except Stopped:
+            lines.append("callcheck: %s: stopped after %d s, not compared: run cgcallers by hand" % (name, limit))
+            mine = []
         except Exception as e:                       # one target's failure: its note, and the other targets go on
             lines.append("[cgcallers failed] %s: %s" % (type(e).__name__, str(e)[:500]))
             mine = []
