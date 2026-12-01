@@ -44,8 +44,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
 3. **Ask the owner only about the gaps**, in rounds, each question with your recommended answer. Ask whether domain
    docs are on or off. Write each answer into the file.
 4. **Runs** go in `<repo>/.kiss/runs/`, their worktrees in `<repo>/.kiss/worktrees/` and their scratch files in
-   `<repo>/.kiss/scratch/`: add the three folders (or all of `.kiss/`) to `.gitignore` or `.git/info/exclude`, as the
-   owner says.
+   `<repo>/.kiss/scratch/`: add the three folders (or all of `.kiss/`), and `.playwright-mcp/` (the browser tool's logs),
+   to `.gitignore` or `.git/info/exclude`, as the owner says.
 5. **CodeGraph** indexes the repo: `codegraph status "<repo>"` prints `Project: <repo>`. Your agent loads the global CodeGraph
    rule (`rules/codegraph.md` in the KISS repo); `kiss-doctor setup` puts it in place.
 

@@ -1430,18 +1430,21 @@ def selftest():
             assert check_index(repo) == [("WARN", "device", 'the CodeGraph index of %s needs a rebuild: run codegraph index "%s"'
                                           % (main_index, main_index), "Tools you need")], check_index(repo)
             assert check_index(None) == [] and "index" in gaps(dict(got, agents=[], repo=repo))   # no index: setup still offers init
-            # D6: the new rule passes the rule check; KISS 2.3.0's rule (its two changed paragraphs put back) is a stale copy
+            # D6: the new rule passes the rule check; KISS 2.3.0's rule (its two changed paragraphs put back) is a stale copy;
+            # run 12 D10: so is KISS 2.4.0's rule (the Code Mode sentence taken out)
             new = read(os.path.join(KISS, "rules", "codegraph.md"))
+            old_240 = new.replace(" In Code Mode, a JavaScript search of a\nfile's text for a definition counts as grep.", "")
+            assert len(old_240.encode()) == 2446 and old_240 != new, len(old_240.encode())   # 2446 bytes at 2.4.0
             old = re.sub(r"\*\*`callers` is incomplete:\*\*.*?sentence\.\n", lambda m: (
                 "**`callers` is incomplete:** measured, it misses a method called on an object when two or more classes define the\n"
                 "name; a call through a module attribute to a name several modules define; a function passed as a value; recursion;\n"
                 "`getattr` with a string. 0 callers proves nothing: with 0 callers or two or more definitions, and before a delete,\n"
                 "rename or signature change, run `cgcallers NAME -p \"W\"` and read every `[grep only]` and `[lsp]` line. Name forms:\n"
                 "`codegraph node` takes a bare name or `Class.method` (`module.func` fails); ask `explore` with names, not a sentence.\n"),
-                new, flags=re.S).replace("on the symbols it changes and reads; (4)", "on the symbols it changes and reads, and\n"
+                old_240, flags=re.S).replace("on the symbols it changes and reads; (4)", "on the symbols it changes and reads, and\n"
                                          "`codegraph callers -p \"W\" --limit 100` of each one it changes; (4)")
             assert len(old.encode()) == 2710 and len(new) < len(old), (len(old), len(new))   # 2,710 bytes at 2.3.0
-            for text, want in ((new, "OK"), (old, "WARN")):
+            for text, want in ((new, "OK"), (old, "WARN"), (old_240, "WARN")):
                 with open(os.path.join(fx, "kiss.md"), "w") as f:
                     f.write(text)
                 got_rule = check_rule("claude", text, [os.path.join(fx, "kiss.md")], markers(), new)
