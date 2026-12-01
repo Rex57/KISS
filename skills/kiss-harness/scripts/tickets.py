@@ -9,16 +9,18 @@
   python3 -I tickets.py freeze RUN       copy tickets.json to tickets.orig.json at the build start
   python3 -I tickets.py render RUN       write issues/<ID>.md, the text briefs.py seeds
   python3 -I tickets.py open RUN         the open tickets, one per line
-  python3 -I tickets.py continue RUN [ELAPSED BUDGET] [--review ID]   the controller's message (at most 3 open
-                                         tickets, in file order), or nothing when all pass; without ELAPSED and
-                                         BUDGET, the clock of prompt.py from RUN/run.json (none without a start); with --review (a risky ticket under review alone), only the open
+  python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]   the controller's message (at most 3 open
+                                         tickets, in file order), or nothing when all pass; without ELAPSED= and
+                                         BUDGET=, the clock of prompt.py from RUN/run.json (none without a start; its
+                                         budget: run.json's BUDGET, else the computed one); with --review (a risky ticket under review alone), only the open
                                          tickets that do not depend on it, up to the first risky one, or nothing
                                          when all of them do; plus the hold of the product checks when the facts
                                          file's `Shared test resources:` line says "one at a time"
   python3 -I tickets.py --selftest
 
 One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, optional, "files", "symbols",
-"seeds" (hints for the CodeGraph seed), "depends_on" (ids), "risky" (the reviewer also checks it alone).
+"seeds" (hints for the CodeGraph seed), "depends_on" (ids), "risky" (the reviewer also checks it alone), "weight"
+(1 to 3, default 1: 10 minutes each in the computed budget; 2 for a 3D view, a drag gesture or a drawer).
 JSON, not Markdown: an agent edits only `passes`, and `check` refuses any other change.
 """
 import json, os, re, subprocess, sys, time
@@ -68,7 +70,9 @@ def problems(rows, orig=None):
         for d in r.get("depends_on") or []:
             if d not in ids or d == tid:
                 out.append(f"{tid}: depends_on {d!r} is not another ticket")
-        extra = set(r) - {"id", "title", "spec", "acceptance", "passes"} - set(OPTIONAL)
+        if "weight" in r and (type(r["weight"]) is not int or not 1 <= r["weight"] <= 3):   # D17
+            out.append(f"{tid}: weight is a whole number from 1 to 3")
+        extra = set(r) - {"id", "title", "spec", "acceptance", "passes", "weight"} - set(OPTIONAL)
         if extra:
             out.append(f"{tid}: unknown keys {sorted(extra)}")
     if len(set(ids)) != len(ids):
@@ -186,6 +190,10 @@ def selftest():
     assert any("passes" in p for p in problems([{**good[0], "passes": "no"}]))
     assert any("depends_on" in p for p in problems([{**good[0], "depends_on": ["T-9"]}]))
     assert any("unknown keys" in p for p in problems([{**good[0], "note": 1}]))
+    for w in (1, 2, 3):                                                  # D17: a weight is a whole number from 1 to 3
+        assert problems([{**good[0], "weight": w}]) == [], w
+    for w in (0, 4, "2", 1.5, True, None):
+        assert problems([{**good[0], "weight": w}]) == ["T-1: weight is a whole number from 1 to 3"], (w, problems([{**good[0], "weight": w}]))
     done = [dict(good[0], passes=True), good[1]]
     assert problems(done, good) == [], "only passes changed: fine"
     assert any("only passes may" in p for p in problems([dict(good[0], title="x"), good[1]], good))
@@ -259,11 +267,34 @@ def selftest():
         with open(os.path.join(run, "run.json"), "w") as f:              # D4: the clock of prompt.py, from run.json
             json.dump({"START": 1000, "WAITS": [120, 30]}, f)
         # 2000 - 1000 - 150 = 850 s; budget 4 tickets x 600 s + 7200 s = 9600 s (no facts file, no full check time)
-        for argv, want in (([], " Elapsed 850s / 9600s."), (["5", "100"], " Elapsed 5s / 100s.")):   # typed values win
+        for argv, want in (([], " Elapsed 850s / 9600s."), (["ELAPSED=5", "BUDGET=100"], " Elapsed 5s / 100s."),   # typed values win
+                           (["ELAPSED=100", "BUDGET=21000"], " Elapsed 100s / 21000s."), (["ELAPSED=5"], " Elapsed 5s / 9600s.")):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 main(["tickets.py", "continue", run, *argv], now=lambda: 2000)
             assert out.getvalue() == continue_text(four) .replace(" pass.", " pass." + want) + "\n", (argv, out.getvalue())
+        for bad in (["100", "21000"], ["BUDGET=x"], ["FOO=1"], ["ELAPSED=-5"], ["ELAPSED"]):   # D14: refused with the usage text
+            try:
+                main(["tickets.py", "continue", run, *bad], now=lambda: 2000)
+                raise AssertionError(f"must stop: {bad}")
+            except SystemExit as x:
+                assert x.code == __doc__, (bad, x.code)
+        with open(os.path.join(run, "run.json"), "w") as f:              # D16: the owner's budget in run.json wins
+            json.dump({"START": 1000, "WAITS": [120, 30], "BUDGET": 21000}, f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["tickets.py", "continue", run], now=lambda: 2000)
+        assert out.getvalue() == continue_text(four).replace(" pass.", " pass. Elapsed 850s / 21000s.") + "\n", out.getvalue()
+        with open(os.path.join(run, "run.json"), "w") as f:              # D17: weight 2 is 20 minutes, no weight 10
+            json.dump({"START": 1000}, f)
+        with open(os.path.join(run, "tickets.json"), "w") as f:
+            json.dump([dict(four[0], weight=2)] + four[1:], f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["tickets.py", "continue", run], now=lambda: 2000)
+        assert " Elapsed 1000s / 10200s." in out.getvalue(), out.getvalue()      # (2 + 1 + 1 + 1) x 600 s + 7200 s
+        with open(os.path.join(run, "tickets.json"), "w") as f:
+            json.dump(four, f)
         with open(os.path.join(run, "run.json"), "w") as f:              # the template's own words give no hold
             json.dump({"PROJECT": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "project.md")}, f)
         assert not one_at_a_time(run), "the template's Shared test resources item says one at a time"
@@ -391,9 +422,16 @@ def main(argv, lookup=briefs.run, now=time.time):
                 r = json.load(f)
         except (OSError, ValueError):
             r = {}
-        # typed values win; else the clock of prompt.py (D4), none without a start time
-        e, b = ((int(argv[3]), int(argv[4])) if len(argv) > 4 else
-                (prompt.elapsed(r, now), prompt.budget(run)) if "START" in r else (None, None))
+        # D14: ELAPSED= and BUDGET= read as prompt.py reads its values; a bare number or another word is refused
+        words = argv[3:]
+        if any("=" not in a for a in words):
+            sys.exit(__doc__)
+        typed = prompt.pairs(words)
+        if set(typed) - {"ELAPSED", "BUDGET"} or not all(re.fullmatch(r"\d+", v) for v in typed.values()):
+            sys.exit(__doc__)
+        # typed values win; else the clock of prompt.py (D4), none without a start time; its budget reads run.json first
+        e = int(typed["ELAPSED"]) if "ELAPSED" in typed else prompt.elapsed(r, now) if "START" in r else None
+        b = int(typed["BUDGET"]) if "BUDGET" in typed else prompt.budget(run) if e is not None else None
         print(continue_text(rows, e, b, review, hold=bool(review) and one_at_a_time(run)))
     else:
         sys.exit(__doc__)

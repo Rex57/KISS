@@ -9,16 +9,18 @@
                                                              implementer's standing rules (no per-ticket steps),
                                                              then the fix step's prompt of round n
   python3 -I prompt.py wait R <seconds>                      record one owner wait (a gate, a decision, a pause)
+  python3 -I prompt.py budget R <seconds>                    record the owner's budget for the run (a budget gate)
   python3 -I prompt.py --selftest
 
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
-project facts file), TITLE, BASE, SMOKE, APP. A step takes only the values that change per call: HEAD, ROUND,
+project facts file), TITLE, BASE, SMOKE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
 implementer's answer); the sort writes sort-<ROUND>.json. Filled here: HB (the skill folder) and CLOCK (ELAPSED and
 BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget."). With no ELAPSED in the call, ELAPSED is now minus the
-START that `start` wrote in run.json minus each recorded wait (no START: no clock). With ELAPSED and no BUDGET, the
-budget is 10 minutes per ticket in R/tickets.json plus 2 hours for the reviews and fix rounds, plus the facts
+START that `start` wrote in run.json minus each recorded wait (no START: no clock). The budget is the call's BUDGET,
+else run.json's (from `start` or `budget`), else 10 minutes x the sum of the ticket weights in R/tickets.json (1 to
+3, default 1) plus 2 hours for the reviews and fix rounds, plus the facts
 file's `Full check time:` minutes when it has that line. A value the template
 needs that neither run.json nor the call gives is an error that names it. Every call prints a line on stderr when
 a KISS version folder beside the running one holds a higher version (in its manifest).
@@ -34,21 +36,30 @@ FACTS = {"Full check time:": "the budget adds no time for the full check", "Smok
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
-START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP"}
+START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP", "BUDGET"}
 WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause), after `start`"
+BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
 # implementer.md's steps that hold for a fix too (CodeGraph, the build and test rules, the checks); its others are per ticket
 HANDOFF_STEPS = ("2", "3", "4")
 FILES = {"severity": ("FINDINGS", "review-{}.md"), "fix": ("FINDINGS", "fix-{}.md"), "recheck": ("ANSWER", "answer-{}.md")}
 
 
 def budget(run):
-    """Seconds for a run: 10 min per ticket in run/tickets.json, plus 2 h, plus the facts file's full check time."""
-    with open(os.path.join(run, "tickets.json")) as f:
-        s = PER_TICKET_S * len(json.load(f)) + REVIEW_S
+    """Seconds for a run: run/run.json's BUDGET when the owner set one (D16); else 10 min x the sum of the ticket
+    weights in run/tickets.json (a ticket without one counts 1; D17), plus 2 h, plus the facts file's full check time."""
     try:
-        with open(os.path.join(run, "run.json")) as f, open(json.load(f)["PROJECT"]) as p:
+        with open(os.path.join(run, "run.json")) as f:
+            r = json.load(f)
+    except (OSError, ValueError):
+        r = {}
+    if isinstance(r, dict) and "BUDGET" in r:
+        return int(r["BUDGET"])
+    with open(os.path.join(run, "tickets.json")) as f:
+        s = PER_TICKET_S * sum(t.get("weight", 1) for t in json.load(f)) + REVIEW_S
+    try:
+        with open(r["PROJECT"]) as p:
             m = re.search(r"^\W*Full check time:\s*(\d+)", p.read(), re.M)
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, TypeError):
         m = None
     return s + 60 * int(m.group(1)) if m else s
 
@@ -129,14 +140,19 @@ def start(R, values, root=ROOT, now=time.time):
     unknown = sorted(set(values) - START_KEYS)
     if unknown:
         sys.exit(f"start: unknown keys {', '.join(unknown)} (known: {', '.join(sorted(START_KEYS))})")
+    if "BUDGET" in values:
+        if not re.fullmatch(r"\d+", values["BUDGET"]):
+            sys.exit(f"start: BUDGET is a whole number of seconds, not {values['BUDGET']!r}")
+        values = dict(values, BUDGET=int(values["BUDGET"]))
     v = version(root) or "unknown"
     try:
         with open(os.path.join(R, "run.json")) as f:
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
-    # a second start (new values) keeps the run's start time and its waits: the clock goes on
-    save(R, dict(values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
+    # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
+    kept = {"BUDGET": old["BUDGET"]} if "BUDGET" in old else {}
+    save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
     out = [f"wrote {os.path.join(R, 'run.json')}: {', '.join(sorted(values))}, VERSION {v}"]
     try:
         with open(values.get("PROJECT", "")) as p:
@@ -163,6 +179,27 @@ def wait(R, args):
     run["WAITS"] = run.get("WAITS", []) + [int(args[0])]
     save(R, run)
     return f"recorded a wait of {args[0]}s in {path}: {sum(run['WAITS'])}s of owner waits in all"
+
+
+def set_budget(R, args):
+    """Record the owner's budget in R/run.json (D16): every later prompt, `tickets.py continue` and `metrics.py --record`
+    read it before the computed one."""
+    if len(args) != 1 or not re.fullmatch(r"\d+", args[0]):
+        sys.exit(f"usage: {BUDGET_FORM}")
+    path = os.path.join(R, "run.json")
+    try:
+        with open(path) as f:
+            run = json.load(f)
+    except (OSError, ValueError):
+        run = {}
+    if "START" not in run:
+        sys.exit(f"no start time in {path}: run `prompt.py start` first; usage: {BUDGET_FORM}")
+    run["BUDGET"] = int(args[0])
+    try:
+        save(R, run)
+    except OSError as e:
+        sys.exit(f"budget: cannot write {path}: {e.strerror or e}; it is unchanged")
+    return f"recorded a budget of {args[0]}s in {path}"
 
 
 def handoff_text():
@@ -203,10 +240,12 @@ def prompt(step, R, call, now=time.time):
 def main(argv, root=ROOT, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3 or argv[1] not in ("start", "wait", "handoff") + STEPS or "=" in argv[2]:
+    if len(argv) < 3 or argv[1] not in ("start", "wait", "budget", "handoff") + STEPS or "=" in argv[2]:
         sys.exit(__doc__)
     if argv[1] == "wait":
         return print(wait(os.path.abspath(argv[2]), argv[3:]))
+    if argv[1] == "budget":
+        return print(set_budget(os.path.abspath(argv[2]), argv[3:]))
     step, R, values = argv[1], os.path.abspath(argv[2]), pairs(argv[3:])
     warn = newer(root)
     if warn:
@@ -463,6 +502,37 @@ def selftest():
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(e):
             main(["prompt.py", "fix", R, "ROUND=2"], now=lambda: clock[0])
         assert e.getvalue() == "", "no full check asked: no WARN"
+    # D16, D17: the owner's budget in run.json wins over the computed one; the computed one counts the ticket weights
+    with tempfile.TemporaryDirectory() as R:
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1", "weight": 2}, {"id": "T-2"}], f)
+        assert budget(R) == 9000, "weight 2 is 20 min, no weight 10 min, plus 2 h: 150 min"
+        path = os.path.join(R, "run.json")
+        for bad in (["22800"], ["x"]):                                       # before a start: the usage line
+            assert "usage: budget R <seconds>" in stops("budget", R, *bad), bad
+        assert not os.path.exists(path)
+        assert "BUDGET" in stops("start", R, "PROJECT=/w/.kiss/project.md", *start_keys, "BUDGET=abc"), "start: a whole number"
+        run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys, "BUDGET=21000")
+        assert json.load(open(path))["BUDGET"] == 21000, "start writes BUDGET into run.json"
+        assert run("implementer", R, "ELAPSED=1").count("Time: elapsed 1s of a 21000s budget.") == 1
+        assert run("budget", R, "22800") == f"recorded a budget of 22800s in {path}\n"
+        assert "Time: elapsed 1s of a 22800s budget." in run("implementer", R, "ELAPSED=1") and budget(R) == 22800
+        run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)          # a second start keeps the owner's budget
+        assert budget(R) == 22800
+        kept = open(path).read()
+        for bad in (["x"], ["1.5"], ["-5"], [""], [], ["1", "2"], ["BUDGET=100"]):
+            assert "usage: budget R <seconds>" in stops("budget", R, *bad), bad
+            assert open(path).read() == kept, bad
+        os.mkdir(path + ".tmp")                                              # the write fails: a folder where the temporary file goes
+        why = stops("budget", R, "100")
+        os.rmdir(path + ".tmp")
+        assert "cannot write" in why and path in why and open(path).read() == kept and json.load(open(path))["BUDGET"] == 22800, why
+        os.rename(path, path + "-kept")                                      # a folder in run.json's place
+        os.mkdir(path)
+        why = stops("budget", R, "100")
+        os.rmdir(path)
+        os.rename(path + "-kept", path)
+        assert "no start time" in why and "usage: budget R <seconds>" in why, why
     assert ("You build the open tickets in" in out and "at most 3 open tickets per turn" in out
             and "end your turn with one line that names the tickets you built and the next open one" in out), "D2: batches of 3"
     print("prompt selftest ok")

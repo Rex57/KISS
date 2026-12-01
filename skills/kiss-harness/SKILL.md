@@ -67,7 +67,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    is yours to check, not the owner's to try. The **test seams** are one decision `D<n>`: each seam with what it
    catches and misses, asked once. Then write `R/spec.md` from `templates/spec.md` by the spec rules in that file.
 2. **Tickets** in `R/tickets.json`: a list of `{id, title, spec, acceptance: [...], passes: false}`, ids like `T-1`, and optional
-   `files`, `symbols`, `seeds` (CodeGraph queries), `depends_on`, `risky`. Follow the ticket rules in
+   `files`, `symbols`, `seeds` (CodeGraph queries), `depends_on`, `risky`, `weight`. Give a ticket `"weight": 2` when it
+   adds a 3D view, a drag gesture or a drawer (a whole number from 1 to 3; none counts 1: 10 minutes each in the
+   budget). Follow the ticket rules in
    [references/spec-and-tickets.md](references/spec-and-tickets.md): tracer bullets, a refactor first, blocking
    links, a wide refactor in three stages, an acceptance line that names its seam, and the failure-path lines. A ticket with a time window
    (freshness, a timeout, staleness) asks for a test that runs the clock past that window. Mark a ticket `risky` only
@@ -75,7 +77,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    line that only the reviewer can check (the running product, or a reader's judgement) with the prefix
    `(reviewer) `, and show those lines at the tickets gate. Then `tickets.py check
    R`, and a ponytail pass at **full** level: call the Skill tool with `ponytail` at full level for the cut; without
-   it, the rule as stated here: cut each line that no person asked for, and record the cut in `decisions.md`. Then the **tickets gate**: ask about the breakdown and show the defaults you took (and, when the run adds or
+   it, the rule as stated here: cut each line that no person asked for, and record the cut in `decisions.md`. Then the **tickets gate**: ask about the breakdown, show each ticket's weight and the defaults you took (and, when the run adds or
    changes a module's interface or a seam, whether `codebase-design` ran, with its result); change it until
    the owner says yes, then `tickets.py render R`.
 3. **Worktree** `W = <repo>/.kiss/worktrees/<run>/` (git-ignored; never a session scratch folder, which a session
@@ -84,7 +86,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    run uses and their plugin versions (the version folder in each skill's base path).
 4. **Implementer:** write the run's values once: `prompt.py start R W=W BR=<branch> SCR=<repo>/.kiss/scratch/<run>/
    MAIN=<main checkout> PROJECT=<facts file> TITLE=<title> BASE=<base sha> SMOKE="<a fast end-to-end test>"
-   APP="<how to start the product, and its test data>"` (R/run.json, with the running KISS `VERSION`). Write R's path in
+   APP="<how to start the product, and its test data>"` (R/run.json, with the running KISS `VERSION`; add
+   `BUDGET=<s>` when the owner set the run's budget). Write R's path in
    full in each `prompt.py` and `metrics.py` command, not a variable: `metrics.py` finds the run by it. Show the owner
    each WARN it prints for a facts line the file lacks, before the build: it says what no line means, and the file needs
    no edit unless the owner wants another behaviour. Any `prompt.py` call that prints "KISS <new>
@@ -198,11 +201,13 @@ run `prompt.py wait R <the pause's seconds>`, then continue the same agent (the 
 in the old one, resume in the new one. After a crash or a session restart, run `git -C W status` first, and name each
 uncommitted file in the continue or handoff message, so the agent commits it or sets it aside.
 
-**The clock:** the budget is 10 minutes per ticket plus 2 hours for the reviews and fix rounds, plus the facts
-file's `Full check time:`. Put "Time: elapsed
+**The clock:** the budget is the owner's when the owner set one, else 10 minutes x the sum of the ticket weights
+plus 2 hours for the reviews and fix rounds, plus the facts file's `Full check time:`. A budget the owner sets at a
+gate goes into the run once: `prompt.py budget R <seconds>` (or `BUDGET=<s>` in `start`); every later prompt,
+`tickets.py continue` and `metrics.py --record` read it, so never type it into a message. Put "Time: elapsed
 Ns of a Ms budget." in each message to a subagent: `prompt.py` computes it as now minus the start that `prompt.py start`
 wrote in `R/run.json`, minus the owner waits (an `ELAPSED=<s>` value still wins). Past the budget, a gate comes before the
-next round. The time the owner takes to answer a gate or a decision is off the clock: after each answer, run `prompt.py
+next round; the owner's new budget at that gate goes in with `prompt.py budget R <seconds>`. The time the owner takes to answer a gate or a decision is off the clock: after each answer, run `prompt.py
 wait R <the seconds it took>`; the metrics line says how much was left out.
 
 ## Side tasks
