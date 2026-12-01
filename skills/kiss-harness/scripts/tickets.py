@@ -3,7 +3,7 @@
 
   python3 -I tickets.py check RUN        the shape; after `freeze`, also: only `passes` changed; a WARN (exit 0)
                                          for a ticket that lists code files that exist in the repo of RUN, and no
-                                         symbols, for an acceptance line that names the full check without the
+                                         symbols, for an acceptance line that orders the full check without the
                                          `(reviewer) ` prefix, and (before `freeze` only) for each symbol that repo's CodeGraph
                                          index does not hold
   python3 -I tickets.py freeze RUN       copy tickets.json to tickets.orig.json at the build start
@@ -31,7 +31,6 @@ import prompt  # noqa: E402  (the run's clock and budget are prompt.py's own)
 
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
 BATCH = 3   # D2: the most open tickets one implementer turn builds, so the context check runs between batches
-FULL_CHECK = re.compile(r"\bfull check\b", re.I)
 OPTIONAL = {"files": list, "symbols": list, "seeds": list, "depends_on": list, "risky": bool}
 JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 # shortcut: a fixed list of code file types (check runs without W's index); add a type when a project needs it
@@ -90,7 +89,7 @@ def problems(rows, orig=None):
 
 def warnings(rows, root):
     """A code ticket with no symbols gets a seed with no node or callers, and an acceptance line without `(reviewer) `
-    that names the full check asks the implementer for what only the controller runs: warn, never fail. Only code files
+    that orders the full check (run it, or through it) asks the implementer for what only the controller runs: warn, never fail. Only code files
     that exist in root (the repo that holds the run) count: a new file has no symbol yet."""
     return [f"WARN {r['id']}: lists code files and no symbols: its seed holds no node or callers" for r in rows
             if not r.get("symbols") and any(os.path.splitext(f)[1] in CODE and os.path.isfile(os.path.join(root, f))
@@ -98,7 +97,7 @@ def warnings(rows, root):
         f"WARN {r['id']}: acceptance line {n} asks the implementer for the full check, which the controller runs once at "
         "the end: mark it `(reviewer) ` or name the tests it means"
         for r in rows for n, a in enumerate(r.get("acceptance") or [], 1)
-        if isinstance(a, str) and FULL_CHECK.search(a) and not a.startswith("(reviewer) ")]
+        if isinstance(a, str) and prompt.FULL_CHECK_ORDER.search(a) and not a.startswith("(reviewer) ")]
 
 
 def unindexed(rows, root, run=briefs.run):
@@ -228,7 +227,8 @@ def selftest():
     assert continue_text(second, review="T-1").startswith("continue: open tickets T-2 (t2), T-3 (t3). 1 of 7 pass."), "the risky stop holds"
     reviewer = "(reviewer) through the full check: every selftest passes"
     for line, warns in (("through the full check: every selftest passes", 1), ("run the Full Check before you set passes", 1),
-                        (reviewer, 0), ("through tickets.py --selftest: the full checklist renders", 0)):
+                        (reviewer, 0), ("through tickets.py --selftest: the full checklist renders", 0),
+                        ("through tickets.py --selftest: the bound that failed in the full check holds", 0)):   # 5.3: only names it
         got = [w for w in warnings([dict(good[0], acceptance=["through x: y", line])], "/no/such/repo") if "full check" in w]
         assert len(got) == warns and (not got or got[0].startswith("WARN T-1: ")), (line, got)
     import tempfile
