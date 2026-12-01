@@ -337,6 +337,8 @@ function reportMessage(t: Task, answer: string) {
   return [
     `kiss-mini task ${t.id} (${t.kind}): ${t.title.slice(0, 120)}`,
     `State: ${t.state}`,
+    // D12: only the owner's press answers a worker; the sender must not start a redo while it waits.
+    ...(t.state === 'waiting for you' ? ['Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.'] : []),
     `Summary: ${t.report ?? ''}`,
     // A worker that names no branch: the task's own, with the commits counted at its report.
     line('Branch', isCode(t) && t.branch && t.ahead !== undefined ? `${t.branch} (${t.ahead} commits)` : 'none'),
