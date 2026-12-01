@@ -105,8 +105,8 @@ skill when it is installed: a draft pull request takes it as its body.
    is not the one the brief names, say why. Before `State: ready`, run every acceptance check after your last change:
    a check you did not run, or ran on less than its scope, is named in the Summary, and the state is `failed`.
    A worker that ends `waiting for you` keeps its worktree and branch until the owner answers or closes the task
-   (Discard): the mod's passes never remove them before that, and its message to the receiver adds `Answer: the owner
-   types it in the /kiss-mini pane; no agent can answer a worker.` Without the mod, the receiver's redo worker gets the
+   (Discard): the mod's passes never remove them before that, and its message to the receiver adds an `Answer:` line
+   (the owner answers in the /kiss-mini pane). Without the mod, the receiver's redo worker gets the
    same worktree and branch, and nothing removes them first.
 
 ## Credit
