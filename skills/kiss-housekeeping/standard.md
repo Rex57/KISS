@@ -43,7 +43,7 @@ The kind comes from the path, so a person and the gate read it the same way **(g
 | log | listed in the gate's `logs` (CHANGELOG, the decision log) | Append-only, newest entry on top. Old entries keep their words. Has a status line. The map links it. |
 | record | a path part starts with `YYYY-MM-DD` | Kept as written. A living page or a log links it (its **index**). |
 | history | under `archive/` | Superseded. Never cited as current. `archive/README.md` indexes the folders. |
-| agent | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/...`, `.kiss/...` | Instructions for agents. Links and names are checked; no status line. |
+| agent | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/...`, `.kiss/...` | Instructions for agents. Links and names are checked; no status line. The agent file has a size bound (see [The agent file](#the-agent-file)). |
 
 A record may get one line at its top that names its replacement: `Superseded by <link> (YYYY-MM-DD).` No other edit to a record, except a path update after a move.
 
@@ -56,7 +56,7 @@ The hard cases, with the action each one gets:
 - **A sign-off page with decisions still open** (the ROADMAP or the decision log points at it to sign): living, even when most of its text is old. Date its old blocks in their headings ("Current state on 3 Aug") and send the map's questions to the living homes of its rules; do not move it to a record.
 - **A page that tells you to translate its own old names** ("where it says standard 1.2, read v1.2"): fix the names in its text; the banner is the symptom.
 - **A pile of "Updated <date>" banners** at the top of a page: replace it with the status line and one sentence that points at `git log`.
-- **A fact that only an agent instructions file holds** (`CLAUDE.md`, `AGENTS.md`: a test command, a setup step): give it a docs home, and the agent file links it.
+- **A fact that only an agent instructions file holds** (`CLAUDE.md`, `AGENTS.md`: a setup step, a trap's background): give it a docs home, and the agent file links it. The exact build, test and lint commands stay in the agent file as well, as an agent types them, with their docs page as the home: an agent checks its work without a search.
 - **Agent memory that holds facts no page holds** (a team's state, an open list): write them into the home page, and leave the memory as a pointer. kiss-dream's step 2 ([SKILL.md](../kiss-dream/SKILL.md)) applies the same rule from the memory side.
 
 ## The status line **(gate)**
@@ -75,7 +75,8 @@ Folders by purpose, not by origin. A folder named for the tool or the person tha
 
 ```
 README.md          front door: what it is, a quick start, the link to the map
-CLAUDE.md          agent rules (or AGENTS.md); link out, never repeat
+CLAUDE.md          agent rules (or AGENTS.md), see "The agent file": a reference table or a list goes to
+                   a docs page, and this file keeps the rule that points to it
 ROADMAP.md         forward only: the current phase, the blockers and whose they are, the next steps
 CHANGELOG.md       releases, newest first (a log)
 ARCHITECTURE.md    how the parts fit, and the one code map
@@ -84,6 +85,8 @@ OWNERS.md          who owns what
 docs/
   README.md        THE MAP
   decisions.md     the decision log (a log; one file, numbered entries)
+  tutorials/       lessons for a newcomer: each ends with something that works
+  explanation/     why it is built this way: background, trade-offs
   reference/       facts to look up: APIs, contracts, standards, glossary.md
   operations/      how-to for operators: deploy, runbook, environments.md
   design/          design docs, dated (records), plus README.md: an index with each status
@@ -95,12 +98,33 @@ tools/check_docs.py  the gate: the project's own copy
 
 Files that a server serves or a build packs stay where they are. Move the prose around them, not the served files.
 
+## The agent file
+
+The agent file is the repo's agent instructions file: `CLAUDE.md` or `AGENTS.md` at the root. It loads into every agent session, so each line costs context and weakens the other lines.
+
+Which file:
+- A repo that has an agent file keeps it.
+- A repo with none gets `AGENTS.md` as the home, and a `CLAUDE.md` whose one line is `@AGENTS.md`, so every agent reads the same rules.
+- `GEMINI.md` only when the repo already uses Gemini CLI (it has a `GEMINI.md` or a `.gemini/` folder); its one line is `@AGENTS.md`.
+- A rule for one folder goes to that folder's own agent file.
+
+It holds:
+- what the project is, in 1-3 lines, and the link to the map;
+- the exact setup, build, one-test, full-check, lint and run commands;
+- the rules the code does not show, each with its reason in a few words;
+- the traps, each with its symptom;
+- one line and a link for each topic whose home is a docs page.
+
+It never holds a layout tour, file-by-file text, a long table, an API reference, status, history or a changelog, what a linter or a config enforces, or general good practice.
+
+Size **(gate: a warning)**: under about 200 lines. The gate warns on a `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` over `agent_lines` lines (default 200) or over 32,768 bytes (32 KiB: an agent can stop reading there). An `@` import does not lower the cost: the imported file loads too. To fix the warning, move the longest part to its docs home and leave one line and a link.
+
 ## The map: docs/README.md **(gate)**
 
 The map routes readers and holds no facts of its own, so it cannot go stale the way a status page does. It links every living page and log **(gate)**. It has three parts:
 - **By question**: "What is done and what is next?" goes to ROADMAP; "What runs where?" goes to environments; and so on.
 - **By reader**: newcomer, operator, integrator, owner, agent. Each gets a short reading path.
-- **By kind**: how-to, reference, explanation, record.
+- **By kind**: tutorial, how-to, reference, explanation, then records. List only the kinds the repo has: no empty heading.
 
 It ends with "How we keep docs", which states these rules in a few lines for the repo's people. The front door links the map **(gate)**.
 
@@ -120,6 +144,8 @@ Keep each pattern narrow. An old name that also means something else (`v2` for a
 
 | It is | It goes |
 |---|---|
+| a tutorial: a first lesson that ends with something that works | `docs/tutorials/<slug>.md`, first on the newcomer's reading path in the map |
+| an explanation: why it is built this way, its background and trade-offs | `docs/explanation/<slug>.md` (how the parts fit stays in `ARCHITECTURE.md`) |
 | a decision | a numbered entry in `docs/decisions.md` |
 | the reference of one thing: a store, a schema, an API | `docs/reference/<slug>.md`, and a question on the map |
 | a functional specification of a major version (an FSD for stakeholders) | `docs/reference/<product>-v<major>-api-v<x.y>.md`: living, on the map, a summary that links each fact's home. The next major version's spec replaces it, and the old one goes to `archive/` with "Superseded by" |
