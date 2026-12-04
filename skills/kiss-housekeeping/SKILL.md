@@ -1,6 +1,6 @@
 ---
 name: kiss-housekeeping
-description: Docs housekeeping of a repo - one home per fact, page kinds, the map, stale pages, names, safe moves, pages true to the code, and a docs gate in its tests. Use for a docs clean-up or reorganisation ("clean up the docs", "housekeeping", "docs gate") and for the docs Upkeep at a harness close.
+description: Docs housekeeping of a repo - one home per fact, page kinds, the map, stale pages, names, safe moves, pages true to the code, and a docs gate in its tests. Use for a docs clean-up or reorganisation ("clean up the docs", "housekeeping", "docs gate"), for one page or the agent file ("make our CLAUDE.md better"), and for the docs Upkeep at a harness close.
 allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" *)
 ---
 
@@ -13,6 +13,15 @@ The skill keeps each page true to the code three ways: step 3 checks each claim 
 Pick the run:
 - **First run**: the owner asks for a clean-up. A repo with no gate gets one only on that ask. Do steps 1 to 8.
 - **Upkeep**: the gate exists, and a phase or a harness run closes, or a page is added. Do steps U1 to U3.
+- **One page**: the owner asks to write or restructure one page (the agent file, a long living page), or to make the agent file better, also in a repo with no gate. Do steps 2 to 5 and 7 for that page and the pages its facts move to; step 7's routing test asks only about the moved facts, as U4 runs it.
+
+## Skills it uses when they are installed
+
+| Skill | From | Used in | Without it |
+|---|---|---|---|
+| `writing-for-agents` | Matt Pocock's skills | step 5, the agent file: called before its write | the rules of [standard.md](standard.md), "The agent file" |
+
+Claude Code and Codex name it `mattpocock-skills:writing-for-agents`.
 
 `HK` is this skill's folder (the folder of this file). The scripts are in `$HK/scripts/`. Each one prints its own usage and has a `--selftest`. They use the standard library only, and each one is read-only or a dry run unless you pass `--apply`. Run them as `python3 -I "$HK/scripts/<name>.py"`: each adds its own folder to its import path, so they find each other there.
 
@@ -40,10 +49,11 @@ Evidence, strongest first:
 3. Its links and path users.
 
 A date alone proves nothing: an old page can be true, and a page edited yesterday can be stale. Check a claim of "current" against the code, never against another document. The rules for the hard cases (a contract the code now holds, a dated block inside a living page, a file that code cites by name) are in [standard.md](standard.md), "Classifying".
+The agent file (`CLAUDE.md`, `AGENTS.md`) gets a row like any page: each fact it holds that has another home is MOVE, and what it must hold stays ([standard.md](standard.md), "The agent file").
 Done when every row has an action and every topic in the table has exactly one home.
 
 ### 4. Owner review
-Publish the plan for the owner, with the topic table (topic, files, home). With more than 40 rows, use a page with a filter table and the counts per action. Name the decisions that belong to the owner: a change to the agent's own instructions, a page that people use being retired, a split of a contract that tests read. Give your recommendation for each one.
+Publish the plan for the owner, with the topic table (topic, files, home). With more than 40 rows, use a page with a filter table and the counts per action. Name the decisions that belong to the owner: a change to the agent's own instructions, a page that people use being retired, a split of a contract that tests read. Give your recommendation for each one. Show the agent file's new outline, and each rule it drops or moves, with its new home.
 Done when the owner has answered each decision.
 
 ### 5. Execute
@@ -56,7 +66,8 @@ Make one commit per step, in this order. The early steps make the later moves sm
 6. Names: write the glossary first, then fix the living pages.
 7. Status lines on every living page and log.
 8. The map.
-9. The gate (step 6).
+9. The agent file. Call the Skill tool with `mattpocock-skills:writing-for-agents` before the write, also when the file looks good. Write or rewrite it by [standard.md](standard.md), "The agent file" (a repo with none gets `AGENTS.md` and a `CLAUDE.md` of one line, `@AGENTS.md`). Write each fact you cut into its home first, then cut the agent file's copy to one line and a link: a run stopped between the two leaves the fact in two places, never in none.
+10. The gate (step 6).
 
 Every move goes through `python3 -I "$HK/scripts/move_docs.py"`. It runs `git mv`, rewrites the links, and replaces the old paths. Fix each path user it reports **in the same commit**, then run the tests those path users belong to, and every test that scans docs: a split can take away the one example a scan counts on. [moves.md](moves.md) lists the path users that a script cannot see.
 
@@ -72,8 +83,10 @@ Done when the gate passes on the repo and goes **red** on each plant.
 ### 7. Verify once
 Run the full suite and the gate on the exact commit you merge or tag, after the branch switch: a working tree can keep an empty folder that git no longer has, and a check can pass on it. Check everything that serves or packs docs: served pages, release packs, generated sites. Report before and after, each with its denominator: files per kind, broken links, old names in living pages, orphans.
 
+Run each setup, build, test and lint command the agent file names, as written, in a clean clone of the merged commit: each must exit as the file says. A command that changes a system outside the clone (a deploy, a migration, a push) is checked by reading only.
+
 Then run the routing test, before and after ([routing.md](routing.md)). The steps above fix the structure and the names; they do not make a page true, and a page that moved keeps every stale line it had. Write each question so the code holds its answer. Fix each wrong answer the test finds in this run, and list each partial one as upkeep. After the fixes, start fresh readers again on each question that was not routed or was wrong: only a measured result counts. When you cannot start fresh readers, say that the routing test did not run: the run is then not done. Report the number of topics with more than one home: it must be 0.
-Done when the gate is green on the merged commit, every routing question is routed by links with no wrong answer in the last measured run, each question's truth names a file and line in the code and was written to its scratch file before the readers ran, and no topic has more than one home.
+Done when the gate is green on the merged commit, each command of the agent file ran as written, every routing question is routed by links with no wrong answer in the last measured run, each question's truth names a file and line in the code and was written to its scratch file before the readers ran, and no topic has more than one home.
 
 ### 8. Fold back
 Write down what the run taught, where it belongs:
@@ -91,8 +104,8 @@ Start the First run's report with one line per step (1 to 8): its Done line, and
 
 ## Upkeep
 
-- **U1.** Copy the whole `$HK/scripts/check_docs.py` over the project's `tools/check_docs.py` every time, whatever the difference, then put the project's `CONFIG` assignment back (the last one; Python's `ast` gives its lines). Apart from `CONFIG`, the copy must equal the master: end the copy with `diff "$HK/scripts/check_docs.py" tools/check_docs.py`, and only the `CONFIG` lines may differ. Run the gate. Fix each failure at its home. When the project's gate is not `tools/check_docs.py` (for example a committed copy of the skill), compare it with the master and report the difference; replace it only on the owner's word.
-- **U2.** Read each living page that the phase touched against what changed. Make it true, and set its `Reviewed` date to today, even when no line changed: each page read in full against the change earns it. A living page with only some lines read against the change keeps its old Reviewed date; say so in the report. A page too long to read in one pass (a contract, a guide): split it by section across parallel reviewers. First list the exact strings the tests read from the page (search the tests for the page's file name; an `index("...")` on its text is a pointer like a path), and give that list to every reviewer and to the editor. Each reviewer checks every claim in its section against the code and returns its findings as text, each with the evidence (file and line) and the replacement. One editor then checks each finding against the code and applies them all in one scripted pass, where each edit must match exactly once. A names pass is not a review: only a review earns today's `Reviewed` date. In a harness run the date is set at the close, and a date an implementer set is no review: that page gets the full read. A page that already carries today's `Reviewed` date from a review and changed again since that review gets a read of the new change against the code, not a second full read.
+- **U1.** Copy the whole `$HK/scripts/check_docs.py` over the project's `tools/check_docs.py` every time, whatever the difference, then put the project's `CONFIG` assignment back (the last one; Python's `ast` gives its lines). Apart from `CONFIG`, the copy must equal the master: end the copy with `diff "$HK/scripts/check_docs.py" tools/check_docs.py`, and only the `CONFIG` lines may differ. Run the gate. Fix each failure at its home. When the project's gate is not `tools/check_docs.py` (for example a committed copy of the skill), compare it with the master and report the difference; replace it only on the owner's word. Fix each `size` warning: move the agent file's longest part to its docs home, and leave one line and a link.
+- **U2.** Read each living page that the phase touched against what changed, and the agent file when the change touched a command, rule or trap it states. Make it true, and set its `Reviewed` date to today, even when no line changed: each page read in full against the change earns it. A living page with only some lines read against the change keeps its old Reviewed date; say so in the report. A page too long to read in one pass (a contract, a guide): split it by section across parallel reviewers. First list the exact strings the tests read from the page (search the tests for the page's file name; an `index("...")` on its text is a pointer like a path), and give that list to every reviewer and to the editor. Each reviewer checks every claim in its section against the code and returns its findings as text, each with the evidence (file and line) and the replacement. One editor then checks each finding against the code and applies them all in one scripted pass, where each edit must match exactly once. A names pass is not a review: only a review earns today's `Reviewed` date. In a harness run the date is set at the close, and a date an implementer set is no review: that page gets the full read. A page that already carries today's `Reviewed` date from a review and changed again since that review gets a read of the new change against the code, not a second full read.
 - **U3.** Put each new page where [standard.md](standard.md) "Where a new page goes" says. Add each new record to its index.
 - **U4.** When the map changes, or an outside document (a spec, an audit, a stakeholder's questions) arrives to be checked against the system, run the routing test ([routing.md](routing.md)) on the tree as it is. Fix each wrong answer at its home.
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" U5 kiss-housekeeping`

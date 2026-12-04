@@ -233,6 +233,14 @@ def selftest():
     del new.blobs[("o/skills", "a/wayfinder/SKILL.md", "v1.1.0")]
     with contextlib.redirect_stdout(io.StringIO()):
         assert run(record, new) == 1 and run(record, same) == 0
+    # the real record calls every skill a KISS skill table takes from Matt Pocock's skills
+    skills = os.path.join(KISS, "skills")
+    tables = "".join(open(os.path.join(skills, d, "SKILL.md"), encoding="utf-8").read() for d in sorted(os.listdir(skills))
+                     if os.path.isfile(os.path.join(skills, d, "SKILL.md")))
+    named = set(re.findall(r"^\| `([a-z0-9-]+)` \| Matt Pocock's skills \|", tables, re.M))
+    real = next(s for s in json.load(open(RECORD))["sources"] if s["name"] == "mattpocock-skills")
+    called = {c["skill"] for c in real["called"]}
+    assert "writing-for-agents" in named and named <= called, sorted(named - called)
     print("check_update selftest ok")
 
 

@@ -36,6 +36,10 @@
         {
           "skill": "research",
           "path": "skills/engineering/research/SKILL.md"
+        },
+        {
+          "skill": "writing-for-agents",
+          "path": "skills/productivity/writing-for-agents/SKILL.md"
         }
       ],
       "files": [
