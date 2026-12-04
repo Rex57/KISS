@@ -347,6 +347,9 @@ def selftest():
         assert "REVIEW-T1" in solo["severity"] and os.path.join(R, "sort-t1.json") in solo["severity"], solo["severity"]
         assert "FIX-T1" in solo["fix"], solo["fix"]
         assert "ANSWER-T1" in solo["recheck"] and "review-t2" not in solo["recheck"], solo["recheck"]
+        for text, want in ((loop["recheck"], "1"), (solo["recheck"], "t1")):   # fix round 1, F5: valid JSON for every ROUND
+            form = next(x for x in text.splitlines() if x.startswith('{"round"'))
+            assert json.loads(form)["round"] == want, form
         sv = loop["severity"]
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
         start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
