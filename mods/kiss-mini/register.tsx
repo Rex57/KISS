@@ -730,7 +730,9 @@ export const register: Register = on => {
       name: 'handoff',
       description:
         'kiss-mini: hand a side task (outside the current tickets) to a background worker. kind: code, bug, question, or watch (with target); ' +
-        'brief: in the format of skills/kiss-mini/references/handoff.md, at most 1,500 characters; base: the branch a code ' +
+        'brief: in the format of skills/kiss-mini/references/handoff.md, at most 1,500 characters. ' +
+        'With the mod, the brief holds only the lines from `Summary:` on: the mod writes the task-id, Kind, Checkout, Task folder, Return and Rules lines itself. ' +
+        'base: the branch a code ' +
         'or bug task starts from (the harness branch); return: true sends the report back to this session as one message.',
       inputSchema: {
         type: 'object',

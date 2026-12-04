@@ -17,8 +17,8 @@ to the session that sent it as one message (the hand-off's `return: true`): do n
 message's `Full log` path holds the whole text. A `waiting for you` task's message adds its `Answer:` line: ask the owner
 to answer in the `/kiss-mini` pane (no agent can answer a worker), and start no redo while the task waits. A waiting
 task whose worker is not linked to it shows a line that says so in place of the answer box: answer through the session
-that sent it, or Discard. With the mod, a hand-off's brief holds only the lines from `Summary:` on: the mod writes
-the task-id line and the Checkout, Task folder, Return and Rules lines.
+that sent it, or Discard. With the mod, the brief holds only the lines from `Summary:` on: the mod writes
+the task-id, Kind, Checkout, Task folder, Return and Rules lines itself.
 These steps are for an agent without it.
 
 ## Skills the worker uses when they are installed

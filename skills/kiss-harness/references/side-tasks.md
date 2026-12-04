@@ -5,7 +5,7 @@ request, CI or a test) goes to kiss-mini, so neither your context nor the implem
 the format of `../../kiss-mini/references/handoff.md` (at most 1,500 characters).
 
 - **Hand it off:** with the Claude Code mod, call the `mcp__kiss__handoff` tool: `kind`, `title`, `brief`, `base` =
-  the harness branch, `return: true`. Without it, start the worker yourself by that skill's flow (`kiss-mini`,
+  the harness branch, `return: true`. With the mod, the brief holds only the lines from `Summary:` on: the mod writes the task-id, Kind, Checkout, Task folder, Return and Rules lines itself. Without it, start the worker yourself by that skill's flow (`kiss-mini`,
   step "A task"), on a `mini/<id>` branch from the harness branch. Either way one report comes back in the report
   format: state, a summary of at most 600 characters, the branch and commits, the tests, the full log. Save it
   whole as `T/report.md` and work from its lines as they came; do not redo or recheck the worker's task.

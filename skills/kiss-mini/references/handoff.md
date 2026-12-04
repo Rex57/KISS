@@ -16,6 +16,8 @@ the task ends.
 
 ## The brief (at most 1,500 characters)
 
+With the mod, the brief holds only the lines from `Summary:` on: the mod writes the task-id, Kind, Checkout, Task folder, Return and Rules lines itself.
+
 ```markdown
 # Mini task <id>: <title>
 Kind: code | bug | question | watch
