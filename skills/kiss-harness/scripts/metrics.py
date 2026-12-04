@@ -481,27 +481,37 @@ def measured(R, index=index):
 DRIVERS = {"playwright", "puppeteer"}
 BROWSERS = re.compile(r"(?i)(chromium(-browser)?|(google-)?chrome(-stable)?|google chrome|firefox|webkit|minibrowser)")
 IMPORTS = re.compile(r"\b(?:from|import)\s+['\"]?@?(?:playwright|puppeteer)\b|\brequire\(\s*['\"]@?(?:playwright|puppeteer)\b")
-LAUNCHERS = {"npx", "bunx", "pnpx", "pnpm", "yarn", "uvx"}
+LAUNCHERS = {"npx", "bunx", "pnpx", "pnpm", "yarn", "uvx", "npm", "uv"}
+STEPS = {"exec", "dlx", "run", "x"}                 # a launcher's own word before the program it runs
+VALUED = {"--with", "--from", "-p", "--package", "--python"}   # a launcher option whose value is the next word
+NO_BROWSER = {"install", "install-deps", "--version"}        # a driver call that starts no browser
 
 
 def drives_browser(cmd):
-    """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, `-m`),
+    """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, npm or pnpm
+    exec, pnpm dlx, uv run and the like, with an @version, or `-m`; never its install, install-deps or --version),
     an inline script (`-c`, `-e`) that imports one, or a browser binary with a headless flag.
     shortcut: a script in a heredoc or a file is not read; upgrade when a reviewer's count looks low."""
     for st in statements(cmd):
         for part in st:
             w, _ = words(part)
             while w and os.path.basename(w[0]) in LAUNCHERS:
-                w = [x for x in w[1:] if not x.startswith("-")]
+                w = w[1:]
+                while w and (w[0].startswith("-") or w[0] in STEPS):
+                    w = w[2:] if w[0] in VALUED else w[1:]
             if not w:
                 continue
-            prog = os.path.basename(w[0])
+            name = re.sub(r"(?<=.)@[^/@]*$", "", w[0])       # playwright@1.48, @playwright/test@1.48
+            prog = name if name.startswith("@") else os.path.basename(name)
+            if re.fullmatch(r"python[\d.]*|node|deno|bun", prog) and "-m" in w:
+                w = w[w.index("-m") + 1:]                   # python -m playwright: the module is the program
+                prog = w[0] if w else ""
             if prog in DRIVERS or prog.startswith("@playwright/"):
-                return True
-            if re.fullmatch(r"python[\d.]*|node|deno|bun", prog):
-                at = w.index("-m") + 1 if "-m" in w else 0
-                if (at and w[at:at + 1] and w[at] in DRIVERS) or any(IMPORTS.search(x) for x in w[1:]):
+                if not (w[1:2] and w[1] in NO_BROWSER):
                     return True
+                continue
+            if re.fullmatch(r"python[\d.]*|node|deno|bun", prog) and any(IMPORTS.search(x) for x in w[1:]):
+                return True
             if BROWSERS.fullmatch(prog) and any(x.lstrip("-").startswith("headless") for x in w[1:]):
                 return True
     return False
@@ -632,7 +642,7 @@ def feedback():
 def last(path):
     """`--last`: the text of the transcript's last assistant message that holds text, its text blocks in order.
     Claude Code writes each block of a message on its own line, under one message id."""
-    texts = {}                                    # message id -> its text blocks, in file order
+    texts, error = {}, False                      # message id -> its text blocks, in file order
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
@@ -641,12 +651,16 @@ def last(path):
                 except ValueError:                # a line still being written
                     continue
                 m = row.get("message") if isinstance(row, dict) and row.get("type") == "assistant" else None
+                if m is not None:
+                    error = row.get("isApiErrorMessage") is True
                 content = m.get("content") if isinstance(m, dict) else None
                 for b in content if isinstance(content, list) else []:
                     if isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).strip():
                         texts.setdefault(m.get("id"), []).append(b["text"])
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(f"metrics.py --last: cannot read {path} ({type(e).__name__})")
+    if error:                                     # an earlier text would be a partial report: none is printed
+        sys.exit(f"metrics.py --last: the last assistant message is an API error: {path}")
     if not texts:
         sys.exit(f"metrics.py --last: no assistant text in {path}")
     return "\n\n".join(list(texts.values())[-1])
@@ -1039,6 +1053,19 @@ def selftest():
             ("Bash", "npx playwright test")])], "kiss:kiss-implementer", "c-2")
         got = tokens(R10, index=FAKE)
         assert "; reviewer browser calls 4 (3 by script); " in got, got
+    # fix round 1, F3 and F4: the launchers' other forms count once each; a driver call that drives no browser does not
+    for cmd, want in (('uv run --with playwright python -c "from playwright.sync_api import sync_playwright"', True),
+                      ("npx -y playwright@1.48 screenshot x a.png", True), ("pnpm exec playwright screenshot x a.png", True),
+                      ("npm exec playwright screenshot x a.png", True), ("pnpm dlx playwright screenshot x a.png", True),
+                      ("npx playwright --version", False), ("npx playwright install chromium", False),
+                      ("npx playwright install-deps", False), ("python3 -m playwright install chromium", False),
+                      ("npx playwright screenshot http://127.0.0.1:8000/ /s/shot.png", True), ("playwright test", True),
+                      ('python3 -c "from playwright.sync_api import sync_playwright; print(1)"', True),
+                      ("python3 -m playwright codegen x", True), ("npx @playwright/test@1.48 test", True),
+                      ("chromium --headless --screenshot=/s/a.png http://127.0.0.1:8000/", True),
+                      ("grep -n playwright README.md", False), ("chromium --version", False), ("npm run build", False),
+                      ('uv run --with playwright python -c "print(1)"', False)):   # --with's value is no program
+        assert drives_browser(cmd) == want, (cmd, want)
     # D6: --last. The lines copy the form of a real subagent transcript (Claude Code 2.1.336): each content block of one
     # message on its own line under one message id, a thinking block apart, and the api-request-blob lines it also writes
     with tempfile.TemporaryDirectory() as t:
@@ -1059,6 +1086,11 @@ def selftest():
                 {"type": "tool_result", "tool_use_id": "toolu_1", "content": "x"}]}}]):   # a last line with only a tool call
             p = last_of(case)
             assert p.returncode == 0 and p.stdout == "FIRST PART\n\nSECOND PART\n", (p.stdout, p.stderr)
+        api_error = dict(block("0a1b2c3d-made-up", text("API Error: a made-up error text")), error="made_up_error", isApiErrorMessage=True,
+                         apiErrorStatus=400, apiErrorType="invalid_request_error")      # the keys of a real API error line
+        api_error["message"]["model"] = "<synthetic>"
+        p = last_of(rows + [api_error])                     # fix round 1, F8: an API error is never saved as a review
+        assert p.returncode != 0 and p.stdout == "" and "the last assistant message is an API error: " + path in p.stderr, (p.stdout, p.stderr)
         for case, at in (([user("go"), block("msg_3", call)], path), (rows, os.path.join(t, "gone.jsonl")), (rows, t)):
             p = last_of(case, at)                                             # no assistant text, no file, a folder
             assert p.returncode != 0 and p.stdout == "" and at in p.stderr, (at, p.stdout, p.stderr)
