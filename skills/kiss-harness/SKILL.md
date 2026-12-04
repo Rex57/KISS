@@ -247,7 +247,8 @@ gate goes into the run once: `prompt.py budget R <seconds>` (or `BUDGET=<s>` in 
 Ns of a Ms budget." in each message to a subagent: `prompt.py` computes it as now minus the start that `prompt.py start`
 wrote in `R/run.json`, minus the owner waits (an `ELAPSED=<s>` value still wins). Past the budget, a gate comes before the
 next round; the owner's new budget at that gate goes in with `prompt.py budget R <seconds>`. The time the owner takes to answer a gate or a decision is off the clock: after each answer, run `prompt.py
-wait R <the seconds it took>`; the metrics line says how much was left out.
+wait R <the seconds it took>`, also for an answer before `prompt.py start` (it goes to `PRE_WAITS`, already outside the
+clock); the metrics line's owner wait counts both.
 
 ## Side tasks
 

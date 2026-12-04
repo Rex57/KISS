@@ -43,7 +43,7 @@ T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
 START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP", "BUDGET"}
-WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause), after `start`"
+WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause); before `start` it goes to PRE_WAITS"
 BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
 # implementer.md's steps that hold for a fix too (CodeGraph, the build and test rules, the checks); its others are per ticket
 HANDOFF_STEPS = ("2", "3", "4")
@@ -165,7 +165,7 @@ def start(R, values, root=ROOT, now=time.time):
     except (OSError, ValueError):
         old = {}
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
-    kept = {"BUDGET": old["BUDGET"]} if "BUDGET" in old else {}
+    kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
     out = [f"wrote {os.path.join(R, 'run.json')}: {', '.join(sorted(values))}, VERSION {v}"]
     try:
@@ -188,11 +188,10 @@ def wait(R, args):
             run = json.load(f)
     except (OSError, ValueError):
         run = {}
-    if "START" not in run:
-        sys.exit(f"no start time in {path}: run `prompt.py start` first; usage: {WAIT_FORM}")
-    run["WAITS"] = run.get("WAITS", []) + [int(args[0])]
+    key = "WAITS" if "START" in run else "PRE_WAITS"     # D10: a wait before START is already outside the clock
+    run[key] = run.get(key, []) + [int(args[0])]
     save(R, run)
-    return f"recorded a wait of {args[0]}s in {path}: {sum(run['WAITS'])}s of owner waits in all"
+    return f"recorded a wait of {args[0]}s in {path} ({key}): {sum(run.get('WAITS', [])) + sum(run.get('PRE_WAITS', []))}s of owner waits in all"
 
 
 def set_budget(R, args):
@@ -503,11 +502,23 @@ def selftest():
             except SystemExit as x:
                 return str(x)
             raise AssertionError(f"must stop: {argv}")
-        assert "wait R <seconds>" in refused("wait", R, "120"), "a wait before start"
-        assert not os.path.exists(os.path.join(R, "run.json"))
+        run_json = os.path.join(R, "run.json")
+        for bad in ("abc", "-5", ""):                                        # before start too: the usage, no file
+            assert "wait R <seconds>" in refused("wait", R, bad) and not os.path.exists(run_json), bad
+        at("wait", R, "60")                                                  # D10: a wait before start, no run.json
+        assert json.load(open(run_json)) == {"PRE_WAITS": [60]}, open(run_json).read()
+        pre = open(run_json).read()
+        assert "wait R <seconds>" in refused("wait", R, "abc") and open(run_json).read() == pre, "a bad wait before start"
+        with tempfile.TemporaryDirectory() as R2:                            # a run.json with no START
+            with open(os.path.join(R2, "run.json"), "w") as f:
+                json.dump({"W": "/w"}, f)
+            at("wait", R2, "60")
+            assert json.load(open(os.path.join(R2, "run.json"))) == {"W": "/w", "PRE_WAITS": [60]}
         at("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)
+        assert json.load(open(run_json))["PRE_WAITS"] == [60] and "START" in json.load(open(run_json)), "start keeps PRE_WAITS"
         at("wait", R, "120")
         at("wait", R, "120")
+        assert json.load(open(run_json))["WAITS"] == [120, 120] and json.load(open(run_json))["PRE_WAITS"] == [60]
         clock[0] += 1000
         assert "Time: elapsed 760s of a 7800s budget." in at("implementer", R), "1,000 s on, two waits of 120 s"
         assert "Time: elapsed 5s of a 7800s budget." in at("implementer", R, "ELAPSED=5"), "a call value wins"
@@ -518,6 +529,7 @@ def selftest():
         assert "wait R <seconds>" in refused("wait", R), "no seconds"
         at("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)          # a second start keeps the start and the waits
         assert "Time: elapsed 760s of" in at("reviewer", R, "HEAD=h"), "start again: the clock goes on"
+        assert json.load(open(run_json))["PRE_WAITS"] == [60], "a second start keeps PRE_WAITS"
         try:                                                                 # a write interrupted before it lands
             save(R, {"START": 1, "WAITS": [object()]})
             raise AssertionError("an unwritable value must fail")

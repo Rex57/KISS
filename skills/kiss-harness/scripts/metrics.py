@@ -13,7 +13,7 @@
                                        R/calls.jsonl, one line per subagent tool call (role, tool, its command or
                                        path, blocked), replaced whole like metrics.md, before metrics.md. It fills
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
-                                       wait <n> left out)` from R/run.json's START and WAITS (prompt.py); a typed
+                                       wait <n> left out)` from R/run.json's START, WAITS and PRE_WAITS (prompt.py); a typed
                                        value of either is replaced, with a note on stderr
   python3 -I metrics.py --last <transcript>   the text of a subagent transcript's last assistant message that holds
                                        text (the output file a background Agent call names): redirect it into a file
@@ -470,11 +470,41 @@ def measured(R, index=index):
     ix = index(R) if callable(index) else index
     # D21: a UI review with 0 browser calls shows here; a call inside a Code Mode script is its own (virtual) entry
     browser = sum(1 for x in rows if x["role"] == "reviewers" and "playwright" in x["tool"] and "browser_" in x["tool"])
+    script = sum(1 for x in rows if x["role"] == "reviewers" and x["tool"] == "Bash" and drives_browser(x["input"].get("command", "")))
     return (f"Tokens: output {k(sum(out.values()))} (implementer {k(out['implementer'])}, reviewers "
             f"{k(out['reviewers'])}, controller {k(out['controller'])}"
             f"{' (the session also carries another run)' if carries else ''}), input {k(inp)} "
             f"({round(100 * reads / inp) if inp else 0}% cache reads), 1-hour cache writes {k(hour)}; "
-            f"reviewer browser calls {browser}; {share(rows, ix)}"), rows
+            f"reviewer browser calls {browser + script}{f' ({script} by script)' if script else ''}; {share(rows, ix)}"), rows
+
+
+DRIVERS = {"playwright", "puppeteer"}
+BROWSERS = re.compile(r"(?i)(chromium(-browser)?|(google-)?chrome(-stable)?|google chrome|firefox|webkit|minibrowser)")
+IMPORTS = re.compile(r"\b(?:from|import)\s+['\"]?@?(?:playwright|puppeteer)\b|\brequire\(\s*['\"]@?(?:playwright|puppeteer)\b")
+LAUNCHERS = {"npx", "bunx", "pnpx", "pnpm", "yarn", "uvx"}
+
+
+def drives_browser(cmd):
+    """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, `-m`),
+    an inline script (`-c`, `-e`) that imports one, or a browser binary with a headless flag.
+    shortcut: a script in a heredoc or a file is not read; upgrade when a reviewer's count looks low."""
+    for st in statements(cmd):
+        for part in st:
+            w, _ = words(part)
+            while w and os.path.basename(w[0]) in LAUNCHERS:
+                w = [x for x in w[1:] if not x.startswith("-")]
+            if not w:
+                continue
+            prog = os.path.basename(w[0])
+            if prog in DRIVERS or prog.startswith("@playwright/"):
+                return True
+            if re.fullmatch(r"python[\d.]*|node|deno|bun", prog):
+                at = w.index("-m") + 1 if "-m" in w else 0
+                if (at and w[at:at + 1] and w[at] in DRIVERS) or any(IMPORTS.search(x) for x in w[1:]):
+                    return True
+            if BROWSERS.fullmatch(prog) and any(x.lstrip("-").startswith("headless") for x in w[1:]):
+                return True
+    return False
 
 
 def measure(R, index=index):
@@ -546,7 +576,7 @@ def filled(R, line, now=time.time):
     except (OSError, ValueError):
         run = {}
     if isinstance(run, dict) and "START" in run:
-        waits = sum(run.get("WAITS", []))
+        waits = sum(run.get("WAITS", [])) + sum(run.get("PRE_WAITS", []))   # D10: the clock leaves out only WAITS
         fields.append((r"minutes \d+ of \d+(?: \(owner wait \d+ left out\))?",
                        f"minutes {round(prompt.elapsed(run, now) / 60)} of {prompt.budget(R) // 60} (owner wait {round(waits / 60)} left out)",
                        "R/run.json"))
@@ -934,6 +964,11 @@ def selftest():
         with contextlib.redirect_stderr(io.StringIO()):
             got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
         assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 90 of 380 (owner wait 30 left out); "), got
+        with open(os.path.join(f_, "run.json"), "w") as f:                  # D10: the owner wait adds the waits before START
+            json.dump({"W": W, "START": 1_000_000, "WAITS": [600, 1200], "PRE_WAITS": [600], "BUDGET": 22800}, f)
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
+        assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 90 of 380 (owner wait 40 left out); "), got
         # D11: --record prints the harness's feedback step (rules/feedback.py, step 11) after the line, only when the mode is on
         step11 = subprocess.run([sys.executable, "-I", os.path.join(prompt.ROOT, "rules", "feedback.py"), "11", "kiss-harness"],
                                 env=dict(os.environ, KISS_FEEDBACK="1"), capture_output=True, text=True).stdout
@@ -988,6 +1023,22 @@ def selftest():
                        "symbol searches 0; code reads 0; apart: literal searches 1, greps after a pipe 0, on docs or data 0, "
                        "counts 0, blocked 0)"), got
         assert call_kinds("REPL", {"code": code}, FAKE) == [], "the REPL wrapper is in no class"
+    # D12: a reviewer's Bash call that runs a browser driver counts as a browser call, by script
+    R10 = "/x/runs/r10"
+    with tempfile.TemporaryDirectory() as C:
+        os.environ["CLAUDE_CONFIG_DIR"] = C
+        S = os.path.join(C, "projects", "-x", "s1")
+        put(S + ".jsonl", [said("c", 1, 1, 0, 0, tools=[("Bash", f"python3 -I /h/prompt.py start {R10} W=/w"), ("Agent", {}), ("Agent", {})])])
+        put(os.path.join(S, "subagents", "agent-b1.jsonl"), [user(f"You are the reviewer of {R10}"), said("r", 1, 1, 0, 0, tools=[
+            ("Bash", "cd /s/clone && npx playwright screenshot http://127.0.0.1:8000/ /s/shot.png"),
+            ("Bash", 'python3 -c "from playwright.sync_api import sync_playwright; print(1)"'),
+            ("Bash", "chromium --headless --screenshot=/s/a.png http://127.0.0.1:8000/"),
+            ("Bash", "grep -n playwright README.md"), ("Bash", "chromium --version"), (browser + "click", {})])],
+            "kiss:kiss-reviewer", "c-1")
+        put(os.path.join(S, "subagents", "agent-b2.jsonl"), [user(f"You are the implementer. R = {R10}"), said("i", 1, 1, 0, 0, tools=[
+            ("Bash", "npx playwright test")])], "kiss:kiss-implementer", "c-2")
+        got = tokens(R10, index=FAKE)
+        assert "; reviewer browser calls 4 (3 by script); " in got, got
     # D6: --last. The lines copy the form of a real subagent transcript (Claude Code 2.1.336): each content block of one
     # message on its own line under one message id, a thinking block apart, and the api-request-blob lines it also writes
     with tempfile.TemporaryDirectory() as t:
