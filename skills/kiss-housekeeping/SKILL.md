@@ -13,7 +13,7 @@ The skill keeps each page true to the code three ways: step 3 checks each claim 
 Pick the run:
 - **First run**: the owner asks for a clean-up. A repo with no gate gets one only on that ask. Do steps 1 to 8.
 - **Upkeep**: the gate exists, and a phase or a harness run closes, or a page is added. Do steps U1 to U3.
-- **One page**: the owner asks to write or restructure one page (the agent file, a long living page), or to make the agent file better, also in a repo with no gate. Do steps 2 to 5 and 7 for that page and the pages its facts move to; step 7's routing test asks only about the moved facts, as U4 runs it.
+- **One page**: the owner asks to write or restructure one page (the agent file, a long living page), or to make the agent file better, also in a repo with no gate. Do steps 2 to 5 and 7 for that page and the pages its facts move to; step 7's routing test asks only about the moved facts, as U4 runs it. In a repo with no gate, skip step 5 item 10 (the gate), and in step 7 run the gate as a report and read only its lines for the pages the run touched (their `size`, link, anchor and name lines).
 
 ## Skills it uses when they are installed
 
@@ -86,7 +86,7 @@ Run the full suite and the gate on the exact commit you merge or tag, after the 
 Run each setup, build, test and lint command the agent file names, as written, in a clean clone of the merged commit: each must exit as the file says. A command that changes a system outside the clone (a deploy, a migration, a push) is checked by reading only.
 
 Then run the routing test, before and after ([routing.md](routing.md)). The steps above fix the structure and the names; they do not make a page true, and a page that moved keeps every stale line it had. Write each question so the code holds its answer. Fix each wrong answer the test finds in this run, and list each partial one as upkeep. After the fixes, start fresh readers again on each question that was not routed or was wrong: only a measured result counts. When you cannot start fresh readers, say that the routing test did not run: the run is then not done. Report the number of topics with more than one home: it must be 0.
-Done when the gate is green on the merged commit, each command of the agent file ran as written, every routing question is routed by links with no wrong answer in the last measured run, each question's truth names a file and line in the code and was written to its scratch file before the readers ran, and no topic has more than one home.
+Done when the gate is green on the merged commit (a One page run in a repo with no gate: the report has no line for a page the run touched), each command of the agent file ran as written, every routing question is routed by links with no wrong answer in the last measured run, each question's truth names a file and line in the code and was written to its scratch file before the readers ran, and no topic has more than one home.
 
 ### 8. Fold back
 Write down what the run taught, where it belongs:
