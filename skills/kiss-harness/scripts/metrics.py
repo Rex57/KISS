@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The run's token use from Claude Code's transcripts (SKILL.md, step 10). Reads only; prints counts, never text.
+"""The run's token use from Claude Code's transcripts (SKILL.md, step 10). Reads only; prints counts, never text (but --last).
 
   python3 -I metrics.py R              one line: the token part of the metrics line; with the transcripts gone, the
                                        CodeGraph share (v2) from R/calls.jsonl; with neither, a refusal that names R
@@ -15,6 +15,8 @@
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
                                        wait <n> left out)` from R/run.json's START and WAITS (prompt.py); a typed
                                        value of either is replaced, with a note on stderr
+  python3 -I metrics.py --last <transcript>   the text of a subagent transcript's last assistant message that holds
+                                       text (the output file a background Agent call names): redirect it into a file
   python3 -I metrics.py --selftest
 
 Transcripts: under CLAUDE_CONFIG_DIR (default ~/.claude), projects/*/<session>/subagents/**/agent-<id>.jsonl, each
@@ -584,7 +586,40 @@ def record(R, line, now=time.time):
     at = next((i for i, x in enumerate(rows) if x.startswith(mine)), len(rows))
     rows[at:at + 1] = [mine + full]
     whole(book, "\n".join(rows) + "\n")
+    sys.stdout.write(feedback().step(11, "kiss-harness", os.environ))   # D11: "" when the mode is off
     return full
+
+
+def feedback():
+    """rules/feedback.py, by path (its folder is no package): the feedback switch's one home."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("feedback", os.path.join(prompt.ROOT, "rules", "feedback.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def last(path):
+    """`--last`: the text of the transcript's last assistant message that holds text, its text blocks in order.
+    Claude Code writes each block of a message on its own line, under one message id."""
+    texts = {}                                    # message id -> its text blocks, in file order
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:                # a line still being written
+                    continue
+                m = row.get("message") if isinstance(row, dict) and row.get("type") == "assistant" else None
+                content = m.get("content") if isinstance(m, dict) else None
+                for b in content if isinstance(content, list) else []:
+                    if isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).strip():
+                        texts.setdefault(m.get("id"), []).append(b["text"])
+    except (OSError, UnicodeDecodeError) as e:
+        sys.exit(f"metrics.py --last: cannot read {path} ({type(e).__name__})")
+    if not texts:
+        sys.exit(f"metrics.py --last: no assistant text in {path}")
+    return "\n\n".join(list(texts.values())[-1])
 
 
 def whole(path, text):
@@ -899,6 +934,23 @@ def selftest():
         with contextlib.redirect_stderr(io.StringIO()):
             got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
         assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 90 of 380 (owner wait 30 left out); "), got
+        # D11: --record prints the harness's feedback step (rules/feedback.py, step 11) after the line, only when the mode is on
+        step11 = subprocess.run([sys.executable, "-I", os.path.join(prompt.ROOT, "rules", "feedback.py"), "11", "kiss-harness"],
+                                env=dict(os.environ, KISS_FEEDBACK="1"), capture_output=True, text=True).stdout
+        assert step11.startswith("11. **KISS feedback**"), step11[:200]
+        mode = os.environ.pop("KISS_FEEDBACK", None)                         # the owner's own switch, put back after
+        try:
+            for value, extra in (("1", step11), (None, ""), ("", ""), ("0", "")):
+                if value is not None:
+                    os.environ["KISS_FEEDBACK"] = value
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                    got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
+                assert out.getvalue() == got + "\n" + extra, (value, out.getvalue()[-300:])
+                os.environ.pop("KISS_FEEDBACK", None)
+        finally:
+            if mode is not None:
+                os.environ["KISS_FEEDBACK"] = mode
     # D10, D20, D21: a Code Mode session. Each call inside a REPL script is its own assistant entry (isVirtual, a uuid
     # message id, a repl_ tool id, 0 tokens), copied from a real Code Mode transcript (Claude Code 2.1.333, 1 Dec);
     # the REPL entry carries the tokens. The subagent's meta toolUseId is the virtual Agent entry's id.
@@ -936,12 +988,37 @@ def selftest():
                        "symbol searches 0; code reads 0; apart: literal searches 1, greps after a pipe 0, on docs or data 0, "
                        "counts 0, blocked 0)"), got
         assert call_kinds("REPL", {"code": code}, FAKE) == [], "the REPL wrapper is in no class"
+    # D6: --last. The lines copy the form of a real subagent transcript (Claude Code 2.1.336): each content block of one
+    # message on its own line under one message id, a thinking block apart, and the api-request-blob lines it also writes
+    with tempfile.TemporaryDirectory() as t:
+        def block(mid, *blocks):
+            return {"parentUuid": "u0", "isSidechain": True, "agentId": "a1", "type": "assistant", "uuid": "u-" + mid,
+                    "timestamp": "2026-12-04T09:00:00.000Z", "message": {"id": mid, "role": "assistant", "content": list(blocks)}}
+        text = lambda s: {"type": "text", "text": s}
+        call = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "ls"}}
+        path = os.path.join(t, "agent-a1.jsonl")
+
+        def last_of(rows, at=path):
+            put(path, rows)
+            return subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--last", at], capture_output=True, text=True)
+        rows = [user("go"), block("msg_1", text("EARLY")), block("msg_2", {"type": "thinking", "thinking": "hm"}),
+                block("msg_2", text("FIRST PART")), block("msg_2", text("SECOND PART")),
+                {"type": "api-request-blob", "agentId": "a1", "message": {"role": "assistant", "content": [text("BLOB")]}}]
+        for case in (rows, rows + [block("msg_3", call), {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_1", "content": "x"}]}}]):   # a last line with only a tool call
+            p = last_of(case)
+            assert p.returncode == 0 and p.stdout == "FIRST PART\n\nSECOND PART\n", (p.stdout, p.stderr)
+        for case, at in (([user("go"), block("msg_3", call)], path), (rows, os.path.join(t, "gone.jsonl")), (rows, t)):
+            p = last_of(case, at)                                             # no assistant text, no file, a folder
+            assert p.returncode != 0 and p.stdout == "" and at in p.stderr, (at, p.stdout, p.stderr)
     print("metrics selftest ok")
 
 
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if len(argv) == 3 and argv[1] == "--last":
+        return print(last(argv[2]))
     if len(argv) == 3 and argv[2] == "--context":
         return print(context(argv[1]))
     if len(argv) == 4 and argv[2] == "--record":

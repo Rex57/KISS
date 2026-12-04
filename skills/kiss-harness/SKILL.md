@@ -143,7 +143,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    runs its held checks (step 5: a stop on a held check waits for it).
 7. **Review once at the end:** `prompt.py reviewer R HEAD=<head>` (a risky ticket's review adds
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message
-   to `R/review-<n>.md` (n = this round's number, from 1). **Flake check:** when the run's test diff (`git -C W diff
+   to `R/review-<n>.md` (n = this round's number, from 1; a solo review's `t<n>`, step 6): on Claude Code by script,
+   never through your context: `python3 -I "$HB/scripts/metrics.py" --last <the output file its Agent call names> >
+   R/review-<n>.md`; other agents save its last message. **Flake check:** when the run's test diff (`git -C W diff
    BASE..HEAD` of the test files) adds a time value (a timeout, a sleep, a wall-clock bound), start the facts file's
    `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2 times
    the slowest time seen of the event it bounds (the test records that time; never a whole-test time), is a fix
@@ -159,7 +161,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    it with the ticket rules of [references/spec-and-tickets.md](references/spec-and-tickets.md) (its failure-path
    lines, and a message to an agent checked against that agent's standing prompt). Then `prompt.py fix R ROUND=<n>`
    → the SAME implementer. Check each test its answer names from the diff and the test output (run the
-   test). Save the answer to `R/answer-<n>.md`; when the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
+   test). Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
+   `metrics.py --last <its output file> > R/answer-<n>.md`); when the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
    ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`).
    Recheck findings that are all low and touch no guard, data or owner rule open no new fix round, also when they lie
    inside the round's own fix and at the cap: they join the merge gate's kiss-mini offer. A recheck finding that
