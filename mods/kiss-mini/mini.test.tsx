@@ -2119,3 +2119,9 @@ test('WAITING (7.1): a hand-off whose brief starts with its own "# Mini task" li
   expect(await ui.find({ type: 'Text', text: /not linked/ })).toBeUndefined()
   await ui.unmount()
 })
+
+test('a hand-off brief gets its Kind line second, after the task-id line, as the owner\'s form does (fix round 1, F2)', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, false)
+  expect(w.spawned[0]?.prompt.split('\n').slice(0, 2)).toEqual([`# Mini task ${ID}: add subtracts`, 'Kind: bug'])
+})

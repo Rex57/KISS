@@ -250,7 +250,7 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
   // The report's first line and the progress tool are in the brief itself: a worker may not open the Rules file.
   const rule = `Final message: ${isCode(t) ? '"State: ready|failed|waiting for you", then Summary:, Branch:, Tests:' : '"State: done|failed|waiting for you", then Summary:'}. Call mcp__kiss__progress (step, total) at each step.`
   if (t.brief !== undefined) {
-    return [`# Mini task ${t.id}: ${t.title.slice(0, 120)}`, ...where, `Return: ${t.return ? 'harness' : 'owner'}    Checks: run`, `Rules: ${rules}`, rule, text].join('\n')
+    return [`# Mini task ${t.id}: ${t.title.slice(0, 120)}`, `Kind: ${t.kind}`, ...where, `Return: ${t.return ? 'harness' : 'owner'}    Checks: run`, `Rules: ${rules}`, rule, text].join('\n')
   }
   const head = [`# Mini task ${t.id}: ${text}`, `Kind: ${t.kind}`, ...where, `Return: owner    Checks: ${t.now ? 'skip (owner)' : 'run'}`, `Rules: ${rules}`, rule]
   if (t.kind === 'question') {
