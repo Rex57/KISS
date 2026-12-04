@@ -340,6 +340,14 @@ def selftest():
         assert "a1..b2" in loop["recheck"] and "abc..def" in rv and "start it on port 1" in rv
         assert "HEAD" in stops("reviewer", R), "a value missing from both stops with its name"
         assert "missing ROUND" in stops("fix", R) and "review-2.md" in stops("severity", R, "ROUND=2")
+        for name, body in (("review-t1.md", "REVIEW-T1"), ("fix-t1.md", "FIX-T1"), ("answer-t1.md", "ANSWER-T1")):
+            with open(os.path.join(R, name), "w") as f:    # a risky ticket's solo review: ROUND=t<n> (feedback 1.1)
+                f.write(body)
+        solo = {"severity": run("severity", R, "ROUND=t1"), "fix": run("fix", R, "ROUND=t1"),
+                "recheck": run("recheck", R, "ROUND=t1", "FIX_BASE=a1", "FIX_HEAD=b2")}
+        assert "REVIEW-T1" in solo["severity"] and os.path.join(R, "sort-t1.json") in solo["severity"], solo["severity"]
+        assert "FIX-T1" in solo["fix"], solo["fix"]
+        assert "ANSWER-T1" in solo["recheck"] and "review-t2" not in solo["recheck"], solo["recheck"]
         sv = loop["severity"]
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
         start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
@@ -535,6 +543,10 @@ def selftest():
         for text in (fix2, ho):                     # F16: the commit step in the fix prompt, which the handoff ends with
             assert "callcheck.py" in text and "explicit path" in text and "as before" not in text, text
         assert "missing ROUND" in refused("handoff", R) and "fix-3.md" in refused("handoff", R, "ROUND=3")
+        with open(os.path.join(R, "fix-t1.md"), "w") as f:               # a solo review's round: ROUND=t1
+            f.write("FIX-T1")
+        ht = at("handoff", R, "ROUND=t1")
+        assert "fix round t1" in ht and "FIX-T1" in ht and os.path.join(R, "fix-t2.md") in refused("handoff", R, "ROUND=t2"), ht[:300]
         assert "continue:" not in ho and at("handoff", R, "ROUND=2", "ROLE=implementer") == ho, "ROLE defaults to implementer"
         for bad in ("ROLE=tester", "ROLE=", "ROLE=Reviewer"):
             assert refused("handoff", R, "ROUND=2", bad) == __doc__, bad

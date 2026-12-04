@@ -159,7 +159,7 @@ the first line of the run's `progress.md` records which skills the run used.
    now; the controller checks those, and the same reviewer rechecks in the product only critical, high or
    reproduced findings, and work from a decision of yours. At most 2 fix rounds per review and 3 per run, then a gate (none when only low or medium
    findings that touch no guard, data or rule of yours are left: the merge gate offers them as one `/kiss-mini`
-   task). A risky ticket gets its own review only when it guards real data or later tickets build on its guard;
+   task). A risky ticket gets its own review (with its own 2 fix rounds, outside the 3) only when it guards real data or later tickets build on its guard;
    meanwhile the implementer builds the tickets that do not depend on it.
 5. **Close**, after the last fix round: the docs Upkeep (`kiss-housekeeping`) when `.kiss/project.md` names a docs
    gate (with no `Docs gate:` line it asks you once whether to do a docs First run, and records a no); the

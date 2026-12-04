@@ -41,7 +41,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    build output); on a no, stop.
 2. **Draft the facts file** `<repo>/.kiss/project.md` from `templates/project.md`. Fill what the repo tells you: the
    instructions file (CLAUDE.md, AGENTS.md or GEMINI.md), the README, the test setup, the build and package files,
-   the CI config. Mark each part you could not find.
+   the CI config. Mark each part you could not find. A Run line (a command) you could not run yet ends with
+   `(draft)`; the close's full check (step 10.2) removes the mark from each line it ran.
 3. **Ask the owner only about the gaps**, in rounds, each question with your recommended answer. Ask whether domain
    docs are on or off. Write each answer into the file.
 4. **Runs** go in `<repo>/.kiss/runs/`, their worktrees in `<repo>/.kiss/worktrees/` and their scratch files in
@@ -84,7 +85,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    (freshness, a timeout, staleness) asks for a test that runs the clock past that window. Mark a ticket `risky` only
    when it is a guard whose failure harms real data, or a guard that later tickets build on. Mark each acceptance
    line that only the reviewer can check (the running product, or a reader's judgement) with the prefix
-   `(reviewer) `, and show those lines at the tickets gate. Then `tickets.py check
+   `(reviewer) `, and show those lines at the tickets gate. An owner judgement (art, tone) is never an acceptance
+   line: it is a decision `D<n>` with its checkpoint, and the merge gate lists it as its own row. Then `tickets.py check
    R`, and a ponytail pass at **full** level: call the Skill tool with `ponytail` at full level for the cut; without
    it, the rule as stated here: cut each line that no person asked for, and record the cut in `decisions.md`. Then the **tickets gate**: ask about the breakdown, show each ticket's weight, the defaults you took, the prior-art line when step 1 asked it
    (`Prior art: R/prior-art.md` or `Prior art: no (owner)`) (and, when the run adds or
@@ -129,7 +131,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    R`, the progress line of that handoff and the continue text. After 3 continuations, a
    gate. On BLOCKED: a decision when the block needs a choice, else a gate.
 6. **A risky ticket** is reviewed alone (step 7 on its commits) as soon as the implementer names it; otherwise the
-   final review covers it. Start the solo reviewer (with "one at a time" in the facts file's `Shared test resources:`,
+   final review covers it. The solo review's files take `ROUND=t<the ticket's number>` in place of n (T-3:
+   `review-t3.md`, `sort-t3.json`, `fix-t3.md`, `answer-t3.md`; its second round `t3-2`), and every `prompt.py`
+   step that takes ROUND takes it (`severity`, `fix`, `recheck`, `handoff`): its files never clash with the final
+   review's numbers. It has its own cap of 2 fix rounds, which do not count toward the run's 3 (step 9). Start the solo reviewer (with "one at a time" in the facts file's `Shared test resources:`,
    only after the previous solo reviewer stops), and at once send the implementer `tickets.py continue R
    --review <ID>`: only the open tickets that do not depend on the risky one, up to the next risky ticket.
    When it prints nothing (each open ticket waits for it), send no message. The solo review's fix round goes to the
@@ -141,26 +146,30 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    to `R/review-<n>.md` (n = this round's number, from 1). **Flake check:** when the run's test diff (`git -C W diff
    BASE..HEAD` of the test files) adds a time value (a timeout, a sleep, a wall-clock bound), start the facts file's
    `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2 times
-   the slowest time seen, is a fix before the merge gate. A final review may start while a solo review's fix round
+   the slowest time seen of the event it bounds (the test records that time; never a whole-test time), is a fix
+   before the merge gate. A final review may start while a solo review's fix round
    still runs, because it works in its own clone of the head (the fix round keeps its own recheck); with "one at a time"
    in the facts file, only after the solo reviewer stops. The full check never runs beside a review or a recheck (step 10.2).
 8. **Sort:** you sort (no subagent) by the rules `prompt.py severity R ROUND=<n>` prints, into `R/sort-<n>.json`
    (with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
-   then go on. Each owner finding is a decision.
+   then go on. Each owner finding is a decision. A review with no findings and no such fix-now line gets no sort file: go on as the
+   sort's last step says for no "fix" finding.
 9. **Fix rounds:** write the fix list to `R/fix-<n>.md`, one fix per finding (never options for the implementer to
-   choose from); work an owner decision adds after the tickets gate goes in
+   choose from); a fix line that names a mechanism in the code (a rebuild, a hook, a guard) cites its file and line; work an owner decision adds after the tickets gate goes in
    it with the ticket rules of [references/spec-and-tickets.md](references/spec-and-tickets.md) (its failure-path
    lines, and a message to an agent checked against that agent's standing prompt). Then `prompt.py fix R ROUND=<n>`
    → the SAME implementer. Check each test its answer names from the diff and the test output (run the
    test). Save the answer to `R/answer-<n>.md`; when the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
    ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`).
-   Recheck findings that are all low and touch no guard, data or owner rule open no new fix round: they join the merge
-   gate's kiss-mini offer.
+   Recheck findings that are all low and touch no guard, data or owner rule open no new fix round, also when they lie
+   inside the round's own fix and at the cap: they join the merge gate's kiss-mini offer. A recheck finding that
+   arrives while the next fix round runs joins that round: add it to that round's fix list under "Added from the
+   recheck", send the implementer the same lines, and count no new round.
    Before each one, the context check of step 5: a marked implementer or reviewer is replaced by the handoff (both forms,
    `ROLE=reviewer` and the implementer's with open tickets: the handoff paragraph of `references/agents.md`).
-   At most 2 fix rounds per review and 3 per run; then a gate. A fix that touches no guard, data or owner rule (a
-   full-check failure, a low finding a recheck finds inside the lines of the round's own fix) passes the cap with no
-   gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
+   At most 2 fix rounds per review and 3 per run; then a gate. A risky ticket's solo review has its own 2, which do
+   not count toward the 3. Only a fix that a full-check failure needs, and that touches no guard, data or owner rule,
+   passes the cap with no gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
    touch no guard, data or owner rule are left: no gate; run the close, and the merge gate offers them as one
    kiss-mini task. Any other finding left asks a gate.
 10. **Close**, in this order, after the last fix round:
@@ -170,7 +179,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
        (committed by explicit path before the merge gate when git tracks that file), a yes starts it after the gate.
     2. **The full check**, yours, at W's HEAD after the docs (the facts file names it). Start it only after every agent
        has stopped and the last recheck has nothing to fix: on a shared test container a reviewer's product run fails
-       timing tests, and a later fix commit makes it run again. Write `Full check at <sha>:
+       timing tests, and a later fix commit makes it run again. Before it, ask each agent to stop every server and
+       watcher it started. Remove the `(draft)` mark from each facts-file Run line the full check ran. Write `Full check at <sha>:
        <result>` (`pass`, or `fail: <what failed>`) into `R/decisions.md`. A failure is a fix round, then this step again.
     3. `ponytail-debt` on `git -C W diff <base>..<head>`: each new `shortcut:` comment with its limit.
     4. **Look back** by [references/retro.md](references/retro.md): the candidates for the owner, most severe first
@@ -190,9 +200,11 @@ is in your skill list; a skill that is not there is skipped, and the step does w
        per run (a rerun of the close replaces the run's line), and saves each subagent tool call in `R/calls.jsonl`
        (the share's evidence after a tidy-up moves the transcripts). It refuses when the last `Full check at` line is not a
        pass at W's HEAD.
-    7. The **merge gate**: each logged item in one table row (the item; its state: done later, nothing to fix, or
-       fixable; your recommendation) and their count, the look-back questions, each fix that passed the fix-round cap
-       with no gate (step 9), and each later commit with the checks it got. A push, a pull request or any write to a
+    7. The **merge gate**: each logged item in one table row (the item; its state: done in this run, nothing to fix,
+       or fixable; your recommendation) and their count, one row per owner judgement (`Owner approval: D<n>: yes` or
+       `open`), the look-back questions, each fix that passed the fix-round cap with no gate (step 9), and each later
+       commit with the checks it got. A logged item the owner asks to fix becomes a finding in the next review file and
+       a fix round (the owner's ask passes the cap's gate), then its recheck, the full check again and this gate again. A push, a pull request or any write to a
        remote is its own gate; `pr` writes a pull request's body.
     8. **The merge**, beside the main checkout, never in it (another session may use MAIN):
        1. `git -C MAIN worktree add --detach <tmp> main` (`<tmp>` in the scratch folder), then `git -C <tmp> merge
@@ -211,7 +223,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
           through the merge gate again; `same go for tests and docs` merges a commit that changes only tests, docs or
           built files under the same go once its checks pass, and tells the owner with the undo command (`git -C MAIN
           reset --keep <the main sha before it>`). A product change always asks.
-    9. The last line to the owner: start the next run in a new session (`R/` holds the run's state).
+    9. The last line to the owner: start the next run in a new session (`R/` holds the run's state), or in this
+       session when the owner asks for it.
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" 11 kiss-harness`
 
 (Agents other than Claude Code: at the end of the run, run `python3 -I <the KISS plugin folder>/rules/feedback.py 11 kiss-harness` and follow what it prints.)
