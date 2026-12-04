@@ -11,7 +11,8 @@ C/C++ on both sides of the diff (Python by its AST, JS/TS by a pattern for `func
 from one cgcallers pass in this process for the whole diff; for a name no definition holds any more (removed, renamed)
 it prints the word hits cgcallers' search finds in the tracked files of that language. A name removed from one file and
 defined in another file of the diff prints one `moved: NAME OLD -> NEW` line and the word hits that still reach it
-through OLD, in place of its cgcallers block. The count line counts the names checked and the caller lines to read. After it, a diff
+through OLD, in place of its cgcallers block. A re-signed function defined in a test file shows its `[grep only]` lines in
+other files as one count line (namesakes of a test helper; `cgcallers NAME` lists them). The count line counts the names checked and the caller lines to read. After it, a diff
 with any other code file prints a "language not covered" line that names those files. Each name gets 120 s; past it,
 it prints `callcheck: <name>: stopped after 120 s, not compared: run cgcallers by hand` and goes on with the next name.
 """
@@ -159,6 +160,31 @@ def word_hits(W, name, path, clock=time.monotonic, limit=None):
     return rows
 
 
+def is_test(path):
+    """A test file (D13): a folder test, tests, __tests__ or spec, or a file test_*.py, *_test.*, *.test.* or *.spec.*;
+    never conftest.py, which test files share."""
+    parts = path.split("/")
+    if parts[-1] == "conftest.py":
+        return False
+    return bool({"test", "tests", "__tests__", "spec"} & set(parts[:-1])) or bool(
+        re.fullmatch(r"test_.*\.py|.+_test\.[^.]+|.+\.(?:test|spec)\.[^.]+", parts[-1]))
+
+
+def fold(text, name, path):
+    """D13: a re-signed test helper's `[grep only]` lines in other files are its namesakes' callers: one count line."""
+    keep, folded = [], 0
+    for line in text.splitlines():
+        m = re.match(r"\[grep only\] (.+?):\d+  ", line)
+        if m and m.group(1) != path:
+            folded += 1
+        else:
+            keep.append(line)
+    if folded:
+        keep.append("[grep only] %d more lines in other files (namesakes of a test helper): run `cgcallers %s` for the full list"
+                    % (folded, name))
+    return "\n".join(keep)
+
+
 def check(W, spec, callers=None, clock=time.monotonic, limit=LIMIT):
     """callers(W, [(name, file)]) is cgcallers' one pass: (a refusal, the sync line, [a text per target], [notes]).
     Each name gets `limit` seconds on `clock`; past it, its STOP line, and the next name goes on."""
@@ -175,6 +201,8 @@ def check(W, spec, callers=None, clock=time.monotonic, limit=LIMIT):
             continue
         lines.append("\n== %s: %s (%s)%s" % (kind, name, path, " " + note if note else ""))
         text = next(texts)
+        if kind == "signature" and is_test(path):
+            text = fold(text, name, path)
         if kind != "signature" and ("no definition named" in text or "matches file" in text):   # none left in this file
             text = text.rstrip() + "\n" + "\n".join(["word search (no definition holds %s any more):" % name] + hits(name, path))
         lines.append(text.rstrip())
@@ -273,6 +301,7 @@ def repo(before, after):
             if body is None:
                 os.remove(os.path.join(W, f))
             else:
+                os.makedirs(os.path.dirname(os.path.join(W, f)), exist_ok=True)
                 with open(os.path.join(W, f), "w") as fh:
                     fh.write(body)
         g("add", "-A")
@@ -553,6 +582,35 @@ def selftest_languages():
                 "Klass::Inner* Klass::a9(int a) {": "a9"}
     for line, name in pointers.items():
         assert list(defs(line + "\n}\n", "x.cpp")) == [name], line
+    # D13: a re-signed helper in a test file: its [grep only] namesakes in other files fold into one count line;
+    # the fake blocks copy cgcallers' real line form (`cgcallers.py selftest -p <repo>`, 4 Dec)
+    def resigned(path, extra="", after="def helper(a, b):\n    return a\n"):
+        other = "".join("[grep only] %s:3  test_x  helper(a)\n" % f for f in ("tests/test_b.py", "tests/test_c.py", "e2e/d_test.py"))
+        block = ("definition  %s:1  function helper\n[both     ] %s:9  test_a  helper(1, 2)\n[grep only] %s:12  test_b  helper(3, 4)\n"
+                 % (path, path, path) + other + extra + "1 codegraph callers; %d grep-only lines (0 outside tests): read each before you trust a count.\n"
+                 % (4 + extra.count("[grep only]")))
+        W = repo({path: "def helper(a):\n    return a\n"}, {path: after})
+        try:
+            return check(W, "--cached", per_name(lambda W_, n, p: block))
+        finally:
+            subprocess.run(["rm", "-rf", W], check=True)
+    count = lambda out: int(re.search(r"(\d+) caller lines to read", out).group(1))
+    fold = "[grep only] 3 more lines in other files (namesakes of a test helper): run `cgcallers helper` for the full list"
+    out = resigned("tests/test_a.py")
+    assert "[both     ] tests/test_a.py:9" in out and "[grep only] tests/test_a.py:12" in out and fold in out, out
+    assert "tests/test_b.py" not in out and "e2e/d_test.py" not in out and count(out) == 3, out
+    for marker in ("[lsp      ] src/run.py:4  main  helper(1, 2)", "[both     ] src/run.py:4  main  helper(1, 2)"):
+        out = resigned("tests/test_a.py", marker + "\n")
+        assert marker in out and fold in out and count(out) == 4, out          # a caller that is not grep-only stays
+    for path, after in (("src/a.py", None), ("tests/conftest.py", None), ("tests/test_a.py", "x = 1\n")):   # the old true cases, as today:
+        out = resigned(path, after=after) if after else resigned(path)                                 # a removed helper too
+        assert all(f in out for f in ("tests/test_b.py:3", "tests/test_c.py:3", "e2e/d_test.py:3")) and "namesakes" not in out, out
+        assert count(out) == 5, out
+    for path, test in (("tests/a.py", True), ("test/a.py", True), ("web/__tests__/a.ts", True), ("spec/a.rb", True),
+                       ("test_a.py", True), ("a_test.go", True), ("a.test.ts", True), ("a.spec.js", True), ("conftest.py", False),
+                       ("tests/conftest.py", False), ("src/a.py", False), ("testing/a.py", False), ("latest.py", False),
+                       ("contest_a.py", False), ("a_tests.py", False), ("spec.py", False)):
+        assert is_test(path) == test, path
     # F24: words before Ruby's def; F25: a closure's `use` is no name, and a Ruby body or a comment is no signature
     rb = "private def helper(a)\nend\nmodule_function def mf(a)\nend\npublic_class_method def self.pcm(b)\nend\n# def not_real(a)\n"
     assert defs(rb, "a.rb") == {"helper": "(a)", "mf": "(a)", "pcm": "(b)"}, defs(rb, "a.rb")
