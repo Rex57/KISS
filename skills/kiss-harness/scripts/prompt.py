@@ -453,7 +453,7 @@ def selftest():
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == want, (manifest, o)
             assert (e == "") == (manifest is None), ("no manifest: no newer-version line", manifest, e)
     for rule in ("break it in a scratch copy under /s", "see it fail, and keep the code in W unbroken",
-                 "a time bound is only a backstop", "at least 2 times the slowest time the run saw",
+                 "a time bound is only a backstop", "at least 2 times the slowest time seen of the event it bounds (the test records that time; never a whole-test time)",
                  "run every acceptance line not marked `(reviewer)`", "goes into a `Reviewer checks:` line"):
         assert out.count(rule) == 1, ("the guard, clock and acceptance rules appear once", rule)
     ends = [out.index(w) for w in ("`Mutants:` (each new guard", "`Reviewer checks:` (each acceptance line", "`Skipped:` what", "`Risk:` any risk")]
