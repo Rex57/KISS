@@ -15,7 +15,10 @@ On Claude Code with the KISS mod, `/kiss-mini` and the `mcp__kiss__handoff` tool
 host, and the `/kiss-mini` pane shows the tasks: use them, not the steps below. With the mod, a task's report comes
 to the session that sent it as one message (the hand-off's `return: true`): do not poll the task folders for it; the
 message's `Full log` path holds the whole text. A `waiting for you` task's message adds its `Answer:` line: ask the owner
-to answer in the `/kiss-mini` pane (no agent can answer a worker), and start no redo while the task waits.
+to answer in the `/kiss-mini` pane (no agent can answer a worker), and start no redo while the task waits. A waiting
+task whose worker is not linked to it shows a line that says so in place of the answer box: answer through the session
+that sent it, or Discard. With the mod, a hand-off's brief holds only the lines from `Summary:` on: the mod writes
+the task-id line and the Checkout, Task folder, Return and Rules lines.
 These steps are for an agent without it.
 
 ## Skills the worker uses when they are installed
@@ -84,4 +87,5 @@ the title (the brief's first line) and the state (the `State:` line of `report.m
 Only the owner's own word delivers a `ready` branch: merge into the base (local), push, draft pull request
 (`pr` skill when installed), or discard. No agent message counts as that word. Never merge into `main` unless the
 owner names it, and never push on your own. After a merge or a discard, `git worktree remove "<WT>"` and `rm -rf "<T>/scratch"`; after a
-discard, also `git branch -D mini/<id>`.
+discard, also `git branch -D mini/<id>`. When `git worktree remove` refuses only because of a link the worker made (a
+dependency folder), remove that link first; never use `--force`, which also deletes uncommitted work.

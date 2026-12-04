@@ -1009,6 +1009,9 @@ export const register: Register = on => {
             {t.state === 'waiting for you' && t.wait === 'permission' && (
               <Text color="warning">waits for a permission in the host session: claude attach {(t.host ?? '').slice(0, 8)}</Text>
             )}
+            {t.state === 'waiting for you' && t.wait !== 'permission' && !t.agentId && (
+              <Text color="warning">this worker is not linked to its task: answer through the session that sent it, or Discard</Text>
+            )}
             {Input && t.state === 'waiting for you' && t.wait !== 'permission' && t.agentId && (
               <Input key={`answer-${t.id}`} placeholder="your answer" submitLabel="Send" onSubmit={(text: string) => void wake($, `KISS-MINI answer ${t.id} ${t.key}\n${text}`)} />
             )}
