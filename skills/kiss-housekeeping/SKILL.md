@@ -13,7 +13,7 @@ The skill keeps each page true to the code three ways: step 3 checks each claim 
 Pick the run:
 - **First run**: the owner asks for a clean-up. A repo with no gate gets one only on that ask. Do steps 1 to 8.
 - **Upkeep**: the gate exists, and a phase or a harness run closes, or a page is added. Do steps U1 to U3.
-- **One page**: the owner asks to write or restructure one page (the agent file, a long living page), or to make the agent file better, also in a repo with no gate. Do steps 2 to 5 and 7 for that page and the pages its facts move to; step 7's routing test asks only about the moved facts, as U4 runs it. In a repo with no gate, skip step 5 item 10 (the gate), and in step 7 run the gate as a report and read only its lines for the pages the run touched (their `size`, link, anchor and name lines).
+- **One page**: the owner asks to write or restructure one page (the agent file, a long living page), or to make the agent file better, also in a repo with no gate. Do steps 2 to 5 and 7 for that page and the pages its facts move to; step 7's routing test asks only about the moved facts, as U4 runs it. In a repo with no gate, skip step 5 item 11 (the gate), and in step 7 run the gate as a report and read only its lines for the pages the run touched (their `size`, link, anchor and name lines).
 
 ## Skills it uses when they are installed
 
@@ -50,10 +50,12 @@ Evidence, strongest first:
 
 A date alone proves nothing: an old page can be true, and a page edited yesterday can be stale. Check a claim of "current" against the code, never against another document. The rules for the hard cases (a contract the code now holds, a dated block inside a living page, a file that code cites by name) are in [standard.md](standard.md), "Classifying".
 The agent file (`CLAUDE.md`, `AGENTS.md`) gets a row like any page: each fact it holds that has another home is MOVE, and what it must hold stays ([standard.md](standard.md), "The agent file").
-Done when every row has an action and every topic in the table has exactly one home.
+Then list the **missing and old documents**: each knowledge page of the layout that the repo lacks (`ARCHITECTURE.md`, an interface spec, a data reference, `docs/decisions.md`, `SPEC.md`, `OWNERS.md`), a missing FSD, each change FSD (`docs/design/*-fsd.md`) whose status is not built, and a living FSD the gate marks old (its stale warning). A missing `ROADMAP.md`, `CHANGELOG.md`, runbook or tutorial only gets a named home on the map.
+Done when every row has an action, every topic in the table has exactly one home, and each missing or old document is listed.
 
 ### 4. Owner review
 Publish the plan for the owner, with the topic table (topic, files, home). With more than 40 rows, use a page with a filter table and the counts per action. Name the decisions that belong to the owner: a change to the agent's own instructions, a page that people use being retired, a split of a contract that tests read. Give your recommendation for each one. Show the agent file's new outline, and each rule it drops or moves, with its new home.
+Ask one numbered question per document of step 3's missing and old documents, never one question for several. A missing page or FSD: "<page>: fill it in now, or name its home on the map ('not written yet')?" A change FSD not marked built: "<page>: is it built? (yes: put it into the living FSD)". An old living FSD: "<page>: check it again by back-fill?" No answer makes an empty file.
 Done when the owner has answered each decision.
 
 ### 5. Execute
@@ -67,7 +69,8 @@ Make one commit per step, in this order. The early steps make the later moves sm
 7. Status lines on every living page and log.
 8. The map.
 9. The agent file. Call the Skill tool with `mattpocock-skills:writing-for-agents` before the write, also when the file looks good. Write or rewrite it by [standard.md](standard.md), "The agent file" (a repo with none gets `AGENTS.md` and a `CLAUDE.md` of one line, `@AGENTS.md`). Write each fact you cut into its home first, then cut the agent file's copy to one line and a link: a run stopped between the two leaves the fact in two places, never in none.
-10. The gate (step 6).
+10. Fill-in (First run, for each document the owner said to fill in or fold): follow kiss-docs's steps from the plugin folder, after the moves have put the existing facts in their homes. Missing pages, a missing FSD and an old FSD: `$HK/../kiss-docs/references/back-fill.md`. A built change FSD: the fold in `$HK/../kiss-docs/SKILL.md` (its fsd job); the owner's step-4 "built" is the fold's "merged" answer, so the fold asks no second question, and its other rules hold (the Summary cap, the planned marks, the commit line and `Reviewed:`). Then link each new page from the map, and replace its "not written yet" line. The owner types no command.
+11. The gate (step 6).
 
 Every move goes through `python3 -I "$HK/scripts/move_docs.py"`. It runs `git mv`, rewrites the links, and replaces the old paths. Fix each path user it reports **in the same commit**, then run the tests those path users belong to, and every test that scans docs: a split can take away the one example a scan counts on. [moves.md](moves.md) lists the path users that a script cannot see.
 

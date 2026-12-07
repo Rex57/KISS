@@ -21,7 +21,7 @@ first idea to the upkeep of a running project:
 
 | Phase | KISS skill | What it brings in |
 |---|---|---|
-| Design | `kiss-system-design`, then step 1 of `kiss-harness` | `grilling`, `domain-modeling`, `codebase-design`, `prototype`, `research` |
+| Design | `kiss-system-design`, then step 1 of `kiss-harness`; `kiss-docs` for the documents people read | `grilling`, `domain-modeling`, `codebase-design`, `prototype`, `research`; kami and diagram-design (optional, for a PDF) |
 | Build | `kiss-harness`, with `kiss-mini` for side tasks | `research` (prior art, on your yes), `tdd`, `diagnosing-bugs`, `ponytail`, CodeGraph, `pr` |
 | Review | the reviewer of `kiss-harness` | `ponytail-review`, CodeGraph callers |
 | Clean | `kiss-code-clean`, `kiss-housekeeping` | `ponytail-audit`, `ponytail-debt`, `writing-for-agents`, CodeGraph |
@@ -69,22 +69,23 @@ What KISS adds:
 | `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, 20 for a heavy UI ticket, plus 2 hours for reviews and fixes, plus the full check time from the facts file). |
 | `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
 | `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
-| `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
-| `kiss-system-design` | First version. From a new product idea to a plan of harness runs: a product brief, a decision map (decisions so far, open decisions typed research / prototype / grilling / task, not yet clear, out of scope), one decision at a time with you (research in the background), then a system design document and an ordered run plan in your docs. Its working files stay in the git-ignored `.kiss/design/<name>/`; continue a design by its name. An idea that fits one run goes to `kiss-harness`. |
+| `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
+| `kiss-system-design` | First version. From a new product idea to a plan of harness runs: a product brief, a decision map (decisions so far, open decisions typed research / prototype / grilling / task, not yet clear, out of scope), one decision at a time with you (research in the background), then a system design document (by the `kiss-docs` design template) and an ordered run plan in your docs, as dated records in `docs/design/`. Its working files stay in the git-ignored `.kiss/design/<name>/`; continue a design by its name. An idea that fits one run goes to `kiss-harness`. |
+| `kiss-docs` | The documents of a feature or a product, as Markdown in your docs that people and AI agents read: a brief (PRD), a functional specification (FSD: screens, fields, rules as `REQ-n` with an acceptance check each, a keep list as `KEEP-n`) and a design doc (RFC). A product with no FSD gets a living one in `docs/reference/`; a change to it gets a dated record in `docs/design/` with only the change and the keep list. When the change is merged, `fsd <name>` puts it into the living FSD (the fold). Each figure is Mermaid with a line that says its meaning. `back-fill` writes the FSD and the missing knowledge pages of an existing product from its code: each claim is marked confirmed, inferred or not confirmed, with its `file:line` at a fixed commit, and `scripts/cite.py` checks each citation; decisions, rules and owners are proposals that you confirm. The Markdown page is the source; `pdf <name>` makes a PDF copy in `docs/pdf/<kind>/` with the optional kami and diagram-design. |
 | `kiss-code-clean` | "Clean up the code": one ranked list of clean-up candidates for a code base (bugs, risky code with no test, slow paths, code to delete, merge or split, `shortcut:` debt, hot spots from the git history), each with its evidence and a strength, saved in `.kiss/clean/<date>.md`. A delete candidate shows that nothing uses it (CodeGraph and a word search). It changes no code: you pick, and each pick becomes a harness run or a `/kiss-mini` task. |
 | `kiss-dream` | "Tidy up memory": on your ask (unlike Claude Code's background auto-dream), merge and cut an agent's file memory for one repo, run a loss check with a second agent, revise agentmemory (if you use it) and move old transcripts to the Trash. "Tidy up memory" or its command starts the whole flow; other words get the plan first. When another consolidation holds the memory folder's lock, it stops, writes no note and asks you to run it again; its report starts with one row per step. A memory gate (`scripts/check_memory.py`) checks the notes and the index, and a recall test (fresh readers answer questions from the old notes, scored found, wrong or not found) proves nothing was lost. |
 
 How to call a skill:
 
-| Agent | `kiss-harness` | `kiss-doctor` | `kiss-dream` | `kiss-housekeeping` | `kiss-code-clean` | `kiss-system-design` | `kiss-mini` |
-|---|---|---|---|---|---|---|---|
-| Claude Code | `/kiss:kiss-harness` | `/kiss:kiss-doctor` | `/kiss:kiss-dream` | `/kiss:kiss-housekeeping` | `/kiss:kiss-code-clean` | `/kiss:kiss-system-design [<name>]` | `/kiss-mini <task>` (or `/kiss:kiss-mini <task>`; the mod answers it) |
-| Codex | `$kiss:kiss-harness`, or pick it in `/skills` | `$kiss:kiss-doctor` | `$kiss:kiss-dream` | `$kiss:kiss-housekeeping` | `$kiss:kiss-code-clean` | `$kiss:kiss-system-design [<name>]` | `$kiss:kiss-mini <task>` |
-| Gemini CLI | say "build … with the KISS harness" (the model activates it; `/skills list` shows it) | say "kiss doctor" | say "tidy up memory" | say "clean up the docs" | say "kiss code clean" | say "kiss system design" | say "mini task: <task>" |
-| Antigravity | `/kiss-harness` | `/kiss-doctor` | `/kiss-dream` | `/kiss-housekeeping` | `/kiss-code-clean` | `/kiss-system-design [<name>]` | `/kiss-mini <task>` |
+| Agent | `kiss-harness` | `kiss-doctor` | `kiss-dream` | `kiss-housekeeping` | `kiss-code-clean` | `kiss-system-design` | `kiss-docs` | `kiss-mini` |
+|---|---|---|---|---|---|---|---|---|
+| Claude Code | `/kiss:kiss-harness` | `/kiss:kiss-doctor` | `/kiss:kiss-dream` | `/kiss:kiss-housekeeping` | `/kiss:kiss-code-clean` | `/kiss:kiss-system-design [<name>]` | `/kiss:kiss-docs [<word>] [<name>]` | `/kiss-mini <task>` (or `/kiss:kiss-mini <task>`; the mod answers it) |
+| Codex | `$kiss:kiss-harness`, or pick it in `/skills` | `$kiss:kiss-doctor` | `$kiss:kiss-dream` | `$kiss:kiss-housekeeping` | `$kiss:kiss-code-clean` | `$kiss:kiss-system-design [<name>]` | `$kiss:kiss-docs [<word>] [<name>]` | `$kiss:kiss-mini <task>` |
+| Gemini CLI | say "build … with the KISS harness" (the model activates it; `/skills list` shows it) | say "kiss doctor" | say "tidy up memory" | say "clean up the docs" | say "kiss code clean" | say "kiss system design" | say "kiss docs <word> <name>" | say "mini task: <task>" |
+| Antigravity | `/kiss-harness` | `/kiss-doctor` | `/kiss-dream` | `/kiss-housekeeping` | `/kiss-code-clean` | `/kiss-system-design [<name>]` | `/kiss-docs [<word>] [<name>]` | `/kiss-mini <task>` |
 
 On every agent you can also just say it: "build <feature> with the KISS harness", "clean up the docs", or "tidy up memory".
-`kiss-doctor`, `kiss-code-clean` and `kiss-system-design` start only when you call them.
+`kiss-doctor`, `kiss-code-clean`, `kiss-system-design` and `kiss-docs` start only when you call them. `kiss-docs` takes a word: `brief`, `fsd`, `design`, `all`, `back-fill` or `pdf <name>`; with no word it finds the document from your request, else does `all`.
 
 ## Tools you need
 
@@ -114,6 +115,8 @@ yourself from its link, once per device, then run `kiss-doctor`: it checks each 
 | CodeGraph's MCP server (optional) | CodeGraph's tools in any session of each agent, without KISS | `kiss-doctor setup` (each agent's own `mcp add`: `claude mcp add --scope user codegraph -- codegraph serve --mcp` and the permission `mcp__codegraph__*`; `codex mcp add codegraph -- codegraph serve --mcp`; `gemini mcp add --scope user codegraph codegraph serve --mcp`; Antigravity: by hand in its MCP settings) |
 | A headless browser (optional) | The reviewer uses a web UI | Chrome or Chromium, or Playwright |
 | [agentmemory](https://github.com/rohitg00/agentmemory) (optional) | Step 4 of `kiss-dream` | its README |
+| [kami](https://github.com/tw93/kami) (optional) | `kiss-docs pdf`: typesets the PDF; without it you get the Markdown only | its README |
+| [diagram-design](https://github.com/cathrynlavery/diagram-design) (optional) | `kiss-docs pdf`: redraws each figure at a print size; without it you get the Markdown only | its README |
 
 ### Install ponytail
 
@@ -162,7 +165,9 @@ the first line of the run's `progress.md` records which skills the run used.
    task). A risky ticket gets its own review (with its own 2 fix rounds, outside the 3) only when it guards real data or later tickets build on its guard;
    meanwhile the implementer builds the tickets that do not depend on it.
 5. **Close**, after the last fix round: the docs Upkeep (`kiss-housekeeping`) when `.kiss/project.md` names a docs
-   gate (with no `Docs gate:` line it asks you once whether to do a docs First run, and records a no); the
+   gate (with no `Docs gate:` line it asks you once whether to do a docs First run, and records a no); when the repo
+   has a living FSD or the run added a change FSD, one question, "Update the FSD now with kiss-docs?" (a yes puts the
+   run's change into the living FSD before the full check); the
    controller's own full check at the head, written as `Full check at <sha>: <result>`; the list of new `shortcut:`
    comments (`ponytail-debt`); a look back at the run (each mistake becomes a proposed check or a rule, each a yes/no
    at the merge gate; an unanswered one is kept and asked first by the next run); one metrics line (subagents, fix
@@ -311,6 +316,7 @@ skills/kiss-doctor/          SKILL.md, scripts/doctor.py
 skills/kiss-dream/           SKILL.md, scripts/guard.py (the guarded write), scripts/check_memory.py (the memory gate)
 skills/kiss-code-clean/      SKILL.md, references/architecture.md
 skills/kiss-system-design/   SKILL.md, references/map.md (the map and decision file formats)
+skills/kiss-docs/            SKILL.md, templates/ (one per document), references/ (back-fill, pdf, the kami look), scripts/ (the citation check)
 skills/kiss-housekeeping/    SKILL.md, standard.md, moves.md, routing.md, scripts/ (the docs gate, inventory, mover)
 skills/kiss-mini/            SKILL.md, references/handoff.md (the brief, the report, the worker's rules)
 .claude/skills/kiss-check-update/  the KISS owner's tool, not part of the plugin: checks each upstream source
@@ -320,7 +326,7 @@ claude-agents/               kiss-implementer, kiss-reviewer and kiss-worker, th
 ```
 
 Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`,
-`cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
+`cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py`, `skills/kiss-docs/scripts/cite.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
 
 A new version changes `version` in the four manifests that carry one (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `gemini-extension.json`, `.antigravity-plugin/plugin.json`), and gets a tag `v<version>`.
 
