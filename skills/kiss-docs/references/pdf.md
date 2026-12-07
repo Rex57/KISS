@@ -3,6 +3,8 @@
 `pdf <name>` puts a PDF copy of one page into `docs/pdf/<kind>/`. kiss-docs wrote all the content; kami and
 diagram-design only render it. The Markdown page stays as it is.
 
+Tested with kami 1.21.0 and diagram-design 2.6.194.
+
 ## Before the build
 
 1. **The page.** `<name>` is a path, or the one brief, FSD or design doc whose file name holds `<name>`; ask
@@ -32,7 +34,7 @@ diagram-design only render it. The Markdown page stays as it is.
    (`one-pager-en.html`, `long-doc-en.html`; the language's own template for another language). The page's Summary
    gives kami's takeaways and its sections the chapters; tables go into the HTML, never invented content to pass
    kami's schema. Fill `{{AUTHOR}}` (or `KAMI_AUTHOR`) with the product or repo name, never the git user name. The
-   first page shows the date and the commit (`git rev-parse --short HEAD`). In the copied template, point the font
+   first page shows the build date as YYYY-MM-DD and the short commit (`git rev-parse --short HEAD`). In the copied template, point the font
    path (`../fonts/`) at kami's own `assets/fonts/` folder. Then run kami's `scripts/build.py --deliver`.
 3. **kami's verdict.** Two coverage failures are false: an inline SVG listed in `required_assets` (kami reads only
    `src` and `href`: leave inline SVGs out of `required_assets`), and inline `<code>`. When these are kami's only
