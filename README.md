@@ -115,8 +115,8 @@ yourself from its link, once per device, then run `kiss-doctor`: it checks each 
 | CodeGraph's MCP server (optional) | CodeGraph's tools in any session of each agent, without KISS | `kiss-doctor setup` (each agent's own `mcp add`: `claude mcp add --scope user codegraph -- codegraph serve --mcp` and the permission `mcp__codegraph__*`; `codex mcp add codegraph -- codegraph serve --mcp`; `gemini mcp add --scope user codegraph codegraph serve --mcp`; Antigravity: by hand in its MCP settings) |
 | A headless browser (optional) | The reviewer uses a web UI | Chrome or Chromium, or Playwright |
 | [agentmemory](https://github.com/rohitg00/agentmemory) (optional) | Step 4 of `kiss-dream` | its README |
-| [kami](https://github.com/tw93/kami) (optional) | `kiss-docs pdf`: typesets the PDF; without it you get the Markdown only | its README |
-| [diagram-design](https://github.com/cathrynlavery/diagram-design) (optional) | `kiss-docs pdf`: redraws each figure at a print size; without it you get the Markdown only | its README |
+| [kami](https://github.com/tw93/kami) (optional) | `kiss-docs pdf`: typesets the PDF; without it you get the Markdown only. The PDF also needs the Python packages weasyprint, pypdf, pymupdf and playwright: `kiss-docs` runs a missing one through `uv`, and names a missing system library in its report | its README |
+| [diagram-design](https://github.com/cathrynlavery/diagram-design) (optional) | `kiss-docs pdf`: redraws each figure at a print size; its export needs Chrome or Chromium (`kiss-docs` never downloads a browser); without it you get the Markdown only | its README |
 
 ### Install ponytail
 
@@ -137,7 +137,9 @@ clone into `~/.gemini/config/skills/`, by hand). Upstream steps: [mattpocock/ski
 A user-only skill has `disable-model-invocation: true` in its frontmatter: only you can start it (its slash command
 or its name), and the model cannot call it. KISS cannot call such a skill for you, so `kiss-doctor` fails a skill
 KISS calls that is user-only: install it again from its source (above), or delete that line from your own copy of
-it. KISS's own skills that you start now and then (such as `kiss-doctor`, `kiss-code-clean` and `kiss-system-design`) are user-only on purpose.
+it. KISS's own skills that you start now and then (such as `kiss-doctor`, `kiss-code-clean`, `kiss-system-design` and `kiss-docs`) are user-only on purpose.
+`kiss-housekeeping` and the `kiss-harness` close follow the steps of `kiss-docs` by reading its files after your yes,
+so you type no second command.
 
 If a skill is missing, a run still works: KISS follows its own copy of the same rules
 ([`references/spec-and-tickets.md`](skills/kiss-harness/references/spec-and-tickets.md) and its prompts), and
@@ -314,7 +316,7 @@ rules/feedback.py            prints a skill's feedback step, only when KISS_FEED
 skills/kiss-harness/         SKILL.md, scripts/, templates/, references/
 skills/kiss-doctor/          SKILL.md, scripts/doctor.py
 skills/kiss-dream/           SKILL.md, scripts/guard.py (the guarded write), scripts/check_memory.py (the memory gate)
-skills/kiss-code-clean/      SKILL.md, references/architecture.md
+skills/kiss-code-clean/      SKILL.md, references/architecture.md, scripts/rank.py (the ranked list)
 skills/kiss-system-design/   SKILL.md, references/map.md (the map and decision file formats)
 skills/kiss-docs/            SKILL.md, templates/ (one per document), references/ (back-fill, pdf, the kami look), scripts/ (the citation check)
 skills/kiss-housekeeping/    SKILL.md, standard.md, moves.md, routing.md, scripts/ (the docs gate, inventory, mover)
@@ -326,7 +328,7 @@ claude-agents/               kiss-implementer, kiss-reviewer and kiss-worker, th
 ```
 
 Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`,
-`cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py`, `skills/kiss-docs/scripts/cite.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
+`cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py`, `skills/kiss-docs/scripts/cite.py`, `skills/kiss-code-clean/scripts/rank.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
 
 A new version changes `version` in the four manifests that carry one (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `gemini-extension.json`, `.antigravity-plugin/plugin.json`), and gets a tag `v<version>`.
 
