@@ -100,12 +100,14 @@ Else:
 
 ### design
 
-1. Read the change's brief and fsd when they exist (their IDs are the ones the design serves), and the code the
-   change touches (with CodeGraph when the repo has an index).
+1. Read the change's brief and its fsd, and the code the change touches (with CodeGraph when the repo has an index).
+   The fsd of `<name>` is the change record `docs/design/*-<name>-fsd.md`, else the living FSD when `<name>` is the
+   product. A design never adds a new REQ or KEEP ID. With no fsd for the change, ask once whether to run
+   `fsd <name>` first; on no, name in the design the living FSD's IDs the change touches.
 2. Ask the owner in rounds only what the code and the pages leave open: the options, the risks, the rollout.
 3. Write `docs/design/YYYY-MM-DD-<name>-design.md` by [templates/design.md](templates/design.md): the change ledger
    names every file with its path, its kind (add, modify, remove, keep) and the REQ or KEEP IDs it serves; the
-   alternatives include "do nothing"; the test plan has a row for every REQ and KEEP ID of the fsd.
+   alternatives include "do nothing"; the test plan has a row for every REQ and KEEP ID of that fsd.
 4. Show the owner the page and fix what they correct.
 
 ### all
