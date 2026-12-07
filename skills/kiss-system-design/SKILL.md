@@ -57,7 +57,8 @@ when no decision is open.
    is now exact into a decision file. A decision that turns out to lie beyond the destination goes to Out of scope.
    Done when no decision is open and Not yet clear is empty or the owner moves its rest to Out of scope.
 5. **The system design document.** When no decision is open, write it into the project's docs (where a new page
-   goes by the docs map, else `docs/design/<name>.md`) with these sections: Context, Goals and non-goals, Modules
+   goes by the docs map, else `docs/design/<name>.md`) by the kiss-docs design template (`SD/../kiss-docs/templates/design.md`),
+   with its sections (one that has nothing to hold says "none"), among them: Context, Goals and non-goals, Modules
    and interfaces (in `mattpocock-skills:codebase-design`'s words: module, interface, seam, depth; call that skill
    first), Data, Rejected options (each with its reason, and its decision named by title), Security, Privacy, Observability. Then a
    ponytail pass at full level on Modules and interfaces (load the `ponytail` skill when it is installed): cut each

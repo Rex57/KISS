@@ -180,6 +180,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
        (U4 when the run changed the map), and report the gate's result. `none (owner declined)`: nothing. No line: ask
        the owner once for a docs First run; a no goes into the facts file as `Docs gate: none (owner declined)`
        (committed by explicit path before the merge gate when git tracks that file), a yes starts it after the gate.
+       Then the FSD, only when W has a living FSD (`docs/reference/*-fsd.md`) or the run added a change FSD
+       (`docs/design/*-fsd.md`): ask once, "Update the FSD now with kiss-docs?" On yes, follow kiss-docs's fsd job
+       (`skills/kiss-docs/SKILL.md` in the KISS plugin folder) in W: the fold of the run's change FSD, or, with only a
+       living FSD, the run's change put into it; commit by explicit path. No FSD: ask nothing.
     2. **The full check**, yours, at W's HEAD after the docs (the facts file names it). Start it only after every agent
        has stopped and the last recheck has nothing to fix: on a shared test container a reviewer's product run fails
        timing tests, and a later fix commit makes it run again. Before it, ask each agent to stop every server and
