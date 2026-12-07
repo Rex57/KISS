@@ -484,7 +484,10 @@ def measured(R, index=index):
 
 DRIVERS = {"playwright", "puppeteer"}
 BROWSERS = re.compile(r"(?i)(chromium(-browser)?|(google-)?chrome(-stable)?|google chrome|firefox|webkit|minibrowser)")
-IMPORTS = re.compile(r"\b(?:from|import)\s+['\"]?@?(?:playwright|puppeteer)\b|\brequire\(\s*['\"]@?(?:playwright|puppeteer)\b")
+# an import statement at a line start or after a ";" (Python, or JS `import ... from`), or a require() anywhere
+IMPORTS = re.compile(r"(?m)(?:^|;)[ \t]*(?:(?:from|import)[ \t]+['\"]?@?(?:playwright|puppeteer)\b"
+                     r"|import\b[^;\n]*?\bfrom[ \t]*['\"]@?(?:playwright|puppeteer)\b)"
+                     r"|\brequire\(\s*['\"]@?(?:playwright|puppeteer)\b")
 LAUNCHERS = {"npx", "bunx", "pnpx", "pnpm", "yarn", "uvx", "npm", "uv"}
 STEPS = {"exec", "dlx", "run", "x"}                 # a launcher's own word before the program it runs
 VALUED = {"--with", "--from", "-p", "--package", "--python"}   # a launcher option whose value is the next word
@@ -1156,7 +1159,7 @@ def selftest():
             with open(f, "w") as fh:
                 fh.write(body)
         for cmd, want in (("python3 - <<'EOF'\nfrom playwright.sync_api import sync_playwright\nEOF", True),
-                          ("cd /s && node <<EOF\nconst p = require('playwright')\nEOF\necho done", True),
+                          ("cd /s && node <<EOF\nconst p = require(PW)\nEOF\necho done".replace("PW", "'playwright'"), True),   # PW: F20
                           ("python3 - <<'EOF'\nprint(1)\nEOF", False),
                           ("cat > /x.py <<'EOF'\nfrom playwright.sync_api import sync_playwright\nEOF", False),
                           ("python3 - <<'EOF'\nprint(1)\nEOF\ncat <<'X'\nimport playwright\nX", False),   # each heredoc its own
@@ -1171,7 +1174,7 @@ def selftest():
                 os.chdir(here)
         # fix round 4, F17: a relative script path is read against the last `cd` before it, else the row's cwd
         os.makedirs(os.path.join(t, "sub"))
-        for d, body in ((t, "import playwright\n"), (os.path.join(t, "sub"), "const p = require('puppeteer')\n")):
+        for d, body in ((t, "import playwright\n"), (os.path.join(t, "sub"), "const p = require(PW)\n".replace("PW", "'puppeteer'"))):
             with open(os.path.join(d, "rel.py"), "w") as fh:
                 fh.write(body)
         for cmd, cwd, want in (("python3 rel.py", t, True), ("python3 plain.js", t, False), (f"cd {t} && python3 rel.py", "/", True),
@@ -1187,6 +1190,17 @@ def selftest():
                           ("(cd a); python3 a/s.py", True), ("cd a; cd .. && python3 a/s.py", True), ("cd /nope && python3 s.py", False),
                           ("python3 -m pytest s.py", False), ("cd a && python3 s.py", True), ("python3 s.py", False)):
             assert drives_browser(cmd, t) == want, (cmd, want)
+        # fix round 7, F20: an import statement counts (a line start or a ";"), a text that names one does not;
+        # this file names the import only in strings, so its own selftest is no browser call
+        for cmd, want in ((f"python3 {shlex.quote(os.path.abspath(__file__))} --selftest", False),
+                          ("python3 -c 'open(\"x\",\"w\").write(\"import playwright\\n\")'", False),
+                          ('python3 -c "import asyncio;" " from playwright.async_api import async_playwright"'.replace('" "', ""), True),
+                          ('python3 -c "from playwright.sync_api import sync_playwright"', True),
+                          ("python3 - <<'EOF'\nwith open('x') as f:\n    from playwright.sync_api import sync_playwright\nEOF", True),
+                          ("node -e \"const { chromium } = require(PW)\"".replace("PW", "'playwright'"), True),
+                          ("node -e \"import { chromium } from 'playwright'\"", True),
+                          ("node -e \"const s = 'import { chromium } from playwright'\"", False)):
+            assert drives_browser(cmd) == want, (cmd, want)
         # fix round 3, F14: only a regular file is read; a FIFO or a device is never opened (a child with a bound: no hang)
         fifo = os.path.join(t, "fifo")
         os.mkfifo(fifo)
