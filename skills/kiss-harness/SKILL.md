@@ -117,7 +117,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    `Reviewer checks:` line is triaged like a `Skipped:` line; a ticket entry (`## <ID> <commit>`) with no `Mutants:` line is a fix-now line.
    A fix-now line on a frozen ticket whose acceptance it changes is written in decisions.md as your ruling, with the
    acceptance line it narrows.
-   A triage claim about the base code cites its file and line. A fix-now line found after a review goes into that
+   A triage claim about the base code or about the run's own diff cites its file and line, from a read or a search you ran in this step, never from memory. A fix-now line found after a review goes into that
    round's `sort-<n>.json` with a severity (step 8). Run `callcheck.py -p
    W <the HEAD at the last stop, or BASE at the first>..HEAD`, read its caller lines, and send the implementer the lines that
    are not namesakes, with the path of the whole output (never the whole list). For each file it names as not covered
