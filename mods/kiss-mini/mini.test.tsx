@@ -11,6 +11,8 @@ const NOW = Date.UTC(2026, 10, 2, 14, 30, 5)
 const ID = '1102-143005'
 // The exclude append's script, as a real sh ran it on real files (a Latin-1 byte with no final newline, no info/ folder,
 // a folder in the file's place): a test has no process to run it, so the fake takes only this text. A change re-runs that check.
+// The check that a folder's git entry resolves (deliverOnce), as the mod sends it to sh.
+const GIT_ENTRY = 'cd "$1" && { test -d .git || test -e "$(sed -n "s/^gitdir: //p" .git)"; }'
 const APPEND = 'mkdir -p "${1%/*}" && { [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ] && echo >> "$1"; echo .kiss/ >> "$1"; }'
 
 /** The engine beneath the mod: one session that is both the sender and the host. */
@@ -75,6 +77,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     gone: [] as string[],
     /** Folders that exist but hold no repository (no .git): git there fails as git does. */
     noRepo: [] as string[],
+    /** Linked worktrees whose .git file names a git folder that is gone (their main checkout deleted). */
+    dangling: [] as string[],
     /** The task's branch is already deleted: `git branch --list` names nothing. */
     branchGone: false,
     /** Each branch a worktree has checked out: its worktree's path, from `worktree add` until its `worktree remove`. */
@@ -118,11 +122,15 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   })
   on('process.run', async ($, e) => {
     w.runs.push([...e.argv])
-    // `test -e <dir>/.git`, as real test answers it: nothing, exit 1 for a folder that is gone or holds no repository, else 0.
-    if (e.argv[0] === 'test' && e.argv[1] === '-e') {
-      const dir = (e.argv[2] ?? '').replace(/\/\.git$/, '')
-      return { value: { exitCode: w.gone.includes(dir) || w.noRepo.includes(dir) ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `sh -c GIT_ENTRY sh <dir>`, as a real sh answers it: exit 1 for a missing folder, one with no .git, or a .git file whose
+    // gitdir names a folder that is gone (its main checkout deleted); 0 for a .git folder or a .git file that resolves.
+    if (e.argv[0] === 'sh' && e.argv[2] === GIT_ENTRY) {
+      const dir = e.argv[4] ?? ''
+      const stderr = w.gone.includes(dir) ? `sh: line 0: cd: ${dir}: No such file or directory\n` : w.noRepo.includes(dir) ? 'sed: .git: No such file or directory\n' : ''
+      return { value: { exitCode: stderr || w.dangling.includes(dir) ? 1 : 0, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false } }
     }
+    // `git -C <a linked worktree whose main checkout was deleted> rev-parse --path-format=absolute --git-common-dir`, as real git answers it.
+    if (e.argv[0] === 'git' && w.dangling.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository: (null)\n', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[0] === 'git' && w.gone.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: cannot change to '${e.argv[2]}': No such file or directory\n`, isStdoutTruncated: false, isStderrTruncated: false } }
     // `git -C <a folder with no repository> rev-parse --path-format=absolute --git-common-dir`, as real git answers it.
     if (e.argv[0] === 'git' && w.noRepo.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -1147,6 +1155,18 @@ test('Discard whose main checkout folder holds no repository, with the worktree 
   await handoff($, w, false)
   w.gone.push(RUN, WT)
   w.noRepo.push('/repo')
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discarded; its repository /repo is gone, so nothing was left to remove`)
+  expect([t.state, offered]).toEqual(['done', false])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
+})
+
+test('Discard whose sender folder is a worktree with a dangling .git file, with the mini worktree and main checkout gone, ends done with the D3 toast', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await handoff($, w, false)
+  w.gone.push(WT, '/repo')
+  w.dangling.push(RUN)
   const before = git(w).length
   const { t, offered } = await discard($, w)
   expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discarded; its repository /repo is gone, so nothing was left to remove`)

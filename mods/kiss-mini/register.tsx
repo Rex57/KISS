@@ -653,6 +653,10 @@ async function deliver($: $, id: string, how: Delivery) {
   }
 }
 
+/** sh: a folder still holds a repository when its git entry resolves: a .git folder, or a .git file whose gitdir line names
+ * a path that exists (a relative one read from the folder). */
+const GIT_ENTRY = 'cd "$1" && { test -d .git || test -e "$(sed -n "s/^gitdir: //p" .git)"; }'
+
 /** The main checkout a mini worktree's path `<main>/.kiss/worktrees/mini-<id>` names. */
 const named = (t: Task) => /^(.+)\/\.kiss\/worktrees\/mini-[^/]+$/.exec(t.worktree ?? '')?.[1]
 
@@ -685,8 +689,8 @@ async function deliverOnce($: $, id: string, how: Delivery) {
       if (!repo) {
         // A checkout that still exists holds a repository git could not answer in (a failure, a timeout): not gone.
         for (const dir of [t.repo, t.worktree, named(t), t.cwd]) {
-          // Only a folder with its git entry (a main checkout's .git folder, a worktree's .git file) still holds a repository.
-          if (!dir || (await $.process.run(['test', '-e', `${dir}/.git`], { timeoutMs: 120_000 })).exitCode !== 0) continue
+          // Only a folder whose git entry resolves (a main checkout's .git folder, a live worktree's .git file) holds a repository.
+          if (!dir || (await $.process.run(['sh', '-c', GIT_ENTRY, 'sh', dir], { timeoutMs: 120_000 })).exitCode !== 0) continue
           const r = await run(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')
           return failed(r.stderr || r.stdout || `git cannot answer in ${dir}`)
         }
