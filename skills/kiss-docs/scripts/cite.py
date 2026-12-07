@@ -5,7 +5,8 @@ page's marks cite must exist at the commit in the page's `Commit:` line.
   python3 -I cite.py REPO PAGE...
   python3 -I cite.py --selftest
 
-A mark is `(confirmed: ...)`, `(inferred: ...)` or `(not confirmed: ...)`; in it each `<path>:<line>` and
+A mark is `(confirmed: ...)`, `(inferred: ...)` or `(not confirmed: ...)`, or the same with no parentheses up to the
+next `|` or the line's end (a table cell); in it each `<path>:<line>` and
 `<path>:<from>-<to>` is a citation, and a bare `<line>` or `<from>-<to>` after a comma continues the last path.
 Text outside a mark is never read; a `test` or `screenshot` mark is not checked.
 A citation fails when its file is not at the commit, or a line is below 1 or past the file's last line. A page with a
@@ -16,6 +17,7 @@ import os, re, subprocess, sys, tempfile
 
 COMMIT = re.compile(r"^Commit:\s*([0-9a-f]{7,40})\b", re.M)
 MARK = re.compile(r"\((not confirmed|confirmed|inferred):([^)]*)\)")
+BARE = re.compile(r"\b(not confirmed|confirmed|inferred):([^|\n]*)")   # a mark with no parentheses: a table cell, a line end
 CITE = re.compile(r"(?<![\w./-])(\.?[A-Za-z0-9_][\w./-]*):(\d+)(?:-(\d+))?(?![\w])")   # one leading dot: .github/, .env
 CONT = re.compile(r"^(\d+)(?:-(\d+))?$")
 
@@ -23,7 +25,8 @@ CONT = re.compile(r"^(\d+)(?:-(\d+))?$")
 def citations(text):
     """[(path, from, to)] from the marks of a page; a test or screenshot mark holds none."""
     out = []
-    for _, body in MARK.findall(text):
+    bare = BARE.findall(MARK.sub(" ", text))                 # a mark in parentheses is read once, by MARK
+    for _, body in MARK.findall(text) + bare:
         body = body.replace("`", "").strip()
         if body.startswith(("test ", "screenshot ")):
             continue
@@ -97,6 +100,10 @@ def selftest():
         assert run("- A (confirmed: .github/ci.yml:2).\n") == (0, ["citations 1, bad 0"])   # a path that starts with a dot
         code, out = run("- A (confirmed: .github/ci.yml:3). B (inferred: ..x/a.py:1).\n")
         assert code == 1 and out[0].endswith(".github/ci.yml:3: past the last line (2)") and out[-1] == "citations 1, bad 1", out
+        assert run("| loans | confirmed: src/app.py:7 |\n| x | not confirmed: none found |\n") == (0, ["citations 1, bad 0"])
+        code, out = run("| loans | confirmed: src/app.py:30 | note |\n")                   # a bare mark in a table cell
+        assert code == 1 and out[0].endswith("src/app.py:30: past the last line (20)") and out[-1] == "citations 1, bad 1", out
+        assert run("- A (confirmed: src/app.py:2), then inferred: src/app.py:3\n") == (0, ["citations 2, bad 0"])  # once each
         code, out = run("- A (confirmed: src/app.py:21).\n")
         assert code == 1 and out[0].endswith("src/app.py:21: past the last line (20)") and out[-1] == "citations 1, bad 1", out
         code, out = run("- A (inferred: src/app.py:2, 0-3).\n")
