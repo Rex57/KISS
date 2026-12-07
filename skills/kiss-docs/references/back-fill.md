@@ -41,18 +41,20 @@ In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeep
 ## Steps
 
 1. **Fix the commit and the gaps.** Record `git rev-parse HEAD`. List which pages of the table exist; a page that
-   exists is never rewritten (a move-in is kiss-housekeeping's job), except the living FSD in step 4.
+   exists is never rewritten (a move-in is kiss-housekeeping's job), except the pages step 4 checks again.
 2. **Read.** When the repo has a CodeGraph index (`codegraph status "<repo>"` prints `Project: <repo>`), read the
    code with `codegraph explore -p "<repo>" "<names>"` and `codegraph node -p "<repo>" <name>`; else with a search
    and reads. Read the other files you find too: CODEOWNERS, OpenAPI files, migrations, old specs (as leads).
 3. **Write each missing page**, the FSD first, each whole in one write, with its status line (kiss-housekeeping's
    standard, "The status line") and the commit line. A run that stopped part way is run again: step 1 skips the
    pages it wrote, so no page gets a second copy.
-4. **Check a living FSD again.** When the living FSD existed before this run, compare its `Commit:` with HEAD
-   (`git diff <old>..HEAD -- <each cited path>`). For each claim whose cited lines changed: find the line again and
-   update the citation, or change its mark (gone: not confirmed). Then set the commit line to HEAD and write the FSD
-   whole in one write.
-5. **Report**: each page written or checked (its path), each page skipped because it exists, the count of claims per
+4. **Check each page again.** Each page that existed before this run and has a `Commit:` line (the FSD and each
+   knowledge page back-fill wrote): compare its commit with HEAD (`git diff <old>..HEAD -- <each cited path>`). A
+   cited line that moved with the same meaning: update the citation. A cited line that now says something else, or
+   is gone: mark the claim `(not confirmed: changed in <hash>)` and add an open question for it. A KEEP line is never
+   rewritten. Then set the commit line to HEAD and `Reviewed:` to today (each claim of the page was checked against
+   the code), and write the page whole in one write.
+5. **Report**: each page written, each page checked again (its path), each page skipped because it exists, the count of claims per
    mark, the pages the docs map does not link yet (kiss-housekeeping links them), and each lead you read.
 
 back-fill writes no test and changes no file outside the pages of the table and their screenshots.
