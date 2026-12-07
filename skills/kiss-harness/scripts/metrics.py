@@ -544,13 +544,21 @@ def drives_browser(cmd, cwd=None):
     an inline script (`-c`, `-e`), a heredoc or a script file that imports one, or a browser binary with a headless flag.
     A relative script path is read against the last `cd` before it in the command, else against cwd (the transcript
     line's); with neither, it is not read.
-    shortcut: a script removed before the record is not read; upgrade when a reviewer's count looks low."""
+    A `cd` inside a subshell `( )` holds up to the word that closes it.
+    shortcut: a cd through a variable (`cd "$D"`), `cd -`, `pushd` and `popd`, a cd in an earlier Bash call that the
+    line's cwd does not show, and a script removed before the record are not read; upgrade when a reviewer's count
+    looks low."""
     for line, body in heredocs(cmd):                # an interpreter in the statement that feeds the heredoc
         if IMPORTS.search(body) and any(INTERP.fullmatch(program(part)[0]) for st in statements(line)
                                         if any("<<" in p for p in st) for part in st):
             return True
-    here = cwd
+    here, before = cwd, None                        # before: (the folder outside an open subshell,)
     for st in statements(cmd):
+        if st and st[0].lstrip().startswith("(") and before is None:
+            before, st = (here,), [st[0].lstrip()[1:]] + st[1:]
+        closes = bool(st) and before is not None and st[-1].rstrip().endswith(")")
+        if closes:
+            st = st[:-1] + [st[-1].rstrip()[:-1]]
         cd, _ = words(st[0]) if st else ([], False)
         if cd[:1] == ["cd"] and len(cd) == 2:       # cd <dir>: where a later relative script path is read
             here = os.path.join(here or "", cd[1]) if here or os.path.isabs(cd[1]) else None
@@ -569,6 +577,8 @@ def drives_browser(cmd, cwd=None):
                 return True
             if BROWSERS.fullmatch(prog) and any(x.lstrip("-").startswith("headless") for x in w[1:]):
                 return True
+        if closes:                                  # the subshell ends: its cd no longer holds
+            here, before = before[0], None
     return False
 
 
@@ -1168,6 +1178,15 @@ def selftest():
                                ("cd sub && python3 rel.py", t, True), ("cd sub && node ../plain.js", t, False),
                                ("python3 rel.py", None, False), ("python3 rel.py", "/", False)):
             assert drives_browser(cmd, cwd) == want, (cmd, cwd, want)
+        # fix round 5, F18: a cd inside a subshell holds only up to the word that closes it
+        os.makedirs(os.path.join(t, "a"))
+        for d, body in ((os.path.join(t, "a"), "from playwright.sync_api import sync_playwright\n"), (t, "print(1)\n")):
+            with open(os.path.join(d, "s.py"), "w") as fh:
+                fh.write(body)
+        for cmd, want in (("(cd a && python3 s.py)", True), ("( cd a && python3 s.py )", True), ("(cd a && true); python3 s.py", False),
+                          ("(cd a); python3 a/s.py", True), ("cd a; cd .. && python3 a/s.py", True), ("cd /nope && python3 s.py", False),
+                          ("python3 -m pytest s.py", False), ("cd a && python3 s.py", True), ("python3 s.py", False)):
+            assert drives_browser(cmd, t) == want, (cmd, want)
         # fix round 3, F14: only a regular file is read; a FIFO or a device is never opened (a child with a bound: no hang)
         fifo = os.path.join(t, "fifo")
         os.mkfifo(fifo)
