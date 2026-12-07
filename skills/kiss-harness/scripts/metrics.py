@@ -162,7 +162,7 @@ def messages(path, start=None):
                 continue
             m = d.get("message")
             if d.get("type") == "assistant" and isinstance(m, dict) and m.get("id"):
-                yield m
+                yield dict(m, cwd=d.get("cwd"))             # the line's folder: where a relative script path is read
 
 
 def stamp(line):
@@ -455,9 +455,9 @@ def measured(R, index=index):
             usage[m["id"]] = (r, m.get("usage") or {})
             for b in m.get("content") or []:
                 if isinstance(b, dict) and b.get("type") == "tool_use":
-                    tools.setdefault(b.get("id"), (r, b))
-    rows = [{"role": r, "tool": b.get("name", ""), "blocked": i in blocked,
-             "input": {x: v for x, v in (b.get("input") or {}).items() if x in KEEP}} for i, (r, b) in tools.items()]
+                    tools.setdefault(b.get("id"), (r, b, m["cwd"]))
+    rows = [{"role": r, "tool": b.get("name", ""), "blocked": i in blocked, "cwd": cwd,
+             "input": {x: v for x, v in (b.get("input") or {}).items() if x in KEEP}} for i, (r, b, cwd) in tools.items()]
     carries = False
     for session in {f.split(os.sep + "subagents" + os.sep)[0] + ".jsonl" for f, _ in subs}:
         if os.path.isfile(session):
@@ -474,7 +474,7 @@ def measured(R, index=index):
     ix = index(R) if callable(index) else index
     # D21: a UI review with 0 browser calls shows here; a call inside a Code Mode script is its own (virtual) entry
     browser = sum(1 for x in rows if x["role"] == "reviewers" and "playwright" in x["tool"] and "browser_" in x["tool"])
-    script = sum(1 for x in rows if x["role"] == "reviewers" and x["tool"] == "Bash" and drives_browser(x["input"].get("command", "")))
+    script = sum(1 for x in rows if x["role"] == "reviewers" and x["tool"] == "Bash" and drives_browser(x["input"].get("command", ""), x.get("cwd")))
     return (f"Tokens: output {k(sum(out.values()))} (implementer {k(out['implementer'])}, reviewers "
             f"{k(out['reviewers'])}, controller {k(out['controller'])}"
             f"{' (the session also carries another run)' if carries else ''}), input {k(inp)} "
@@ -538,18 +538,22 @@ def program(part):
     return prog, w
 
 
-def drives_browser(cmd):
+def drives_browser(cmd, cwd=None):
     """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, npm or pnpm
     exec, pnpm dlx, uv run and the like, with an @version, or `-m`; never its install, install-deps or --version),
-    an inline script (`-c`, `-e`), a heredoc or a script file named by an absolute path that imports one, or a browser
-    binary with a headless flag.
-    shortcut: a script file named by a relative path, or one removed before the record, is not read; upgrade when a
-    reviewer's count looks low."""
+    an inline script (`-c`, `-e`), a heredoc or a script file that imports one, or a browser binary with a headless flag.
+    A relative script path is read against the last `cd` before it in the command, else against cwd (the transcript
+    line's); with neither, it is not read.
+    shortcut: a script removed before the record is not read; upgrade when a reviewer's count looks low."""
     for line, body in heredocs(cmd):                # an interpreter in the statement that feeds the heredoc
         if IMPORTS.search(body) and any(INTERP.fullmatch(program(part)[0]) for st in statements(line)
                                         if any("<<" in p for p in st) for part in st):
             return True
+    here = cwd
     for st in statements(cmd):
+        cd, _ = words(st[0]) if st else ([], False)
+        if cd[:1] == ["cd"] and len(cd) == 2:       # cd <dir>: where a later relative script path is read
+            here = os.path.join(here or "", cd[1]) if here or os.path.isabs(cd[1]) else None
         for part in st:
             prog, w = program(part)
             if not w:
@@ -560,8 +564,8 @@ def drives_browser(cmd):
                 continue
             if INTERP.fullmatch(prog) and any(IMPORTS.search(x) for x in w[1:]):
                 return True
-            if INTERP.fullmatch(prog) and os.path.isabs(arg := next((x for x in w[1:] if not x.startswith("-")), "")) \
-                    and imports_driver(arg):
+            arg = next((x for x in w[1:] if not x.startswith("-")), "")
+            if INTERP.fullmatch(prog) and arg and (here or os.path.isabs(arg)) and imports_driver(os.path.join(here or "", arg)):
                 return True
             if BROWSERS.fullmatch(prog) and any(x.lstrip("-").startswith("headless") for x in w[1:]):
                 return True
@@ -977,16 +981,16 @@ def selftest():
         b1 = os.path.join(S9, "subagents", "agent-b1.jsonl")
         tools = [("Bash", "grep -rn read src"), ("Read", {"file_path": "/w/app.py", "limit": 5}), ("Bash", "grep -rn 'def build' src"),
                  ("mcp__codegraph__codegraph_node", {"symbol": "read"}), ("Edit", {"file_path": "/w/app.py", "old_string": "a", "new_string": "b"})]
-        put(b1, [user("go"), said("b", 1, 1, 0, 0, tools=tools), {"type": "user", "message": {"role": "user", "content": [
+        put(b1, [user("go"), dict(said("b", 1, 1, 0, 0, tools=tools), cwd="/w"), {"type": "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "b-2", "content": "PreToolUse:Bash hook error: no"}]}}], "kiss:kiss-implementer", "k-1")
         calls = os.path.join(e, "calls.jsonl")
         record(e, "Metrics: subagents 1")
         rows = [json.loads(x) for x in open(calls)]
-        assert rows == [{"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn read src"}, "blocked": False},
-                        {"role": "implementer", "tool": "Read", "input": {"file_path": "/w/app.py"}, "blocked": False},
-                        {"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn 'def build' src"}, "blocked": True},
-                        {"role": "implementer", "tool": "mcp__codegraph__codegraph_node", "input": {}, "blocked": False},
-                        {"role": "implementer", "tool": "Edit", "input": {"file_path": "/w/app.py"}, "blocked": False}], rows
+        assert rows == [{"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn read src"}, "blocked": False, "cwd": "/w"},
+                        {"role": "implementer", "tool": "Read", "input": {"file_path": "/w/app.py"}, "blocked": False, "cwd": "/w"},
+                        {"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn 'def build' src"}, "blocked": True, "cwd": "/w"},
+                        {"role": "implementer", "tool": "mcp__codegraph__codegraph_node", "input": {}, "blocked": False, "cwd": "/w"},
+                        {"role": "implementer", "tool": "Edit", "input": {"file_path": "/w/app.py"}, "blocked": False, "cwd": "/w"}], rows
         live = "CodeGraph share" + measure(e, index=FAKE).split("; CodeGraph share")[1]
         assert live == "CodeGraph share (v2) 0.33 (CodeGraph 1, of it seed scripts 0; symbol searches 1; code reads 1; apart: literal searches 0, greps after a pipe 0, on docs or data 0, counts 0, blocked 1)", live
         os.rename(C2, C2 + "-gone")                                         # the transcripts are gone: calls.jsonl measures
@@ -1155,6 +1159,15 @@ def selftest():
                 assert drives_browser(cmd) == want, (cmd, want)
             finally:
                 os.chdir(here)
+        # fix round 4, F17: a relative script path is read against the last `cd` before it, else the row's cwd
+        os.makedirs(os.path.join(t, "sub"))
+        for d, body in ((t, "import playwright\n"), (os.path.join(t, "sub"), "const p = require('puppeteer')\n")):
+            with open(os.path.join(d, "rel.py"), "w") as fh:
+                fh.write(body)
+        for cmd, cwd, want in (("python3 rel.py", t, True), ("python3 plain.js", t, False), (f"cd {t} && python3 rel.py", "/", True),
+                               ("cd sub && python3 rel.py", t, True), ("cd sub && node ../plain.js", t, False),
+                               ("python3 rel.py", None, False), ("python3 rel.py", "/", False)):
+            assert drives_browser(cmd, cwd) == want, (cmd, cwd, want)
         # fix round 3, F14: only a regular file is read; a FIFO or a device is never opened (a child with a bound: no hang)
         fifo = os.path.join(t, "fifo")
         os.mkfifo(fifo)
