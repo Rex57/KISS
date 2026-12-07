@@ -350,6 +350,25 @@ def selftest():
         for text, want in ((loop["recheck"], "1"), (solo["recheck"], "t1")):   # fix round 1, F5: valid JSON for every ROUND
             form = next(x for x in text.splitlines() if x.startswith('{"round"'))
             assert json.loads(form)["round"] == want, form
+        printed = {f"{s} {n}": t for n, d in (("1", loop), ("t1", solo)) for s, t in d.items()}   # look back L1 (F13)
+        printed.update({"implementer": out, "reviewer": rv})
+        with open(os.path.join(R, "tickets.json"), "w") as f:        # the handoff reads each ticket's passes
+            json.dump([{"id": f"T-{i}", "title": "a ticket", "passes": i < 10} for i in range(11)], f)
+        for n in ("1", "t1"):
+            printed[f"handoff implementer {n}"] = run("handoff", R, "ROUND=" + n, "ROLE=implementer")
+            printed[f"handoff reviewer {n}"] = run("handoff", R, "ROUND=" + n, "ROLE=reviewer", "FIX_BASE=a1", "FIX_HEAD=b2")
+        seen = set()
+        for step, text in printed.items():          # every printed JSON form parses once its placeholders are rewritten
+            for line in text.splitlines():
+                if line.startswith(('{"', '- {"')):
+                    form = re.sub(r'("[^"]*")(?: \| "[^"]*")+', r"\1", line.removeprefix("- "))   # "A" | "B": the first
+                    try:
+                        json.loads(re.sub(r"\[<[^\]]*>\]", "[]", form))                      # [<...>]: an empty list
+                    except ValueError:
+                        raise AssertionError((step, line))
+                    seen.add(step)
+        assert seen >= {"implementer", "reviewer", "fix 1", "fix t1", "recheck 1", "recheck t1", "handoff implementer 1",
+                        "handoff reviewer t1"}, seen
         sv = loop["severity"]
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
         start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
