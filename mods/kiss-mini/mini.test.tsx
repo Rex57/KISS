@@ -2214,3 +2214,96 @@ test('a hand-off brief gets its Kind line second, after the task-id line, as the
   await handoff($, w, false)
   expect(w.spawned[0]?.prompt.split('\n').slice(0, 2)).toEqual([`# Mini task ${ID}: add subtracts`, 'Kind: bug'])
 })
+
+// D2: the host sees a merge after the branch is deleted, by the branch's last commit saved at the ready report.
+const LAST = 'abc1234def5678'
+async function mergedThenDeleted($: any, w: ReturnType<typeof world>, back: boolean) {
+  await handoff($, w, back)
+  // The harness merged the branch, removed the worktree with git (so git lists it no more) and deleted the branch.
+  w.gone.push(RUN, WT)
+  w.branchGone = true
+}
+
+test('a worker\'s ready report saves its branch\'s last commit on the task', async ($, on) => {
+  const w = world(on)
+  await ready($, w)
+  expect(git(w)).toContain(`git -C /repo rev-parse mini/${ID}`)
+  expect(entry(w, ID).head).toBe(LAST)
+})
+
+test('a harness task merged into its base, then its worktree removed and its branch deleted, ends done on the next tick', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, false)
+  w.merged = true
+  const before = w.sent.length
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo merge-base --is-ancestor ${LAST} kiss-run`)
+  expect(git(w).some(line => line.includes('worktree remove'))).toBe(false)
+  expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', undefined])
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run`])
+  expect(w.sent.length).toBe(before)
+})
+
+test('a merged task with a deleted branch that asked for a return sends the same text to its sender', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, true)
+  w.merged = true
+  const before = w.sent.length
+  await w.clock.advance(60_000)
+  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: `kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run` }])
+})
+
+test('a task whose deleted branch\'s last commit is not in its base stays ready, and Discard is still offered', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, false)
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo merge-base --is-ancestor ${LAST} kiss-run`)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.toasts.some(t => t.includes('merged into'))).toBe(false)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a task with no saved last commit and a deleted branch stays ready, with no toast', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, false)
+  delete entry(w, ID).head
+  w.merged = true
+  const toasts = w.toasts.length
+  await w.clock.advance(60_000)
+  expect(git(w).some(line => line.includes('--is-ancestor'))).toBe(false)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.toasts.length).toBe(toasts)
+})
+
+test('a session that is not the task\'s host runs no merged check (D4)', async ($, on) => {
+  const store = { 'kiss-mini/task/a2': other('a2', 'h1', { state: 'ready', ahead: 1, head: LAST }), ...seedHosts }
+  const w = world(on, { store })
+  w.session = 'h2'
+  w.merged = true
+  w.branchGone = true
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  for (let i = 0; i < 2; i++) {
+    await w.clock.advance(60_000)
+    w.store['kiss-mini/beat/h1'] = { beat: w.clock.now() }
+  }
+  expect(git(w).some(line => line.includes('--is-ancestor'))).toBe(false)
+  expect(w.store['kiss-mini/task/a2']).toMatchObject({ state: 'ready', host: 'h1' })
+})
+
+test('a merged task with a deleted branch whose worktree remove fails ends done, keeps its worktree path, and Discard is still offered', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { 'worktree remove': { stderr: 'fatal: cannot remove a locked working tree' } } })
+  await handoff($, w, false)
+  // The worktree is still there (its HEAD detached), the branch is deleted.
+  w.gone.push(RUN)
+  w.branchGone = true
+  w.merged = true
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
+  expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', WT])
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run`])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})

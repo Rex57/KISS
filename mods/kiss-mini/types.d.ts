@@ -57,6 +57,8 @@ export type Task = {
   diff?: string
   /** Commits on the branch past its base at the report. */
   ahead?: number
+  /** The branch's last commit at the report: the host sees a merge after the branch is deleted. */
+  head?: string
   tests?: string
   pr?: string
   delivered?: Delivery

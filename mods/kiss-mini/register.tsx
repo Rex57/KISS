@@ -450,21 +450,33 @@ async function tick($: $) {
     // task's own repository: a harness task's sender folder (the run's worktree) is gone after the run's merge.
     if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 0) > 0) {
       const repo = await repoOf($, t)
-      if (repo && (await $.process.run(['git', '-C', repo, 'merge-base', '--is-ancestor', t.branch, t.base!])).exitCode === 0) {
+      const git = (...args: string[]) => $.process.run(['git', '-C', repo!, ...args])
+      // D2: a deleted branch is checked by its last commit at the report; with none saved, the task waits for Discard.
+      const listed = repo === undefined ? undefined : await git('branch', '--list', t.branch)
+      const deleted = listed?.exitCode === 0 && listed.stdout.trim() === ''
+      const ref = deleted ? t.head : t.branch
+      if (repo && ref && (await git('merge-base', '--is-ancestor', ref, t.base!)).exitCode === 0) {
         // A worktree with changes nobody committed is never forced away.
         // The index the seed made (`?? .codegraph/`) is no change of the worker's; `normal` whatever status.showUntrackedFiles says.
-        const dirty = (await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])).stdout.split('\n')
-          .filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
+        const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
+        const dirty = status.stdout.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
+        // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
+        const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
+        const gone = list?.exitCode === 0 && !list.stdout.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(t.worktree!))
+        // A remove that fails keeps the worktree's path on the task, so Discard still offers it.
+        let removed = false
         if (dirty) $.ui.toast(`kiss-mini ${t.id}: merged; worktree kept, it has uncommitted changes: ${t.worktree}`)
         else {
-          const sha = (await $.process.run(['git', '-C', repo, 'rev-parse', t.branch])).stdout.trim()
-          await $.process.run(['git', '-C', repo, 'worktree', 'remove', '--force', t.worktree])
+          const sha = deleted ? t.head : (await git('rev-parse', t.branch)).stdout.trim()
+          removed = !gone && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
           // The owner and the sender learn who removed the worktree, and where the branch stands.
-          const said = `kiss-mini ${t.id}: merged into ${t.base}; its worktree is removed; branch ${t.branch} at ${sha}`
+          const said = deleted
+            ? `kiss-mini ${t.id}: merged into ${t.base}; branch ${t.branch} is deleted, its last commit ${sha} is in ${t.base}${removed ? '; its worktree is removed' : ''}`
+            : `kiss-mini ${t.id}: merged into ${t.base}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
           $.ui.toast(said)
           if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
         }
-        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(dirty ? {} : { worktree: undefined }) })
+        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(removed || gone ? { worktree: undefined } : {}) })
         continue
       }
     }
@@ -952,6 +964,9 @@ export const register: Register = on => {
       const stat = await $.process.run(['git', '-C', t.cwd, 'diff', '--shortstat', `${t.base}...${t.branch}`])
       fields.diff = stat.stdout.trim() || 'no change'
       fields.ahead = Number((await $.process.run(['git', '-C', t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`])).stdout.trim()) || 0
+      // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
+      const head = await $.process.run(['git', '-C', t.cwd, 'rev-parse', t.branch!])
+      if (head.exitCode === 0) fields.head = head.stdout.trim()
       fields.tests = reportTests(e.answer)
       fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(e.answer)?.[1]?.trim() || summary
       // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
