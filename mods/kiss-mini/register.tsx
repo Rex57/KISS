@@ -134,6 +134,10 @@ const GIT_READS = ['status', 'log', 'diff', 'show', 'rev-parse', 'rev-list', 'ls
 const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 /** macOS's `/private/var|tmp` spelling (git's) read as `/var|tmp`. */
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
+/** Whether `git worktree list --porcelain`'s output lists the worktree `wt`. */
+const lists = (porcelain: string, wt: string) => porcelain.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(wt))
+/** Whether a `git branch --list <branch>` that worked names nothing: the branch is deleted. */
+const branchDeleted = (list?: { exitCode: number; stdout: string }) => list?.exitCode === 0 && list.stdout.trim() === ''
 /** `p` from the folder `base`, with `.` and `..` resolved and `/private/var|tmp` read as `/var|tmp`; undefined when `~`
  * or a variable other than $PWD leaves it unknown. */
 function resolve(base: string | undefined, p: string): string | undefined {
@@ -453,7 +457,7 @@ async function tick($: $) {
       const git = (...args: string[]) => $.process.run(['git', '-C', repo!, ...args])
       // D2: a deleted branch is checked by its last commit at the report; with none saved, the task waits for Discard.
       const listed = repo === undefined ? undefined : await git('branch', '--list', t.branch)
-      const deleted = listed?.exitCode === 0 && listed.stdout.trim() === ''
+      const deleted = branchDeleted(listed)
       const ref = deleted ? t.head : t.branch
       if (repo && ref && (await git('merge-base', '--is-ancestor', ref, t.base!)).exitCode === 0) {
         // A worktree with changes nobody committed is never forced away.
@@ -462,7 +466,7 @@ async function tick($: $) {
         const dirty = status.stdout.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
         // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
         const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
-        const gone = list?.exitCode === 0 && !list.stdout.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(t.worktree!))
+        const gone = list?.exitCode === 0 && !lists(list.stdout, t.worktree!)
         // A remove that fails keeps the worktree's path on the task, so Discard still offers it.
         let removed = false
         if (dirty) $.ui.toast(`kiss-mini ${t.id}: merged; worktree kept, it has uncommitted changes: ${t.worktree}`)
@@ -732,7 +736,7 @@ async function deliverOnce($: $, id: string, how: Delivery) {
     if (t.worktree) {
       const removed = await git('worktree', 'remove', '--force', t.worktree)
       const list = removed.exitCode === 0 ? removed : await git('worktree', 'list', '--porcelain')
-      const listed = list.stdout.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(t.worktree!))
+      const listed = lists(list.stdout, t.worktree)
       if (removed.exitCode === 0 || (list.exitCode === 0 && !listed)) left = { ...left, worktree: undefined }
       else if (how === 'discard') return failed(list.exitCode === 0 ? `worktree kept at ${t.worktree}: ${removed.stderr}` : list.stderr || list.stdout)
       else $.ui.toast(`kiss-mini ${id}: worktree kept at ${t.worktree}: ${removed.stderr.trim().replace(/\s*\n\s*/g, ' · ').slice(0, 200)}`)
@@ -741,7 +745,7 @@ async function deliverOnce($: $, id: string, how: Delivery) {
       const deleted = await git('branch', '-D', t.branch)
       // A branch an interrupted press already deleted is gone too; only a list that worked says so.
       const list = deleted.exitCode === 0 ? deleted : await git('branch', '--list', t.branch)
-      if (deleted.exitCode !== 0 && (list.exitCode !== 0 || list.stdout.trim())) return failed(deleted.stderr || deleted.stdout)
+      if (deleted.exitCode !== 0 && !branchDeleted(list)) return failed(deleted.stderr || deleted.stdout)
     }
     const { pr, diff, tests, ...rest } = left
     await save($, { ...rest, state: 'done', delivered: how, deliveredAt: await $.clock.now() })
