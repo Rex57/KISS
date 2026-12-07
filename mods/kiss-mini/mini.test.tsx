@@ -122,6 +122,14 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   })
   on('process.run', async ($, e) => {
     w.runs.push([...e.argv])
+    if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
+    // `hang` and `fail` name a command by `<verb> <next word>`, `<verb>`, argv[0] or `--git-common-dir`, checked first: a test
+    // can make any command time out or fail.
+    const keys = [`${e.argv[3]} ${e.argv[4]}`, e.argv[3] ?? '', e.argv[0] ?? '', ...(e.argv.includes('--git-common-dir') ? ['--git-common-dir'] : [])]
+    if (keys.some(k => hang.includes(k))) throw new Error(`${e.argv[0]}: timed out after 120000 ms`)
+    const bad = keys.map(k => fail[k]).find(Boolean)
+    if (bad && e.argv[3] === 'merge') w.merging = true
+    if (bad) return { value: { exitCode: bad.exitCode ?? 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
     // `sh -c GIT_ENTRY sh <dir>`, as a real sh answers it: exit 1 for a missing folder, one with no .git, or a .git file whose
     // gitdir names a folder that is gone (its main checkout deleted); 0 for a .git folder or a .git file that resolves.
     if (e.argv[0] === 'sh' && e.argv[2] === GIT_ENTRY) {
@@ -137,9 +145,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     // Every test's repository is /repo; its worktrees share its git folder.
     // `git branch --list mini/x`, as real git prints it: `+ mini/x` while a worktree that exists has it checked out, else `  mini/x`.
     const checkedOut = w.checkedOut[e.argv[5] ?? ''] !== undefined && !w.gone.includes(w.checkedOut[e.argv[5] ?? '']!)
-    if (e.argv[3] === 'branch' && e.argv[4] === '--list' && !fail['branch --list']) return { value: { exitCode: 0, stdout: w.branchGone ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    const commonFails = fail['--git-common-dir']
-    if (e.argv.includes('--git-common-dir') && commonFails) return { value: { exitCode: commonFails.exitCode ?? 1, stdout: '', stderr: commonFails.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: w.branchGone ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // Asked in the git folder, as real git answers: a submodule's (core.worktree set) names its checkout; a plain one fails.
     if (e.argv[2] === gitDir && e.argv.includes('--show-toplevel')) return gitDir === `${common}/.git`
@@ -151,8 +157,6 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
       return { value: { exitCode: w.ignored || listed ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (e.argv.includes('--show-toplevel')) return { value: { exitCode: 0, stdout: `${top}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
-    if (hang.includes(e.argv[0] ?? '') || hang.includes(`${e.argv[3]} ${e.argv[4]}`)) throw new Error(`${e.argv[0]}: timed out after 120000 ms`)
     if (e.argv[0] === 'codegraph') {
       if (e.argv[1] === 'init') w.initStdin.push(e.init?.stdin)
       const out = e.argv[1] === 'status' && e.argv[2] === '-j' ? JSON.stringify(indexed ? { initialized: true, projectPath: project, worktreeMismatch: mismatch } : { initialized: false, projectPath: e.argv[3] })
@@ -184,10 +188,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('MERGE_HEAD')) return { value: { exitCode: w.merging ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--abort')) w.merging = false
-    // The checkout is on w.branch; the worker's branch differs from the base by one line; `fail` names git verbs that fail.
-    const bad = fail[`${e.argv[3]} ${e.argv[4]}`] ?? fail[e.argv[3] ?? ''] ?? fail[e.argv[0] ?? '']
-    if (bad && e.argv[3] === 'merge') w.merging = true
-    if (bad) return { value: { exitCode: bad.exitCode ?? 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // The checkout is on w.branch; the worker's branch differs from the base by one line.
     if (e.argv[3] === 'worktree' && e.argv[4] === 'add') w.checkedOut[e.argv[6] ?? ''] = e.argv[7] ?? ''
     if (e.argv[3] === 'worktree' && e.argv[4] === 'remove') for (const [b, p] of Object.entries(w.checkedOut)) if (p === e.argv[6]) delete w.checkedOut[b]
     if (e.argv[3] === 'worktree' && e.argv[4] === 'list') return { value: { exitCode: 0, stdout: w.worktrees || `worktree ${gitDir === `${common}/.git` ? common : gitDir}\nHEAD abc\nbranch refs/heads/main\n\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -477,7 +478,8 @@ test('Merge into the base is refused while the checkout is on another branch: no
 })
 
 test('a Merge that conflicts is aborted, the toast shows git\'s words, the task stays ready', async ($, on) => {
-  const w = world(on, { fail: { merge: { stdout: 'CONFLICT (content): Merge conflict in calc.py' } } })
+  // `merge --no-edit`, not `merge`: the abort after it works, as it does in git.
+  const w = world(on, { fail: { 'merge --no-edit': { stdout: 'CONFLICT (content): Merge conflict in calc.py' } } })
   await ready($, w)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: `merge-${ID}` })
@@ -1171,6 +1173,19 @@ test('Discard whose sender folder is a worktree with a dangling .git file, with 
   const { t, offered } = await discard($, w)
   expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discarded; its repository /repo is gone, so nothing was left to remove`)
   expect([t.state, offered]).toEqual(['done', false])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
+})
+
+test('Discard whose --git-common-dir times out, with the worktree and sender folder there, fails and stays ready with its worktree', async ($, on) => {
+  const hang: string[] = []
+  const w = world(on, { hang })
+  await ready($, w)
+  hang.push('--git-common-dir')
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  // The mod's catch toasts what the engine passes for a process.run that threw.
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discard failed: HooksError: no implementation for process.run`)
+  expect([t.state, t.worktree, offered]).toEqual(['ready', WT, true])
   expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
 })
 
