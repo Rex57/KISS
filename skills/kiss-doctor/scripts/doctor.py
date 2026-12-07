@@ -621,7 +621,8 @@ INSTALL = [
      "hand": {"antigravity": "copy the eight skill folders KISS uses (README \"Install Matt Pocock's skills\") from a clone of"
                              " https://github.com/mattpocock/skills.git into ~/.gemini/config/skills/"}},
 ]
-OPTIONAL = [("agentmemory", "https://github.com/rohitg00/agentmemory"), ("a headless browser", "https://playwright.dev")]
+OPTIONAL = [("agentmemory", "https://github.com/rohitg00/agentmemory"), ("a headless browser", "https://playwright.dev"),
+            ("kami", "https://github.com/tw93/kami"), ("diagram-design", "https://github.com/cathrynlavery/diagram-design")]  # kiss-docs pdf
 
 
 def command(argv):
@@ -1211,7 +1212,8 @@ def selftest():
     text = "\n".join(plan_lines(sysfor(os="linux", pm="apt"), plan(sysfor(os="linux", pm="apt"), dict(known, git={}))))
     for want in ("1. CodeGraph (device)", "   command: npm install -g @colbymchenry/codegraph",
                  "   source:  https://github.com/colbymchenry/codegraph", "sudo apt install -y git", "needs sudo",
-                 "agentmemory: https://github.com/rohitg00/agentmemory", "all, none, or the numbers"):
+                 "agentmemory: https://github.com/rohitg00/agentmemory", "all, none, or the numbers",
+                 "- kami: https://github.com/tw93/kami", "- diagram-design: https://github.com/cathrynlavery/diagram-design"):
         assert want in text, (want, text)
     assert "Nothing to install" in "\n".join(plan_lines(sysfor(), []))
     # setup --apply with a fake runner: commands are recorded, not run

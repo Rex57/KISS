@@ -21,7 +21,7 @@ kiss-harness close) follow these steps by reading this file after the owner's ye
 | `design <name>` | The design doc (RFC): how to build it (the design job below). |
 | `all <name>` | brief, then fsd, then design; the owner approves each before the next starts (the all job below). |
 | `back-fill` | The FSD of an existing product as it is now, and its missing knowledge pages (the back-fill job below). |
-| `pdf <name>` | A PDF of that page. Not built yet: say so and stop. |
+| `pdf <name>` | A PDF copy of that page in `docs/pdf/<kind>/` (the pdf job below). |
 
 No word: find the document from the request (a request about details of screens and rules is `fsd`); when the
 request names none, do `all`. A small change may use only `fsd`.
@@ -105,6 +105,11 @@ Follow [references/back-fill.md](references/back-fill.md): the pages, their evid
 Ask the owner nothing before the pages are written; the proposals (decisions, `SPEC.md`, `OWNERS.md`) wait for the
 owner's confirmation after.
 
+### pdf
+
+Follow [references/pdf.md](references/pdf.md): the page, the plugins and packages it needs, the build folder, the
+figures in [the kami look](references/kami-look.md), kami's build, and the copy into `docs/pdf/<kind>/`.
+
 ## Steps
 
 1. **Pick the job.** Read the word and `<name>`; with no word, pick it by the rule above. Ask for `<name>` when
@@ -113,7 +118,8 @@ owner's confirmation after.
    whether a living FSD exists (`docs/reference/*-fsd.md`, or the FSD the map names). Done when the target path is
    known.
 3. **Do the job** (its section under Jobs). Done when its page is written and the owner says it is right.
-4. **Report**: each file written (its path), and each missing tool with its install command.
+4. **Report**: each file written (its path), and each missing tool with its install command; the pdf job adds
+   kami's verdict.
 
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" 5 kiss-docs`
 
