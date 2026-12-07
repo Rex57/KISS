@@ -17,7 +17,7 @@ const APPEND = 'mkdir -p "${1%/*}" && { [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" 
 type Opts = {
   delivered?: boolean
   branch?: string
-  fail?: Record<string, { stdout?: string; stderr?: string }>
+  fail?: Record<string, { stdout?: string; stderr?: string; exitCode?: number }>
   store?: Record<string, unknown>
   /** argv[0] values, or git verbs as `branch -D`, whose run rejects, as a timed-out or missing command does. */
   hang?: string[]
@@ -116,7 +116,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     w.runs.push([...e.argv])
     if (e.argv[0] === 'git' && w.gone.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: cannot change to '${e.argv[2]}': No such file or directory\n`, isStdoutTruncated: false, isStderrTruncated: false } }
     // Every test's repository is /repo; its worktrees share its git folder.
-    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: w.branchGone ? '' : `  ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv[3] === 'branch' && e.argv[4] === '--list' && !fail['branch --list']) return { value: { exitCode: 0, stdout: w.branchGone ? '' : `  ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // Asked in the git folder, as real git answers: a submodule's (core.worktree set) names its checkout; a plain one fails.
     if (e.argv[2] === gitDir && e.argv.includes('--show-toplevel')) return gitDir === `${common}/.git`
@@ -163,7 +163,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     // The checkout is on w.branch; the worker's branch differs from the base by one line; `fail` names git verbs that fail.
     const bad = fail[`${e.argv[3]} ${e.argv[4]}`] ?? fail[e.argv[3] ?? ''] ?? fail[e.argv[0] ?? '']
     if (bad && e.argv[3] === 'merge') w.merging = true
-    if (bad) return { value: { exitCode: 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (bad) return { value: { exitCode: bad.exitCode ?? 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[3] === 'worktree' && e.argv[4] === 'list') return { value: { exitCode: 0, stdout: w.worktrees || `worktree ${gitDir === `${common}/.git` ? common : gitDir}\nHEAD abc\nbranch refs/heads/main\n\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.join(' ') === 'claude plugin list --json') return { value: { exitCode: 0, stdout: JSON.stringify(plugins), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const out = e.argv.includes('--abbrev-ref') ? `${w.branch}\n` : e.argv.includes('--shortstat') ? ' 1 file changed, 1 insertion(+), 1 deletion(-)\n' : ''
@@ -2306,4 +2306,16 @@ test('a merged task with a deleted branch whose worktree remove fails ends done,
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
   await ui.unmount()
+})
+
+test('a ready task with a saved last commit whose branch --list fails is not read as deleted: no check on that commit, no toast', async ($, on) => {
+  // `git -C <a folder that holds no repository> branch --list mini/x`, as real git answers it (exit 128).
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { 'branch --list': { stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 } } })
+  await handoff($, w, false)
+  const toasts = w.toasts.length
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo branch --list mini/${ID}`)
+  expect(git(w).some(line => line.includes(`--is-ancestor ${LAST}`))).toBe(false)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.toasts.length).toBe(toasts)
 })
