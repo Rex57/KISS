@@ -506,7 +506,10 @@ def heredocs(cmd):
 
 
 def imports_driver(path):
-    """True when the file at an absolute path (its first 1 MB) imports a browser driver; an unreadable one does not."""
+    """True when the regular file at an absolute path (its first 1 MB) imports a browser driver; an unreadable one, a
+    FIFO or a device (/dev/stdin) does not and is never opened."""
+    if not os.path.isfile(path):
+        return False
     try:
         with open(path, "rb") as f:
             return bool(IMPORTS.search(f.read(1_000_000).decode(errors="replace")))
@@ -1130,6 +1133,16 @@ def selftest():
                 assert drives_browser(cmd) == want, (cmd, want)
             finally:
                 os.chdir(here)
+        # fix round 3, F14: only a regular file is read; a FIFO or a device is never opened (a child with a bound: no hang)
+        fifo = os.path.join(t, "fifo")
+        os.mkfifo(fifo)
+        for cmd in (f"python3 {fifo}", "python3 /dev/stdin <<'EOF'\nprint(1)\nEOF"):
+            code = f"import sys; sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r}); import metrics; print(metrics.drives_browser({cmd!r}))"
+            try:
+                p = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                raise AssertionError((cmd, "opened, no answer in 10 s"))
+            assert p.stdout == "False\n", (cmd, p.stdout, p.stderr)
     # D6: --last. The lines copy the form of a real subagent transcript (Claude Code 2.1.336): each content block of one
     # message on its own line under one message id, a thinking block apart, and the api-request-blob lines it also writes
     with tempfile.TemporaryDirectory() as t:
