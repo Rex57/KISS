@@ -72,15 +72,19 @@ steps 2 to 4 below on the record. Merged: put each change of the record into the
 KEEP lines and figures), set the record's status to built, and change no other page. When the living FSD has
 `(planned: <name>)` REQ lines and no change record exists, ask only whether the change is merged. Every fold also:
 removes the `(planned: <name>)` marks (those REQ lines are built now); keeps the living FSD's Summary at 3 to 5
-points (it merges points, never adds a sixth); sets the commit line to HEAD and `Reviewed:` to today (a fold checks
-each claim of the page against the code); and, when the living FSD holds a mark with a citation, runs the citation
+points (it merges points, never adds a sixth); first does the citation re-check of the living FSD by
+[back-fill.md](references/back-fill.md) step 4 ("Check each page again"): `git diff <old>..HEAD` for each cited path;
+a cited line that moved with the same meaning gets its new number; one that now says something else, or is gone, is
+marked `(not confirmed: changed in <hash>)` with an open question; a KEEP line is never rewritten; and each line the
+fold adds cites HEAD. Then it sets the commit line to HEAD and `Reviewed:` to today (a fold checks each claim of the
+page against the code); and, when the living FSD holds a mark with a citation, runs the citation
 check on it (`python3 -I "KD/scripts/cite.py" <repo> <page>`; back-fill.md, step 3) until it exits 0.
 
 **The harness-close form.** The kiss-harness close runs it in its worktree, before the merge gate: the run's change
 is built there, so it asks no question. (a) A change record of the run: fold it as above, without the question.
 (b) Only a living FSD: put the run's change (from the run's spec and its diff) into the living FSD itself, its REQ
-and KEEP numbers continuing after the highest, with no change record. The Summary, `(planned: <name>)`, commit,
-`Reviewed:` and citation check rules of the fold hold.
+and KEEP numbers continuing after the highest, with no change record. The Summary, `(planned: <name>)`, the citation
+re-check, commit, `Reviewed:` and citation check rules of the fold hold.
 
 Else:
 
