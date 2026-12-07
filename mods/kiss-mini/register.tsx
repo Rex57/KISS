@@ -683,9 +683,10 @@ async function deliverOnce($: $, id: string, how: Delivery) {
     if (how === 'discard') {
       const repo = await repoOf($, t)
       if (!repo) {
-        // A folder that still exists holds a repository git could not answer in (a failure, a timeout): not gone.
+        // A checkout that still exists holds a repository git could not answer in (a failure, a timeout): not gone.
         for (const dir of [t.repo, t.worktree, named(t), t.cwd]) {
-          if (!dir || (await $.process.run(['test', '-d', dir], { timeoutMs: 120_000 })).exitCode !== 0) continue
+          // Only a folder with its git entry (a main checkout's .git folder, a worktree's .git file) still holds a repository.
+          if (!dir || (await $.process.run(['test', '-e', `${dir}/.git`], { timeoutMs: 120_000 })).exitCode !== 0) continue
           const r = await run(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')
           return failed(r.stderr || r.stdout || `git cannot answer in ${dir}`)
         }
