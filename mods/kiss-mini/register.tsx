@@ -682,8 +682,14 @@ async function deliverOnce($: $, id: string, how: Delivery) {
     // folders gone.
     if (how === 'discard') {
       const repo = await repoOf($, t)
-      // D3: no repository is left, so neither is its worktree or branch: the task ends, and the toast says why.
       if (!repo) {
+        // A folder that still exists holds a repository git could not answer in (a failure, a timeout): not gone.
+        for (const dir of [t.repo, t.worktree, named(t), t.cwd]) {
+          if (!dir || (await $.process.run(['test', '-d', dir], { timeoutMs: 120_000 })).exitCode !== 0) continue
+          const r = await run(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+          return failed(r.stderr || r.stdout || `git cannot answer in ${dir}`)
+        }
+        // D3: no repository is left, so neither is its worktree or branch: the task ends, and the toast says why.
         const { pr, diff, tests, ...rest } = t
         await save($, { ...rest, worktree: undefined, state: 'done', delivered: how, deliveredAt: await $.clock.now() })
         await refresh($)

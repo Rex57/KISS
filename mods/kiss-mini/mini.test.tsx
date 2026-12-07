@@ -114,9 +114,13 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   })
   on('process.run', async ($, e) => {
     w.runs.push([...e.argv])
+    // `test -d <dir>`, as real test prints it: nothing, exit 1 for a folder that is gone, 0 for one that exists.
+    if (e.argv[0] === 'test' && e.argv[1] === '-d') return { value: { exitCode: w.gone.includes(e.argv[2] ?? '') ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[0] === 'git' && w.gone.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: cannot change to '${e.argv[2]}': No such file or directory\n`, isStdoutTruncated: false, isStderrTruncated: false } }
     // Every test's repository is /repo; its worktrees share its git folder.
     if (e.argv[3] === 'branch' && e.argv[4] === '--list' && !fail['branch --list']) return { value: { exitCode: 0, stdout: w.branchGone ? '' : `  ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    const commonFails = fail['--git-common-dir']
+    if (e.argv.includes('--git-common-dir') && commonFails) return { value: { exitCode: commonFails.exitCode ?? 1, stdout: '', stderr: commonFails.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // Asked in the git folder, as real git answers: a submodule's (core.worktree set) names its checkout; a plain one fails.
     if (e.argv[2] === gitDir && e.argv.includes('--show-toplevel')) return gitDir === `${common}/.git`
@@ -1105,6 +1109,20 @@ test('Discard of a task whose repository is gone too ends done, toasts the missi
   ])
   expect(Object.keys(cases).map(id => w.store[`kiss-mini/task/${id}`].state)).toEqual(['done', 'done', 'done'])
   expect(git(w).slice(before).filter(line => !/ rev-parse /.test(line))).toEqual([])
+})
+
+test('Discard whose main checkout exists but git cannot answer in it fails with git\'s words; the task stays ready with its worktree', async ($, on) => {
+  const fail: Record<string, { stderr: string; exitCode: number }> = {}
+  const w = world(on, { cwd: RUN, common: '/repo', fail })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  // `git -C <a folder with no repository> rev-parse --path-format=absolute --git-common-dir`, as real git answers it.
+  fail['--git-common-dir'] = { stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 }
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discard failed: fatal: not a git repository (or any of the parent directories): .git`)
+  expect([t.state, t.worktree, offered]).toEqual(['ready', WT, true])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
 })
 
 test('a Discard whose branch is already deleted (an interrupted press deleted it) ends done', async ($, on) => {
