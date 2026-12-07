@@ -89,7 +89,8 @@ docs/
   explanation/     why it is built this way: background, trade-offs
   reference/       facts to look up: APIs, contracts, standards, glossary.md
   operations/      how-to for operators: deploy, runbook, environments.md
-  design/          design docs, dated (records), plus README.md: an index with each status
+  design/          design docs, briefs and change FSDs, dated (records), plus README.md: an index with each status
+  pdf/<kind>/      PDF copies of pages (brief, fsd, design), made by kiss-docs: the gate does not read them
   systems/<name>/  one folder per external system: README.md (living), notes/ and dated research (records)
   <area>/          a product area with living pages of its own (for example console/)
 archive/           history, plus README.md
@@ -126,6 +127,8 @@ The map routes readers and holds no facts of its own, so it cannot go stale the 
 - **By reader**: newcomer, operator, integrator, owner, agent. Each gets a short reading path.
 - **By kind**: tutorial, how-to, reference, explanation, then records. List only the kinds the repo has: no empty heading.
 
+One line names the PDF copies: `PDF copies: docs/pdf/` (only when the repo has them). A home of the layout that the repo lacks is named on the map as plain text with the words "not written yet" (for example `OWNERS.md (not written yet)`), never a link and never a stub file.
+
 It ends with "How we keep docs", which states these rules in a few lines for the repo's people. The front door links the map **(gate)**.
 
 ## Names **(gate)**
@@ -148,8 +151,11 @@ Keep each pattern narrow. An old name that also means something else (`v2` for a
 | an explanation: why it is built this way, its background and trade-offs | `docs/explanation/<slug>.md` (how the parts fit stays in `ARCHITECTURE.md`) |
 | a decision | a numbered entry in `docs/decisions.md` |
 | the reference of one thing: a store, a schema, an API | `docs/reference/<slug>.md`, and a question on the map |
-| a functional specification of a major version (an FSD for stakeholders) | `docs/reference/<product>-v<major>-api-v<x.y>.md`: living, on the map, a summary that links each fact's home. The next major version's spec replaces it, and the old one goes to `archive/` with "Superseded by" |
+| the functional specification of the product (its FSD) | `docs/reference/<product>-fsd.md`: living, on the map, one per product. A product that keeps a spec per major version names it `<product>-v<major>-fsd.md`; the next major version's FSD replaces it, and the old one goes to `archive/` with "Superseded by" |
+| a change to a product that has a living FSD | `docs/design/YYYY-MM-DD-<name>-fsd.md`: a record with only the change and the keep list, and a row in the design index. When the change is built, kiss-docs puts it into the living FSD and sets the record's status to built |
 | a design before a build | `docs/design/YYYY-MM-DD-slug.md`, and a row in the design index |
+| the brief (PRD) or the design doc of a change | `docs/design/YYYY-MM-DD-<name>-brief.md` or `-design.md`, and a row in the design index |
+| a PDF copy of a brief, an FSD or a design doc | `docs/pdf/<kind>/<page name>.pdf` (kiss-docs `pdf`): a copy, never a home of facts; the gate does not read it |
 | a how-to for an operator | `docs/operations/` (one runbook per task) |
 | a fact about another system, or a note to its team | `docs/systems/<name>/` (its README holds the current state) |
 | a release | an entry in `CHANGELOG.md` |

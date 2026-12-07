@@ -281,6 +281,11 @@ def selftest(copy=True):
     fail, warn, counts = run(clean)
     assert not fail and not warn, (fail, warn)
     assert counts == {"living": 4, "log": 1, "agent": 1, "record": 1, "history": 1}, counts
+    unwritten = clean["docs/README.md"] + "Who owns what: OWNERS.md (not written yet)\n"   # a missing home, as plain text
+    fail, warn, _ = run(dict(clean, **{"docs/README.md": unwritten}))
+    assert not fail and not warn, (fail, warn)
+    fail, _, _ = run(dict(clean, **{"docs/README.md": clean["docs/README.md"] + "[OWNERS.md](../OWNERS.md) (not written yet)\n"}))
+    assert any(c == "link" for c, _, _ in fail), fail                       # never a link to a page that does not exist
     planted = {
         "link": {"docs/a.md": clean["docs/a.md"] + "[x](missing.md)\n"},
         "status": {"docs/a.md": "# A\nno line\n[r](design/2026-10-01-r.md)\n"},
