@@ -544,13 +544,15 @@ def program(part):
 def drives_browser(cmd, cwd=None):
     """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, npm or pnpm
     exec, pnpm dlx, uv run and the like, with an @version, or `-m`; never its install, install-deps or --version),
-    an inline script (`-c`, `-e`), a heredoc or a script file that imports one, or a browser binary with a headless flag.
+    an inline script (`-c`, `-e`), a heredoc or a script file that imports one, or a browser binary with a headless
+    flag.
     A relative script path is read against the last `cd` before it in the command, else against cwd (the transcript
     line's); with neither, it is not read.
     A `cd` inside a subshell `( )` holds up to the word that closes it.
-    shortcut: a cd through a variable (`cd "$D"`), `cd -`, `pushd` and `popd`, a subshell inside a subshell, a cd in an earlier Bash call that the
-    line's cwd does not show, and a script removed before the record are not read; upgrade when a reviewer's count
-    looks low."""
+    shortcut: a cd through a variable (`cd "$D"`), `cd -`, `pushd` and `popd`, a subshell inside a subshell, a cd in
+    an earlier Bash call that the line's cwd does not show, and a script removed before the record are not read; a
+    `require('<driver>')` inside a string still counts (no parser that knows quotes; this run's real data: 6 such
+    calls, all from KISS's own detector tests); upgrade when a reviewer's count looks wrong (too low or too high)."""
     for line, body in heredocs(cmd):                # an interpreter in the statement that feeds the heredoc
         if IMPORTS.search(body) and any(INTERP.fullmatch(program(part)[0]) for st in statements(line)
                                         if any("<<" in p for p in st) for part in st):
