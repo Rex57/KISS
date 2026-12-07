@@ -970,8 +970,11 @@ test('a harness task merged into its base while its sender folder is gone ends d
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
 })
 
+// `git -C <main> worktree remove --force <a locked worktree>`, as real git answers it.
+const LOCKED = { stderr: "fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first\n", exitCode: 128 }
+
 test('Discard keeps a /var worktree that git lists by its /private/var spelling: the task stays open with it, a toast', async ($, on) => {
-  const w = world(on, { common: '/var/kiss', fail: { 'worktree remove': { stderr: 'fatal: cannot remove a locked working tree' } } })
+  const w = world(on, { common: '/var/kiss', fail: { 'worktree remove': LOCKED } })
   await ready($, w)
   const wt = `/var/kiss/.kiss/worktrees/mini-${ID}`
   w.worktrees = `worktree /repo\nHEAD abc\nbranch refs/heads/main\n\nworktree /private${wt}\nHEAD def\nlocked\n`
@@ -2313,7 +2316,7 @@ test('a session that is not the task\'s host runs no merged check (D4)', async (
 })
 
 test('a merged task with a deleted branch whose worktree remove fails ends done, keeps its worktree path, and Discard is still offered', async ($, on) => {
-  const w = world(on, { cwd: RUN, common: '/repo', fail: { 'worktree remove': { stderr: 'fatal: cannot remove a locked working tree' } } })
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { 'worktree remove': LOCKED } })
   await handoff($, w, false)
   // The worktree is still there (its HEAD detached), the branch is deleted.
   w.gone.push(RUN)
