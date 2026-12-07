@@ -1023,7 +1023,8 @@ test('a Discard interrupted after the worktree went, with the sender folder gone
 })
 
 // D1: a task keeps its repository from its start; an older task finds it from its worktree path when every folder is gone.
-const NOT_WT = { 'worktree remove': { stderr: `fatal: '${WT}' is not a working tree` } }
+// `git -C <main> worktree remove --force <a removed worktree>`, as real git answers it.
+const NOT_WT = { 'worktree remove': { stderr: `fatal: '${WT}' is not a working tree\n`, exitCode: 128 } }
 
 test('an owner\'s code task has its main checkout saved as its repository from its start', async ($, on) => {
   const owner = world(on)
