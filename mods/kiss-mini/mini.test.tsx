@@ -75,6 +75,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     gone: [] as string[],
     /** The task's branch is already deleted: `git branch --list` names nothing. */
     branchGone: false,
+    /** Each branch a worktree has checked out: its worktree's path, from `worktree add` until its `worktree remove`. */
+    checkedOut: {} as Record<string, string>,
     /** What `git worktree list --porcelain` prints. */
     worktrees: '',
     /** The stdin each `codegraph init` got: '' is closed at once. */
@@ -118,7 +120,9 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     if (e.argv[0] === 'test' && e.argv[1] === '-d') return { value: { exitCode: w.gone.includes(e.argv[2] ?? '') ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[0] === 'git' && w.gone.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: cannot change to '${e.argv[2]}': No such file or directory\n`, isStdoutTruncated: false, isStderrTruncated: false } }
     // Every test's repository is /repo; its worktrees share its git folder.
-    if (e.argv[3] === 'branch' && e.argv[4] === '--list' && !fail['branch --list']) return { value: { exitCode: 0, stdout: w.branchGone ? '' : `  ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git branch --list mini/x`, as real git prints it: `+ mini/x` while a worktree that exists has it checked out, else `  mini/x`.
+    const checkedOut = w.checkedOut[e.argv[5] ?? ''] !== undefined && !w.gone.includes(w.checkedOut[e.argv[5] ?? '']!)
+    if (e.argv[3] === 'branch' && e.argv[4] === '--list' && !fail['branch --list']) return { value: { exitCode: 0, stdout: w.branchGone ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const commonFails = fail['--git-common-dir']
     if (e.argv.includes('--git-common-dir') && commonFails) return { value: { exitCode: commonFails.exitCode ?? 1, stdout: '', stderr: commonFails.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -169,6 +173,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     const bad = fail[`${e.argv[3]} ${e.argv[4]}`] ?? fail[e.argv[3] ?? ''] ?? fail[e.argv[0] ?? '']
     if (bad && e.argv[3] === 'merge') w.merging = true
     if (bad) return { value: { exitCode: bad.exitCode ?? 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv[3] === 'worktree' && e.argv[4] === 'add') w.checkedOut[e.argv[6] ?? ''] = e.argv[7] ?? ''
+    if (e.argv[3] === 'worktree' && e.argv[4] === 'remove') for (const [b, p] of Object.entries(w.checkedOut)) if (p === e.argv[6]) delete w.checkedOut[b]
     if (e.argv[3] === 'worktree' && e.argv[4] === 'list') return { value: { exitCode: 0, stdout: w.worktrees || `worktree ${gitDir === `${common}/.git` ? common : gitDir}\nHEAD abc\nbranch refs/heads/main\n\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.join(' ') === 'claude plugin list --json') return { value: { exitCode: 0, stdout: JSON.stringify(plugins), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const out = e.argv.includes('--abbrev-ref') ? `${w.branch}\n` : e.argv.includes('--shortstat') ? ' 1 file changed, 1 insertion(+), 1 deletion(-)\n' : ''
