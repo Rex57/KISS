@@ -95,7 +95,9 @@ def runs_script(cmd, script, arg=None):
 def agent_calls(session, name):
     """The ids of a session's Agent calls for the run `name`: from its first Bash call that ran `prompt.py` (any step)
     on that run to its last `metrics.py --record` of it (a `prompt.py start` that names another run ends it first); none without
-    such a call. A run resumed in a second session has its own controller session there."""
+    such a call. A `prompt.py` call on the run after a record reopens the window: the Agent calls between the record and
+    it stay out, and those after it count until the next record (the `--record` that runs now is not written yet). A run
+    resumed in a second session has its own controller session there."""
     ids, pending, on, recorded = set(), set(), False, False
     with open(session, errors="replace") as fh:
         for line in fh:
@@ -117,6 +119,8 @@ def agent_calls(session, name):
                 runs = set(RUN.findall(no_heredocs(cmd)))
                 if runs_script(cmd, "prompt.py"):
                     if name in runs:
+                        if recorded:                        # after a record: the run goes on; the agents before stay out
+                            pending, recorded = set(), False
                         on = True
                     elif on and runs and runs_script(cmd, "prompt.py", "start"):
                         return ids if recorded else ids | pending
@@ -841,6 +845,24 @@ def selftest():
         put(os.path.join(S4, "subagents", "agent-a11.jsonl"), [user("Read progress.md first"), said("m13", 1, 1, 0, 0)], "kiss:kiss-implementer", "f-1")
         assert sorted(os.path.basename(f) for f, _ in subagents(R)) == [f"agent-a{n}.jsonl" for n in (1, 11, 2, 5, 6)], subagents(R)
         os.remove(os.path.join(S4, "subagents", "agent-a11.jsonl"))
+    # fix round 4, F15: a prompt.py call on the run after a record reopens the window; the agents before it stay out
+    with tempfile.TemporaryDirectory() as C:
+        os.environ["CLAUDE_CONFIG_DIR"] = C
+        agent = ("Agent", {"prompt": "go"})
+        for run, tools_, agents_, want in (                    # each Agent call's subagent, named in call order
+                ("f15a", ["prompt", agent, "record", "prompt", agent], "AB", ["A", "B"]),
+                ("f15b", ["prompt", agent, "record", agent], "AC", ["A"]),
+                ("f15c", ["prompt", agent, "record", agent, "prompt", agent], "ACB", ["A", "B"])):
+            R5 = "/x/runs/" + run
+            S5 = os.path.join(C, "projects", "-x", run)
+            bash_ = {"prompt": ("Bash", f"python3 -I /h/prompt.py fix {R5} ROUND=1"), "record": ("Bash", f'python3 -I /h/metrics.py {R5} --record "Metrics: x"')}
+            put(S5 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[bash_.get(x, x) if isinstance(x, str) else x for x in tools_])])
+            names_ = iter(agents_)
+            for i, x in enumerate(tools_):
+                if x == agent:
+                    put(os.path.join(S5, "subagents", f"agent-{next(names_)}.jsonl"), [user(f"You are the implementer. R = {R5}")], "kiss:kiss-implementer", f"k-{i}")
+            got = sorted(os.path.basename(f)[6:-6] for f, _ in subagents(R5))
+            assert got == want, (run, got)
     bash = lambda cmd, done=False: call_kinds("Bash", {"command": cmd}, FAKE, done)
     for cmd, want in (('grep -n "a\\|b" notes.md', ["docs"]), ('grep -rn "two words" docs/', ["docs"]),
                       ("grep -n foo app.py 2>/dev/null", ["literal"]), ("grep -A 3 foo app.py", ["literal"]),
