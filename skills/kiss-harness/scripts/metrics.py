@@ -485,32 +485,76 @@ LAUNCHERS = {"npx", "bunx", "pnpx", "pnpm", "yarn", "uvx", "npm", "uv"}
 STEPS = {"exec", "dlx", "run", "x"}                 # a launcher's own word before the program it runs
 VALUED = {"--with", "--from", "-p", "--package", "--python"}   # a launcher option whose value is the next word
 NO_BROWSER = {"install", "install-deps", "--version"}        # a driver call that starts no browser
+INTERP = re.compile(r"python[\d.]*|node|deno|bun")
+
+
+def heredocs(cmd):
+    """[(line, body), ...]: each heredoc's opening line and its body (no_heredocs' reading)."""
+    out, end = [], None
+    for line in cmd.split("\n"):
+        if end is not None:
+            if line.strip() == end:
+                end = None
+            else:
+                out[-1][1].append(line)
+            continue
+        m = HEREDOC.search(ARITH.sub("", line))
+        if m:
+            end = m.group(1)
+            out.append((line, []))
+    return [(line, "\n".join(body)) for line, body in out]
+
+
+def imports_driver(path):
+    """True when the file at an absolute path (its first 1 MB) imports a browser driver; an unreadable one does not."""
+    try:
+        with open(path, "rb") as f:
+            return bool(IMPORTS.search(f.read(1_000_000).decode(errors="replace")))
+    except OSError:
+        return False
+
+
+def program(part):
+    """(prog, words): the program a pipe part runs, past its launchers, an @version and `-m`."""
+    w, _ = words(part)
+    while w and os.path.basename(w[0]) in LAUNCHERS:
+        w = w[1:]
+        while w and (w[0].startswith("-") or w[0] in STEPS):
+            w = w[2:] if w[0] in VALUED else w[1:]
+    if not w:
+        return "", w
+    name = re.sub(r"(?<=.)@[^/@]*$", "", w[0])       # playwright@1.48, @playwright/test@1.48
+    prog = name if name.startswith("@") else os.path.basename(name)
+    if INTERP.fullmatch(prog) and "-m" in w:
+        w = w[w.index("-m") + 1:]                   # python -m playwright: the module is the program
+        prog = w[0] if w else ""
+    return prog, w
 
 
 def drives_browser(cmd):
     """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, npm or pnpm
     exec, pnpm dlx, uv run and the like, with an @version, or `-m`; never its install, install-deps or --version),
-    an inline script (`-c`, `-e`) that imports one, or a browser binary with a headless flag.
-    shortcut: a script in a heredoc or a file is not read; upgrade when a reviewer's count looks low."""
+    an inline script (`-c`, `-e`), a heredoc or a script file named by an absolute path that imports one, or a browser
+    binary with a headless flag.
+    shortcut: a script file named by a relative path, or one removed before the record, is not read; upgrade when a
+    reviewer's count looks low."""
+    for line, body in heredocs(cmd):                # an interpreter in the statement that feeds the heredoc
+        if IMPORTS.search(body) and any(INTERP.fullmatch(program(part)[0]) for st in statements(line)
+                                        if any("<<" in p for p in st) for part in st):
+            return True
     for st in statements(cmd):
         for part in st:
-            w, _ = words(part)
-            while w and os.path.basename(w[0]) in LAUNCHERS:
-                w = w[1:]
-                while w and (w[0].startswith("-") or w[0] in STEPS):
-                    w = w[2:] if w[0] in VALUED else w[1:]
+            prog, w = program(part)
             if not w:
                 continue
-            name = re.sub(r"(?<=.)@[^/@]*$", "", w[0])       # playwright@1.48, @playwright/test@1.48
-            prog = name if name.startswith("@") else os.path.basename(name)
-            if re.fullmatch(r"python[\d.]*|node|deno|bun", prog) and "-m" in w:
-                w = w[w.index("-m") + 1:]                   # python -m playwright: the module is the program
-                prog = w[0] if w else ""
             if prog in DRIVERS or prog.startswith("@playwright/"):
                 if not (w[1:2] and w[1] in NO_BROWSER):
                     return True
                 continue
-            if re.fullmatch(r"python[\d.]*|node|deno|bun", prog) and any(IMPORTS.search(x) for x in w[1:]):
+            if INTERP.fullmatch(prog) and any(IMPORTS.search(x) for x in w[1:]):
+                return True
+            if INTERP.fullmatch(prog) and os.path.isabs(arg := next((x for x in w[1:] if not x.startswith("-")), "")) \
+                    and imports_driver(arg):
                 return True
             if BROWSERS.fullmatch(prog) and any(x.lstrip("-").startswith("headless") for x in w[1:]):
                 return True
@@ -1066,6 +1110,26 @@ def selftest():
                       ("grep -n playwright README.md", False), ("chromium --version", False), ("npm run build", False),
                       ('uv run --with playwright python -c "print(1)"', False)):   # --with's value is no program
         assert drives_browser(cmd) == want, (cmd, want)
+    # fix round 2, F12: an interpreter fed a heredoc, or given an absolute path, counts when that script imports a driver
+    with tempfile.TemporaryDirectory() as t:
+        uses, plain = os.path.join(t, "uses.py"), os.path.join(t, "plain.js")
+        for f, body in ((uses, "from playwright.sync_api import sync_playwright\n"), (plain, "console.log(1)\n")):
+            with open(f, "w") as fh:
+                fh.write(body)
+        for cmd, want in (("python3 - <<'EOF'\nfrom playwright.sync_api import sync_playwright\nEOF", True),
+                          ("cd /s && node <<EOF\nconst p = require('playwright')\nEOF\necho done", True),
+                          ("python3 - <<'EOF'\nprint(1)\nEOF", False),
+                          ("cat > /x.py <<'EOF'\nfrom playwright.sync_api import sync_playwright\nEOF", False),
+                          ("python3 - <<'EOF'\nprint(1)\nEOF\ncat <<'X'\nimport playwright\nX", False),   # each heredoc its own
+                          (f"python3 {uses}", True), (f"uv run python -u {uses} --port 1", True), (f"node {plain}", False),
+                          (f"python3 {t}/gone.py", False), ("python3 uses.py", False), (f"python3 {t}", False),   # a folder
+                          (f"cat {uses}", False), ("python3 -V && cat <<'X'\nimport playwright\nX", False)):
+            here = os.getcwd()
+            os.chdir(t)                             # "python3 uses.py" names a file that exists, by a relative path
+            try:
+                assert drives_browser(cmd) == want, (cmd, want)
+            finally:
+                os.chdir(here)
     # D6: --last. The lines copy the form of a real subagent transcript (Claude Code 2.1.336): each content block of one
     # message on its own line under one message id, a thinking block apart, and the api-request-blob lines it also writes
     with tempfile.TemporaryDirectory() as t:
