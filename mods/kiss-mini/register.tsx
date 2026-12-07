@@ -250,7 +250,7 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
   // The report's first line and the progress tool are in the brief itself: a worker may not open the Rules file.
   const rule = `Final message: ${isCode(t) ? '"State: ready|failed|waiting for you", then Summary:, Branch:, Tests:' : '"State: done|failed|waiting for you", then Summary:'}. Call mcp__kiss__progress (step, total) at each step.`
   if (t.brief !== undefined) {
-    return [`# Mini task ${t.id}: ${t.title.slice(0, 120)}`, ...where, `Return: ${t.return ? 'harness' : 'owner'}    Checks: run`, `Rules: ${rules}`, rule, text].join('\n')
+    return [`# Mini task ${t.id}: ${t.title.slice(0, 120)}`, `Kind: ${t.kind}`, ...where, `Return: ${t.return ? 'harness' : 'owner'}    Checks: run`, `Rules: ${rules}`, rule, text].join('\n')
   }
   const head = [`# Mini task ${t.id}: ${text}`, `Kind: ${t.kind}`, ...where, `Return: owner    Checks: ${t.now ? 'skip (owner)' : 'run'}`, `Rules: ${rules}`, rule]
   if (t.kind === 'question') {
@@ -730,7 +730,9 @@ export const register: Register = on => {
       name: 'handoff',
       description:
         'kiss-mini: hand a side task (outside the current tickets) to a background worker. kind: code, bug, question, or watch (with target); ' +
-        'brief: in the format of skills/kiss-mini/references/handoff.md, at most 1,500 characters; base: the branch a code ' +
+        'brief: in the format of skills/kiss-mini/references/handoff.md, at most 1,500 characters. ' +
+        'With the mod, the brief holds only the lines from `Summary:` on: the mod writes the task-id, Kind, Checkout, Task folder, Return and Rules lines itself. ' +
+        'base: the branch a code ' +
         'or bug task starts from (the harness branch); return: true sends the report back to this session as one message.',
       inputSchema: {
         type: 'object',
@@ -1008,6 +1010,9 @@ export const register: Register = on => {
             {t.state === 'working' && t.lastTool && <Text dimColor>{t.lastTool}</Text>}
             {t.state === 'waiting for you' && t.wait === 'permission' && (
               <Text color="warning">waits for a permission in the host session: claude attach {(t.host ?? '').slice(0, 8)}</Text>
+            )}
+            {t.state === 'waiting for you' && t.wait !== 'permission' && !t.agentId && (
+              <Text color="warning">this worker is not linked to its task: answer through the session that sent it, or Discard</Text>
             )}
             {Input && t.state === 'waiting for you' && t.wait !== 'permission' && t.agentId && (
               <Input key={`answer-${t.id}`} placeholder="your answer" submitLabel="Send" onSubmit={(text: string) => void wake($, `KISS-MINI answer ${t.id} ${t.key}\n${text}`)} />

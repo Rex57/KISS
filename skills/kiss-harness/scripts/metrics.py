@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The run's token use from Claude Code's transcripts (SKILL.md, step 10). Reads only; prints counts, never text.
+"""The run's token use from Claude Code's transcripts (SKILL.md, step 10). Reads only; prints counts, never text (but --last).
 
   python3 -I metrics.py R              one line: the token part of the metrics line; with the transcripts gone, the
                                        CodeGraph share (v2) from R/calls.jsonl; with neither, a refusal that names R
@@ -13,8 +13,10 @@
                                        R/calls.jsonl, one line per subagent tool call (role, tool, its command or
                                        path, blocked), replaced whole like metrics.md, before metrics.md. It fills
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
-                                       wait <n> left out)` from R/run.json's START and WAITS (prompt.py); a typed
+                                       wait <n> left out)` from R/run.json's START, WAITS and PRE_WAITS (prompt.py); a typed
                                        value of either is replaced, with a note on stderr
+  python3 -I metrics.py --last <transcript>   the text of a subagent transcript's last assistant message that holds
+                                       text (the output file a background Agent call names): redirect it into a file
   python3 -I metrics.py --selftest
 
 Transcripts: under CLAUDE_CONFIG_DIR (default ~/.claude), projects/*/<session>/subagents/**/agent-<id>.jsonl, each
@@ -93,7 +95,9 @@ def runs_script(cmd, script, arg=None):
 def agent_calls(session, name):
     """The ids of a session's Agent calls for the run `name`: from its first Bash call that ran `prompt.py` (any step)
     on that run to its last `metrics.py --record` of it (a `prompt.py start` that names another run ends it first); none without
-    such a call. A run resumed in a second session has its own controller session there."""
+    such a call. A `prompt.py` call on the run after a record reopens the window: the Agent calls between the record and
+    it stay out, and those after it count until the next record (the `--record` that runs now is not written yet). A run
+    resumed in a second session has its own controller session there."""
     ids, pending, on, recorded = set(), set(), False, False
     with open(session, errors="replace") as fh:
         for line in fh:
@@ -115,6 +119,8 @@ def agent_calls(session, name):
                 runs = set(RUN.findall(no_heredocs(cmd)))
                 if runs_script(cmd, "prompt.py"):
                     if name in runs:
+                        if recorded:                        # after a record: the run goes on; the agents before stay out
+                            pending, recorded = set(), False
                         on = True
                     elif on and runs and runs_script(cmd, "prompt.py", "start"):
                         return ids if recorded else ids | pending
@@ -156,7 +162,7 @@ def messages(path, start=None):
                 continue
             m = d.get("message")
             if d.get("type") == "assistant" and isinstance(m, dict) and m.get("id"):
-                yield m
+                yield dict(m, cwd=d.get("cwd"))             # the line's folder: where a relative script path is read
 
 
 def stamp(line):
@@ -449,9 +455,9 @@ def measured(R, index=index):
             usage[m["id"]] = (r, m.get("usage") or {})
             for b in m.get("content") or []:
                 if isinstance(b, dict) and b.get("type") == "tool_use":
-                    tools.setdefault(b.get("id"), (r, b))
-    rows = [{"role": r, "tool": b.get("name", ""), "blocked": i in blocked,
-             "input": {x: v for x, v in (b.get("input") or {}).items() if x in KEEP}} for i, (r, b) in tools.items()]
+                    tools.setdefault(b.get("id"), (r, b, m["cwd"]))
+    rows = [{"role": r, "tool": b.get("name", ""), "blocked": i in blocked, "cwd": cwd,
+             "input": {x: v for x, v in (b.get("input") or {}).items() if x in KEEP}} for i, (r, b, cwd) in tools.items()]
     carries = False
     for session in {f.split(os.sep + "subagents" + os.sep)[0] + ".jsonl" for f, _ in subs}:
         if os.path.isfile(session):
@@ -468,11 +474,117 @@ def measured(R, index=index):
     ix = index(R) if callable(index) else index
     # D21: a UI review with 0 browser calls shows here; a call inside a Code Mode script is its own (virtual) entry
     browser = sum(1 for x in rows if x["role"] == "reviewers" and "playwright" in x["tool"] and "browser_" in x["tool"])
+    script = sum(1 for x in rows if x["role"] == "reviewers" and x["tool"] == "Bash" and drives_browser(x["input"].get("command", ""), x.get("cwd")))
     return (f"Tokens: output {k(sum(out.values()))} (implementer {k(out['implementer'])}, reviewers "
             f"{k(out['reviewers'])}, controller {k(out['controller'])}"
             f"{' (the session also carries another run)' if carries else ''}), input {k(inp)} "
             f"({round(100 * reads / inp) if inp else 0}% cache reads), 1-hour cache writes {k(hour)}; "
-            f"reviewer browser calls {browser}; {share(rows, ix)}"), rows
+            f"reviewer browser calls {browser + script}{f' ({script} by script)' if script else ''}; {share(rows, ix)}"), rows
+
+
+DRIVERS = {"playwright", "puppeteer"}
+BROWSERS = re.compile(r"(?i)(chromium(-browser)?|(google-)?chrome(-stable)?|google chrome|firefox|webkit|minibrowser)")
+# an import statement at a line start or after a ";" (Python, or JS `import ... from`), or a require() anywhere
+IMPORTS = re.compile(r"(?m)(?:^|;)[ \t]*(?:(?:from|import)[ \t]+['\"]?@?(?:playwright|puppeteer)\b"
+                     r"|import\b[^;\n]*?\bfrom[ \t]*['\"]@?(?:playwright|puppeteer)\b)"
+                     r"|\brequire\(\s*['\"]@?(?:playwright|puppeteer)\b")
+LAUNCHERS = {"npx", "bunx", "pnpx", "pnpm", "yarn", "uvx", "npm", "uv"}
+STEPS = {"exec", "dlx", "run", "x"}                 # a launcher's own word before the program it runs
+VALUED = {"--with", "--from", "-p", "--package", "--python"}   # a launcher option whose value is the next word
+NO_BROWSER = {"install", "install-deps", "--version"}        # a driver call that starts no browser
+INTERP = re.compile(r"python[\d.]*|node|deno|bun")
+
+
+def heredocs(cmd):
+    """[(line, body), ...]: each heredoc's opening line and its body (no_heredocs' reading)."""
+    out, end = [], None
+    for line in cmd.split("\n"):
+        if end is not None:
+            if line.strip() == end:
+                end = None
+            else:
+                out[-1][1].append(line)
+            continue
+        m = HEREDOC.search(ARITH.sub("", line))
+        if m:
+            end = m.group(1)
+            out.append((line, []))
+    return [(line, "\n".join(body)) for line, body in out]
+
+
+def imports_driver(path):
+    """True when the regular file at an absolute path (its first 1 MB) imports a browser driver; an unreadable one, a
+    FIFO or a device (/dev/stdin) does not and is never opened."""
+    if not os.path.isfile(path):
+        return False
+    try:
+        with open(path, "rb") as f:
+            return bool(IMPORTS.search(f.read(1_000_000).decode(errors="replace")))
+    except OSError:
+        return False
+
+
+def program(part):
+    """(prog, words): the program a pipe part runs, past its launchers, an @version and `-m`."""
+    w, _ = words(part)
+    while w and os.path.basename(w[0]) in LAUNCHERS:
+        w = w[1:]
+        while w and (w[0].startswith("-") or w[0] in STEPS):
+            w = w[2:] if w[0] in VALUED else w[1:]
+    if not w:
+        return "", w
+    name = re.sub(r"(?<=.)@[^/@]*$", "", w[0])       # playwright@1.48, @playwright/test@1.48
+    prog = name if name.startswith("@") else os.path.basename(name)
+    if INTERP.fullmatch(prog) and "-m" in w:
+        w = w[w.index("-m") + 1:]                   # python -m playwright: the module is the program
+        prog = w[0] if w else ""
+    return prog, w
+
+
+def drives_browser(cmd, cwd=None):
+    """D12: a Bash command runs a browser driver: playwright or puppeteer as the program (also through npx, npm or pnpm
+    exec, pnpm dlx, uv run and the like, with an @version, or `-m`; never its install, install-deps or --version),
+    an inline script (`-c`, `-e`), a heredoc or a script file that imports one, or a browser binary with a headless
+    flag.
+    A relative script path is read against the last `cd` before it in the command, else against cwd (the transcript
+    line's); with neither, it is not read.
+    A `cd` inside a subshell `( )` holds up to the word that closes it.
+    shortcut: a cd through a variable (`cd "$D"`), `cd -`, `pushd` and `popd`, a subshell inside a subshell, a cd in
+    an earlier Bash call that the line's cwd does not show, and a script removed before the record are not read; a
+    `require('<driver>')` inside a string still counts (no parser that knows quotes; this run's real data: 6 such
+    calls, all from KISS's own detector tests); upgrade when a reviewer's count looks wrong (too low or too high)."""
+    for line, body in heredocs(cmd):                # an interpreter in the statement that feeds the heredoc
+        if IMPORTS.search(body) and any(INTERP.fullmatch(program(part)[0]) for st in statements(line)
+                                        if any("<<" in p for p in st) for part in st):
+            return True
+    here, before = cwd, None                        # before: (the folder outside an open subshell,)
+    for st in statements(cmd):
+        if st and st[0].lstrip().startswith("(") and before is None:
+            before, st = (here,), [st[0].lstrip()[1:]] + st[1:]
+        closes = bool(st) and before is not None and st[-1].rstrip().endswith(")")
+        if closes:
+            st = st[:-1] + [st[-1].rstrip()[:-1]]
+        cd, _ = words(st[0]) if st else ([], False)
+        if cd[:1] == ["cd"] and len(cd) == 2:       # cd <dir>: where a later relative script path is read
+            here = os.path.join(here or "", cd[1]) if here or os.path.isabs(cd[1]) else None
+        for part in st:
+            prog, w = program(part)
+            if not w:
+                continue
+            if prog in DRIVERS or prog.startswith("@playwright/"):
+                if not (w[1:2] and w[1] in NO_BROWSER):
+                    return True
+                continue
+            if INTERP.fullmatch(prog) and any(IMPORTS.search(x) for x in w[1:]):
+                return True
+            arg = next((x for x in w[1:] if not x.startswith("-")), "")
+            if INTERP.fullmatch(prog) and arg and (here or os.path.isabs(arg)) and imports_driver(os.path.join(here or "", arg)):
+                return True
+            if BROWSERS.fullmatch(prog) and any(x.lstrip("-").startswith("headless") for x in w[1:]):
+                return True
+        if closes:                                  # the subshell ends: its cd no longer holds
+            here, before = before[0], None
+    return False
 
 
 def measure(R, index=index):
@@ -544,7 +656,7 @@ def filled(R, line, now=time.time):
     except (OSError, ValueError):
         run = {}
     if isinstance(run, dict) and "START" in run:
-        waits = sum(run.get("WAITS", []))
+        waits = sum(run.get("WAITS", [])) + sum(run.get("PRE_WAITS", []))   # D10: the clock leaves out only WAITS
         fields.append((r"minutes \d+ of \d+(?: \(owner wait \d+ left out\))?",
                        f"minutes {round(prompt.elapsed(run, now) / 60)} of {prompt.budget(R) // 60} (owner wait {round(waits / 60)} left out)",
                        "R/run.json"))
@@ -584,7 +696,44 @@ def record(R, line, now=time.time):
     at = next((i for i, x in enumerate(rows) if x.startswith(mine)), len(rows))
     rows[at:at + 1] = [mine + full]
     whole(book, "\n".join(rows) + "\n")
+    sys.stdout.write(feedback().step(11, "kiss-harness", os.environ))   # D11: "" when the mode is off
     return full
+
+
+def feedback():
+    """rules/feedback.py, by path (its folder is no package): the feedback switch's one home."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("feedback", os.path.join(prompt.ROOT, "rules", "feedback.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def last(path):
+    """`--last`: the text of the transcript's last assistant message that holds text, its text blocks in order.
+    Claude Code writes each block of a message on its own line, under one message id."""
+    texts, error = {}, False                      # message id -> its text blocks, in file order
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:                # a line still being written
+                    continue
+                m = row.get("message") if isinstance(row, dict) and row.get("type") == "assistant" else None
+                if m is not None:
+                    error = row.get("isApiErrorMessage") is True
+                content = m.get("content") if isinstance(m, dict) else None
+                for b in content if isinstance(content, list) else []:
+                    if isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).strip():
+                        texts.setdefault(m.get("id"), []).append(b["text"])
+    except (OSError, UnicodeDecodeError) as e:
+        sys.exit(f"metrics.py --last: cannot read {path} ({type(e).__name__})")
+    if error:                                     # an earlier text would be a partial report: none is printed
+        sys.exit(f"metrics.py --last: the last assistant message is an API error: {path}")
+    if not texts:
+        sys.exit(f"metrics.py --last: no assistant text in {path}")
+    return "\n\n".join(list(texts.values())[-1])
 
 
 def whole(path, text):
@@ -715,6 +864,24 @@ def selftest():
         put(os.path.join(S4, "subagents", "agent-a11.jsonl"), [user("Read progress.md first"), said("m13", 1, 1, 0, 0)], "kiss:kiss-implementer", "f-1")
         assert sorted(os.path.basename(f) for f, _ in subagents(R)) == [f"agent-a{n}.jsonl" for n in (1, 11, 2, 5, 6)], subagents(R)
         os.remove(os.path.join(S4, "subagents", "agent-a11.jsonl"))
+    # fix round 4, F15: a prompt.py call on the run after a record reopens the window; the agents before it stay out
+    with tempfile.TemporaryDirectory() as C:
+        os.environ["CLAUDE_CONFIG_DIR"] = C
+        agent = ("Agent", {"prompt": "go"})
+        for run, tools_, agents_, want in (                    # each Agent call's subagent, named in call order
+                ("f15a", ["prompt", agent, "record", "prompt", agent], "AB", ["A", "B"]),
+                ("f15b", ["prompt", agent, "record", agent], "AC", ["A"]),
+                ("f15c", ["prompt", agent, "record", agent, "prompt", agent], "ACB", ["A", "B"])):
+            R5 = "/x/runs/" + run
+            S5 = os.path.join(C, "projects", "-x", run)
+            bash_ = {"prompt": ("Bash", f"python3 -I /h/prompt.py fix {R5} ROUND=1"), "record": ("Bash", f'python3 -I /h/metrics.py {R5} --record "Metrics: x"')}
+            put(S5 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[bash_.get(x, x) if isinstance(x, str) else x for x in tools_])])
+            names_ = iter(agents_)
+            for i, x in enumerate(tools_):
+                if x == agent:
+                    put(os.path.join(S5, "subagents", f"agent-{next(names_)}.jsonl"), [user(f"You are the implementer. R = {R5}")], "kiss:kiss-implementer", f"k-{i}")
+            got = sorted(os.path.basename(f)[6:-6] for f, _ in subagents(R5))
+            assert got == want, (run, got)
     bash = lambda cmd, done=False: call_kinds("Bash", {"command": cmd}, FAKE, done)
     for cmd, want in (('grep -n "a\\|b" notes.md', ["docs"]), ('grep -rn "two words" docs/', ["docs"]),
                       ("grep -n foo app.py 2>/dev/null", ["literal"]), ("grep -A 3 foo app.py", ["literal"]),
@@ -829,16 +996,16 @@ def selftest():
         b1 = os.path.join(S9, "subagents", "agent-b1.jsonl")
         tools = [("Bash", "grep -rn read src"), ("Read", {"file_path": "/w/app.py", "limit": 5}), ("Bash", "grep -rn 'def build' src"),
                  ("mcp__codegraph__codegraph_node", {"symbol": "read"}), ("Edit", {"file_path": "/w/app.py", "old_string": "a", "new_string": "b"})]
-        put(b1, [user("go"), said("b", 1, 1, 0, 0, tools=tools), {"type": "user", "message": {"role": "user", "content": [
+        put(b1, [user("go"), dict(said("b", 1, 1, 0, 0, tools=tools), cwd="/w"), {"type": "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "b-2", "content": "PreToolUse:Bash hook error: no"}]}}], "kiss:kiss-implementer", "k-1")
         calls = os.path.join(e, "calls.jsonl")
         record(e, "Metrics: subagents 1")
         rows = [json.loads(x) for x in open(calls)]
-        assert rows == [{"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn read src"}, "blocked": False},
-                        {"role": "implementer", "tool": "Read", "input": {"file_path": "/w/app.py"}, "blocked": False},
-                        {"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn 'def build' src"}, "blocked": True},
-                        {"role": "implementer", "tool": "mcp__codegraph__codegraph_node", "input": {}, "blocked": False},
-                        {"role": "implementer", "tool": "Edit", "input": {"file_path": "/w/app.py"}, "blocked": False}], rows
+        assert rows == [{"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn read src"}, "blocked": False, "cwd": "/w"},
+                        {"role": "implementer", "tool": "Read", "input": {"file_path": "/w/app.py"}, "blocked": False, "cwd": "/w"},
+                        {"role": "implementer", "tool": "Bash", "input": {"command": "grep -rn 'def build' src"}, "blocked": True, "cwd": "/w"},
+                        {"role": "implementer", "tool": "mcp__codegraph__codegraph_node", "input": {}, "blocked": False, "cwd": "/w"},
+                        {"role": "implementer", "tool": "Edit", "input": {"file_path": "/w/app.py"}, "blocked": False, "cwd": "/w"}], rows
         live = "CodeGraph share" + measure(e, index=FAKE).split("; CodeGraph share")[1]
         assert live == "CodeGraph share (v2) 0.33 (CodeGraph 1, of it seed scripts 0; symbol searches 1; code reads 1; apart: literal searches 0, greps after a pipe 0, on docs or data 0, counts 0, blocked 1)", live
         os.rename(C2, C2 + "-gone")                                         # the transcripts are gone: calls.jsonl measures
@@ -899,6 +1066,28 @@ def selftest():
         with contextlib.redirect_stderr(io.StringIO()):
             got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
         assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 90 of 380 (owner wait 30 left out); "), got
+        with open(os.path.join(f_, "run.json"), "w") as f:                  # D10: the owner wait adds the waits before START
+            json.dump({"W": W, "START": 1_000_000, "WAITS": [600, 1200], "PRE_WAITS": [600], "BUDGET": 22800}, f)
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
+        assert got.startswith("Metrics: subagents 3, fix rounds 0, rechecks 0, headless sessions 0, minutes 90 of 380 (owner wait 40 left out); "), got
+        # D11: --record prints the harness's feedback step (rules/feedback.py, step 11) after the line, only when the mode is on
+        step11 = subprocess.run([sys.executable, "-I", os.path.join(prompt.ROOT, "rules", "feedback.py"), "11", "kiss-harness"],
+                                env=dict(os.environ, KISS_FEEDBACK="1"), capture_output=True, text=True).stdout
+        assert step11.startswith("11. **KISS feedback**"), step11[:200]
+        mode = os.environ.pop("KISS_FEEDBACK", None)                         # the owner's own switch, put back after
+        try:
+            for value, extra in (("1", step11), (None, ""), ("", ""), ("0", "")):
+                if value is not None:
+                    os.environ["KISS_FEEDBACK"] = value
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                    got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
+                assert out.getvalue() == got + "\n" + extra, (value, out.getvalue()[-300:])
+                os.environ.pop("KISS_FEEDBACK", None)
+        finally:
+            if mode is not None:
+                os.environ["KISS_FEEDBACK"] = mode
     # D10, D20, D21: a Code Mode session. Each call inside a REPL script is its own assistant entry (isVirtual, a uuid
     # message id, a repl_ tool id, 0 tokens), copied from a real Code Mode transcript (Claude Code 2.1.333, 1 Dec);
     # the REPL entry carries the tokens. The subagent's meta toolUseId is the virtual Agent entry's id.
@@ -936,12 +1125,130 @@ def selftest():
                        "symbol searches 0; code reads 0; apart: literal searches 1, greps after a pipe 0, on docs or data 0, "
                        "counts 0, blocked 0)"), got
         assert call_kinds("REPL", {"code": code}, FAKE) == [], "the REPL wrapper is in no class"
+    # D12: a reviewer's Bash call that runs a browser driver counts as a browser call, by script
+    R10 = "/x/runs/r10"
+    with tempfile.TemporaryDirectory() as C:
+        os.environ["CLAUDE_CONFIG_DIR"] = C
+        S = os.path.join(C, "projects", "-x", "s1")
+        put(S + ".jsonl", [said("c", 1, 1, 0, 0, tools=[("Bash", f"python3 -I /h/prompt.py start {R10} W=/w"), ("Agent", {}), ("Agent", {})])])
+        put(os.path.join(S, "subagents", "agent-b1.jsonl"), [user(f"You are the reviewer of {R10}"), said("r", 1, 1, 0, 0, tools=[
+            ("Bash", "cd /s/clone && npx playwright screenshot http://127.0.0.1:8000/ /s/shot.png"),
+            ("Bash", 'python3 -c "from playwright.sync_api import sync_playwright; print(1)"'),
+            ("Bash", "chromium --headless --screenshot=/s/a.png http://127.0.0.1:8000/"),
+            ("Bash", "grep -n playwright README.md"), ("Bash", "chromium --version"), (browser + "click", {})])],
+            "kiss:kiss-reviewer", "c-1")
+        put(os.path.join(S, "subagents", "agent-b2.jsonl"), [user(f"You are the implementer. R = {R10}"), said("i", 1, 1, 0, 0, tools=[
+            ("Bash", "npx playwright test")])], "kiss:kiss-implementer", "c-2")
+        got = tokens(R10, index=FAKE)
+        assert "; reviewer browser calls 4 (3 by script); " in got, got
+    # fix round 1, F3 and F4: the launchers' other forms count once each; a driver call that drives no browser does not
+    for cmd, want in (('uv run --with playwright python -c "from playwright.sync_api import sync_playwright"', True),
+                      ("npx -y playwright@1.48 screenshot x a.png", True), ("pnpm exec playwright screenshot x a.png", True),
+                      ("npm exec playwright screenshot x a.png", True), ("pnpm dlx playwright screenshot x a.png", True),
+                      ("npx playwright --version", False), ("npx playwright install chromium", False),
+                      ("npx playwright install-deps", False), ("python3 -m playwright install chromium", False),
+                      ("npx playwright screenshot http://127.0.0.1:8000/ /s/shot.png", True), ("playwright test", True),
+                      ('python3 -c "from playwright.sync_api import sync_playwright; print(1)"', True),
+                      ("python3 -m playwright codegen x", True), ("npx @playwright/test@1.48 test", True),
+                      ("chromium --headless --screenshot=/s/a.png http://127.0.0.1:8000/", True),
+                      ("grep -n playwright README.md", False), ("chromium --version", False), ("npm run build", False),
+                      ('uv run --with playwright python -c "print(1)"', False)):   # --with's value is no program
+        assert drives_browser(cmd) == want, (cmd, want)
+    # fix round 2, F12: an interpreter fed a heredoc, or given an absolute path, counts when that script imports a driver
+    with tempfile.TemporaryDirectory() as t:
+        uses, plain = os.path.join(t, "uses.py"), os.path.join(t, "plain.js")
+        for f, body in ((uses, "from playwright.sync_api import sync_playwright\n"), (plain, "console.log(1)\n")):
+            with open(f, "w") as fh:
+                fh.write(body)
+        for cmd, want in (("python3 - <<'EOF'\nfrom playwright.sync_api import sync_playwright\nEOF", True),
+                          ("cd /s && node <<EOF\nconst p = require(PW)\nEOF\necho done".replace("PW", "'playwright'"), True),   # PW: F20
+                          ("python3 - <<'EOF'\nprint(1)\nEOF", False),
+                          ("cat > /x.py <<'EOF'\nfrom playwright.sync_api import sync_playwright\nEOF", False),
+                          ("python3 - <<'EOF'\nprint(1)\nEOF\ncat <<'X'\nimport playwright\nX", False),   # each heredoc its own
+                          (f"python3 {uses}", True), (f"uv run python -u {uses} --port 1", True), (f"node {plain}", False),
+                          (f"python3 {t}/gone.py", False), ("python3 uses.py", False), (f"python3 {t}", False),   # a folder
+                          (f"cat {uses}", False), ("python3 -V && cat <<'X'\nimport playwright\nX", False)):
+            here = os.getcwd()
+            os.chdir(t)                             # "python3 uses.py" names a file that exists, by a relative path
+            try:
+                assert drives_browser(cmd) == want, (cmd, want)
+            finally:
+                os.chdir(here)
+        # fix round 4, F17: a relative script path is read against the last `cd` before it, else the row's cwd
+        os.makedirs(os.path.join(t, "sub"))
+        for d, body in ((t, "import playwright\n"), (os.path.join(t, "sub"), "const p = require(PW)\n".replace("PW", "'puppeteer'"))):
+            with open(os.path.join(d, "rel.py"), "w") as fh:
+                fh.write(body)
+        for cmd, cwd, want in (("python3 rel.py", t, True), ("python3 plain.js", t, False), (f"cd {t} && python3 rel.py", "/", True),
+                               ("cd sub && python3 rel.py", t, True), ("cd sub && node ../plain.js", t, False),
+                               ("python3 rel.py", None, False), ("python3 rel.py", "/", False)):
+            assert drives_browser(cmd, cwd) == want, (cmd, cwd, want)
+        # fix round 5, F18: a cd inside a subshell holds only up to the word that closes it
+        os.makedirs(os.path.join(t, "a"))
+        for d, body in ((os.path.join(t, "a"), "from playwright.sync_api import sync_playwright\n"), (t, "print(1)\n")):
+            with open(os.path.join(d, "s.py"), "w") as fh:
+                fh.write(body)
+        for cmd, want in (("(cd a && python3 s.py)", True), ("( cd a && python3 s.py )", True), ("(cd a && true); python3 s.py", False),
+                          ("(cd a); python3 a/s.py", True), ("cd a; cd .. && python3 a/s.py", True), ("cd /nope && python3 s.py", False),
+                          ("python3 -m pytest s.py", False), ("cd a && python3 s.py", True), ("python3 s.py", False)):
+            assert drives_browser(cmd, t) == want, (cmd, want)
+        # fix round 7, F20: an import statement counts (a line start or a ";"), a text that names one does not;
+        # this file names the import only in strings, so its own selftest is no browser call
+        for cmd, want in ((f"python3 {shlex.quote(os.path.abspath(__file__))} --selftest", False),
+                          ("python3 -c 'open(\"x\",\"w\").write(\"import playwright\\n\")'", False),
+                          ('python3 -c "import asyncio;" " from playwright.async_api import async_playwright"'.replace('" "', ""), True),
+                          ('python3 -c "from playwright.sync_api import sync_playwright"', True),
+                          ("python3 - <<'EOF'\nwith open('x') as f:\n    from playwright.sync_api import sync_playwright\nEOF", True),
+                          ("node -e \"const { chromium } = require(PW)\"".replace("PW", "'playwright'"), True),
+                          ("node -e \"import { chromium } from 'playwright'\"", True),
+                          ("node -e \"const s = 'import { chromium } from playwright'\"", False)):
+            assert drives_browser(cmd) == want, (cmd, want)
+        # fix round 3, F14: only a regular file is read; a FIFO or a device is never opened (a child with a bound: no hang)
+        fifo = os.path.join(t, "fifo")
+        os.mkfifo(fifo)
+        for cmd in (f"python3 {fifo}", "python3 /dev/stdin <<'EOF'\nprint(1)\nEOF"):
+            code = f"import sys; sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r}); import metrics; print(metrics.drives_browser({cmd!r}))"
+            try:
+                p = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                raise AssertionError((cmd, "opened, no answer in 10 s"))
+            assert p.stdout == "False\n", (cmd, p.stdout, p.stderr)
+    # D6: --last. The lines copy the form of a real subagent transcript (Claude Code 2.1.336): each content block of one
+    # message on its own line under one message id, a thinking block apart, and the api-request-blob lines it also writes
+    with tempfile.TemporaryDirectory() as t:
+        def block(mid, *blocks):
+            return {"parentUuid": "u0", "isSidechain": True, "agentId": "a1", "type": "assistant", "uuid": "u-" + mid,
+                    "timestamp": "2026-12-04T09:00:00.000Z", "message": {"id": mid, "role": "assistant", "content": list(blocks)}}
+        text = lambda s: {"type": "text", "text": s}
+        call = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "ls"}}
+        path = os.path.join(t, "agent-a1.jsonl")
+
+        def last_of(rows, at=path):
+            put(path, rows)
+            return subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--last", at], capture_output=True, text=True)
+        rows = [user("go"), block("msg_1", text("EARLY")), block("msg_2", {"type": "thinking", "thinking": "hm"}),
+                block("msg_2", text("FIRST PART")), block("msg_2", text("SECOND PART")),
+                {"type": "api-request-blob", "agentId": "a1", "message": {"role": "assistant", "content": [text("BLOB")]}}]
+        for case in (rows, rows + [block("msg_3", call), {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_1", "content": "x"}]}}]):   # a last line with only a tool call
+            p = last_of(case)
+            assert p.returncode == 0 and p.stdout == "FIRST PART\n\nSECOND PART\n", (p.stdout, p.stderr)
+        api_error = dict(block("0a1b2c3d-made-up", text("API Error: a made-up error text")), error="made_up_error", isApiErrorMessage=True,
+                         apiErrorStatus=400, apiErrorType="invalid_request_error")      # the keys of a real API error line
+        api_error["message"]["model"] = "<synthetic>"
+        p = last_of(rows + [api_error])                     # fix round 1, F8: an API error is never saved as a review
+        assert p.returncode != 0 and p.stdout == "" and "the last assistant message is an API error: " + path in p.stderr, (p.stdout, p.stderr)
+        for case, at in (([user("go"), block("msg_3", call)], path), (rows, os.path.join(t, "gone.jsonl")), (rows, t)):
+            p = last_of(case, at)                                             # no assistant text, no file, a folder
+            assert p.returncode != 0 and p.stdout == "" and at in p.stderr, (at, p.stdout, p.stderr)
     print("metrics selftest ok")
 
 
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if len(argv) == 3 and argv[1] == "--last":
+        return print(last(argv[2]))
     if len(argv) == 3 and argv[2] == "--context":
         return print(context(argv[1]))
     if len(argv) == 4 and argv[2] == "--record":

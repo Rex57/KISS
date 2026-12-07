@@ -43,7 +43,9 @@ when no decision is open.
      installed, else call the Skill tool with `mattpocock-skills:research` yourself, in this session: it starts its
      own background agent (no subagent starts another). Its findings go into the decision file; copy a worker's long
      answer from its report file into the decision file with a command, not through your context. The owner
-     confirms what they decide.
+     confirms what they decide. A decision whose rule deletes or blocks data by matching an outside list closes
+     only after a whole-list check: show the owner the names it acts on that are plain words, session or login
+     names, or opt-out records.
    - `prototype`: call `mattpocock-skills:prototype` for a cheap, throwaway thing the owner can try (a state
      model, a UI), in the scratch folder or on a branch that is never merged; the owner decides from it.
    - `grilling`: `mattpocock-skills:grilling` and `mattpocock-skills:domain-modeling` with the owner. Only the owner

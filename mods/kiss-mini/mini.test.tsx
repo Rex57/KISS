@@ -2082,3 +2082,46 @@ test('WAITING: the owner\'s answer from the pane resumes the same worker in the 
   expect(entry(w, ID)).toMatchObject({ state: 'working', agentId: 'w1', worktree, branch })
   expect(removes(w)).toEqual([])
 })
+
+const UNLINKED = 'this worker is not linked to its task: answer through the session that sent it, or Discard'
+for (const [name, linked, wait] of [['an unlinked waiting task shows the hint and no answer box', false, undefined],
+  ['a linked waiting task shows the answer box and no hint', true, undefined],
+  ['a permission wait shows its own line, no hint and no answer box', true, 'permission'],
+  ['an unlinked permission wait shows its own line, no hint and no answer box', false, 'permission']] as const) {
+  test(`WAITING (7.2): ${name}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true, WAITING)
+    if (!linked) delete entry(w, ID).agentId
+    if (wait) entry(w, ID).wait = wait
+    await w.clock.advance(5_000)                     // the pane draws the ledger, which the next pass refreshes from the store
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const hint = await ui.find({ type: 'Text', text: /not linked/ })
+    expect(hint?.text).toBe(!linked && !wait ? UNLINKED : undefined)
+    expect((await ui.find({ key: `answer-${ID}` })) !== undefined).toBe(linked && !wait)
+    expect((await ui.find({ type: 'Text', text: /waits for a permission in the host session/ })) !== undefined).toBe(!!wait)
+    await ui.unmount()
+  })
+}
+
+test('WAITING (7.1): a hand-off whose brief starts with its own "# Mini task" line links its worker at the first turn, and its waiting report shows the answer box', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: `# Mini task 1101-090000: add subtracts\n${HANDOFF_BRIEF}`, base: 'kiss-run', return: true })
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' })
+  expect(w.spawned[0]?.prompt.split('\n').filter(l => l.startsWith('# Mini task'))).toEqual([`# Mini task ${ID}: add subtracts`, '# Mini task 1101-090000: add subtracts'])
+  delete entry(w, ID).agentId                      // the link must come from the first turn, not the spawn's answer
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  expect(entry(w, ID).agentId).toBe('w1')
+  await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: WAITING, durationMs: 1000, isAborted: false, turnId: 't1' })
+  expect(entry(w, ID).state).toBe('waiting for you')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `answer-${ID}` })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /not linked/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a hand-off brief gets its Kind line second, after the task-id line, as the owner\'s form does (fix round 1, F2)', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, false)
+  expect(w.spawned[0]?.prompt.split('\n').slice(0, 2)).toEqual([`# Mini task ${ID}: add subtracts`, 'Kind: bug'])
+})

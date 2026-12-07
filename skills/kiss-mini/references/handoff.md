@@ -16,6 +16,8 @@ the task ends.
 
 ## The brief (at most 1,500 characters)
 
+With the mod, the brief holds only the lines from `Summary:` on: the mod writes the task-id, Kind, Checkout, Task folder, Return and Rules lines itself.
+
 ```markdown
 # Mini task <id>: <title>
 Kind: code | bug | question | watch
@@ -94,7 +96,8 @@ skill when it is installed: a draft pull request takes it as its body.
    auto mode review the command again. A code or bug worker's Monitor is denied (its shell command would start
    outside the worktree): use Bash. A question task changes no file in the checkout: it runs in the owner's own working tree, read-only by this rule;
    the mod denies only Edit, Write and NotebookEdit and turns off the Python and pytest caches, so a Bash command can
-   still write there.
+   still write there. A file the task makes for the main checkout's git-ignored folder (such as `.kiss/`) is made in
+   the worktree's same folder, with paths that name the main checkout; the receiver copies it over after the merge.
 4. **Conduct:** ask one concrete question at a time. Stop at a design choice and ask it. Mark a draft as unfinished.
 5. **Progress:** when the `mcp__kiss__progress` tool is there, call it with `step` n of `total` m as you start each
    step of your plan.
@@ -106,7 +109,8 @@ skill when it is installed: a draft pull request takes it as its body.
    a check you did not run, or ran on less than its scope, is named in the Summary, and the state is `failed`.
    A worker that ends `waiting for you` keeps its worktree and branch until the owner answers or closes the task
    (Discard): the mod's passes never remove them before that, and its message to the receiver adds an `Answer:` line
-   (the owner answers in the /kiss-mini pane). Without the mod, the receiver's redo worker gets the
+   (the owner answers in the /kiss-mini pane). When the owner's answer needs no more work, the sender delivers the
+   branch on the owner's word, then the owner presses Discard to close the task. Without the mod, the receiver's redo worker gets the
    same worktree and branch, and nothing removes them first.
 
 ## Credit

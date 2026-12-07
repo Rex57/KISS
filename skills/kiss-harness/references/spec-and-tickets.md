@@ -69,6 +69,8 @@ Write `R/spec.md` from `templates/spec.md`. Read the code first, and use the pro
   - A deploy ticket: one line through the built artifact, not the source.
   - A ticket whose caller has a timeout: name that timeout as a time window.
   - A line that measures a total (a count, a score) also names what must not get worse item by item.
+  - A line that ties a count to an existing list's count reads that list's selection first, and names each item the
+    list includes that the line excludes.
   - A text the user sees (a message, a warning) is copied word for word from its decision.
   - A ticket that changes when or where a rule runs puts each reader of that rule (from `codegraph callers`) in
     `symbols`, and its spec names the rule each reader keeps.

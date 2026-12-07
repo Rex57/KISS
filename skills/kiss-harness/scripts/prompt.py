@@ -43,7 +43,7 @@ T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
 START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP", "BUDGET"}
-WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause), after `start`"
+WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause); before `start` it goes to PRE_WAITS"
 BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
 # implementer.md's steps that hold for a fix too (CodeGraph, the build and test rules, the checks); its others are per ticket
 HANDOFF_STEPS = ("2", "3", "4")
@@ -165,7 +165,7 @@ def start(R, values, root=ROOT, now=time.time):
     except (OSError, ValueError):
         old = {}
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
-    kept = {"BUDGET": old["BUDGET"]} if "BUDGET" in old else {}
+    kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
     out = [f"wrote {os.path.join(R, 'run.json')}: {', '.join(sorted(values))}, VERSION {v}"]
     try:
@@ -188,11 +188,10 @@ def wait(R, args):
             run = json.load(f)
     except (OSError, ValueError):
         run = {}
-    if "START" not in run:
-        sys.exit(f"no start time in {path}: run `prompt.py start` first; usage: {WAIT_FORM}")
-    run["WAITS"] = run.get("WAITS", []) + [int(args[0])]
+    key = "WAITS" if "START" in run else "PRE_WAITS"     # D10: a wait before START is already outside the clock
+    run[key] = run.get(key, []) + [int(args[0])]
     save(R, run)
-    return f"recorded a wait of {args[0]}s in {path}: {sum(run['WAITS'])}s of owner waits in all"
+    return f"recorded a wait of {args[0]}s in {path} ({key}): {sum(run.get('WAITS', [])) + sum(run.get('PRE_WAITS', []))}s of owner waits in all"
 
 
 def set_budget(R, args):
@@ -340,6 +339,37 @@ def selftest():
         assert "a1..b2" in loop["recheck"] and "abc..def" in rv and "start it on port 1" in rv
         assert "HEAD" in stops("reviewer", R), "a value missing from both stops with its name"
         assert "missing ROUND" in stops("fix", R) and "review-2.md" in stops("severity", R, "ROUND=2")
+        for name, body in (("review-t1.md", "REVIEW-T1"), ("fix-t1.md", "FIX-T1"), ("answer-t1.md", "ANSWER-T1")):
+            with open(os.path.join(R, name), "w") as f:    # a risky ticket's solo review: ROUND=t<n> (feedback 1.1)
+                f.write(body)
+        solo = {"severity": run("severity", R, "ROUND=t1"), "fix": run("fix", R, "ROUND=t1"),
+                "recheck": run("recheck", R, "ROUND=t1", "FIX_BASE=a1", "FIX_HEAD=b2")}
+        assert "REVIEW-T1" in solo["severity"] and os.path.join(R, "sort-t1.json") in solo["severity"], solo["severity"]
+        assert "FIX-T1" in solo["fix"], solo["fix"]
+        assert "ANSWER-T1" in solo["recheck"] and "review-t2" not in solo["recheck"], solo["recheck"]
+        for text, want in ((loop["recheck"], "1"), (solo["recheck"], "t1")):   # fix round 1, F5: valid JSON for every ROUND
+            form = next(x for x in text.splitlines() if x.startswith('{"round"'))
+            assert json.loads(form)["round"] == want, form
+        printed = {f"{s} {n}": t for n, d in (("1", loop), ("t1", solo)) for s, t in d.items()}   # look back L1 (F13)
+        printed.update({"implementer": out, "reviewer": rv})
+        with open(os.path.join(R, "tickets.json"), "w") as f:        # the handoff reads each ticket's passes
+            json.dump([{"id": f"T-{i}", "title": "a ticket", "passes": i < 10} for i in range(11)], f)
+        for n in ("1", "t1"):
+            printed[f"handoff implementer {n}"] = run("handoff", R, "ROUND=" + n, "ROLE=implementer")
+            printed[f"handoff reviewer {n}"] = run("handoff", R, "ROUND=" + n, "ROLE=reviewer", "FIX_BASE=a1", "FIX_HEAD=b2")
+        seen = {}
+        for step, text in printed.items():          # every printed JSON form parses once its placeholders are rewritten
+            for line in (x.lstrip() for x in text.splitlines()):      # severity.md's form is indented
+                if line.startswith(('{"', '- {"')):
+                    form = re.sub(r'("[^"]*")(?: \| "[^"]*")+', r"\1", line.removeprefix("- "))   # "A" | "B": the first
+                    try:
+                        json.loads(re.sub(r"\[<[^\]]*>\]", "[]", form))                      # [<...>]: an empty list
+                    except ValueError:
+                        raise AssertionError((step, line))
+                    seen[step] = seen.get(step, 0) + 1
+        assert seen["reviewer"] == 4, seen          # reviewer.md: the finding form, its two `- {"` examples, the answer form
+        assert set(seen) >= {"implementer", "reviewer", "fix 1", "fix t1", "recheck 1", "recheck t1", "handoff implementer 1",
+                        "handoff reviewer t1", "severity 1", "severity t1"}, seen
         sv = loop["severity"]
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
         start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
@@ -443,7 +473,7 @@ def selftest():
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == want, (manifest, o)
             assert (e == "") == (manifest is None), ("no manifest: no newer-version line", manifest, e)
     for rule in ("break it in a scratch copy under /s", "see it fail, and keep the code in W unbroken",
-                 "a time bound is only a backstop", "at least 2 times the slowest time the run saw",
+                 "a time bound is only a backstop", "at least 2 times the slowest time seen of the event it bounds (the test records that time; never a whole-test time)",
                  "run every acceptance line not marked `(reviewer)`", "goes into a `Reviewer checks:` line"):
         assert out.count(rule) == 1, ("the guard, clock and acceptance rules appear once", rule)
     ends = [out.index(w) for w in ("`Mutants:` (each new guard", "`Reviewer checks:` (each acceptance line", "`Skipped:` what", "`Risk:` any risk")]
@@ -495,11 +525,23 @@ def selftest():
             except SystemExit as x:
                 return str(x)
             raise AssertionError(f"must stop: {argv}")
-        assert "wait R <seconds>" in refused("wait", R, "120"), "a wait before start"
-        assert not os.path.exists(os.path.join(R, "run.json"))
+        run_json = os.path.join(R, "run.json")
+        for bad in ("abc", "-5", ""):                                        # before start too: the usage, no file
+            assert "wait R <seconds>" in refused("wait", R, bad) and not os.path.exists(run_json), bad
+        at("wait", R, "60")                                                  # D10: a wait before start, no run.json
+        assert json.load(open(run_json)) == {"PRE_WAITS": [60]}, open(run_json).read()
+        pre = open(run_json).read()
+        assert "wait R <seconds>" in refused("wait", R, "abc") and open(run_json).read() == pre, "a bad wait before start"
+        with tempfile.TemporaryDirectory() as R2:                            # a run.json with no START
+            with open(os.path.join(R2, "run.json"), "w") as f:
+                json.dump({"W": "/w"}, f)
+            at("wait", R2, "60")
+            assert json.load(open(os.path.join(R2, "run.json"))) == {"W": "/w", "PRE_WAITS": [60]}
         at("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)
+        assert json.load(open(run_json))["PRE_WAITS"] == [60] and "START" in json.load(open(run_json)), "start keeps PRE_WAITS"
         at("wait", R, "120")
         at("wait", R, "120")
+        assert json.load(open(run_json))["WAITS"] == [120, 120] and json.load(open(run_json))["PRE_WAITS"] == [60]
         clock[0] += 1000
         assert "Time: elapsed 760s of a 7800s budget." in at("implementer", R), "1,000 s on, two waits of 120 s"
         assert "Time: elapsed 5s of a 7800s budget." in at("implementer", R, "ELAPSED=5"), "a call value wins"
@@ -510,6 +552,7 @@ def selftest():
         assert "wait R <seconds>" in refused("wait", R), "no seconds"
         at("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)          # a second start keeps the start and the waits
         assert "Time: elapsed 760s of" in at("reviewer", R, "HEAD=h"), "start again: the clock goes on"
+        assert json.load(open(run_json))["PRE_WAITS"] == [60], "a second start keeps PRE_WAITS"
         try:                                                                 # a write interrupted before it lands
             save(R, {"START": 1, "WAITS": [object()]})
             raise AssertionError("an unwritable value must fail")
@@ -535,6 +578,10 @@ def selftest():
         for text in (fix2, ho):                     # F16: the commit step in the fix prompt, which the handoff ends with
             assert "callcheck.py" in text and "explicit path" in text and "as before" not in text, text
         assert "missing ROUND" in refused("handoff", R) and "fix-3.md" in refused("handoff", R, "ROUND=3")
+        with open(os.path.join(R, "fix-t1.md"), "w") as f:               # a solo review's round: ROUND=t1
+            f.write("FIX-T1")
+        ht = at("handoff", R, "ROUND=t1")
+        assert "fix round t1" in ht and "FIX-T1" in ht and os.path.join(R, "fix-t2.md") in refused("handoff", R, "ROUND=t2"), ht[:300]
         assert "continue:" not in ho and at("handoff", R, "ROUND=2", "ROLE=implementer") == ho, "ROLE defaults to implementer"
         for bad in ("ROLE=tester", "ROLE=", "ROLE=Reviewer"):
             assert refused("handoff", R, "ROUND=2", bad) == __doc__, bad

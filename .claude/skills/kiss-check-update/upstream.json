@@ -36,6 +36,10 @@
         {
           "skill": "research",
           "path": "skills/engineering/research/SKILL.md"
+        },
+        {
+          "skill": "writing-for-agents",
+          "path": "skills/productivity/writing-for-agents/SKILL.md"
         }
       ],
       "files": [
@@ -147,7 +151,7 @@
       "package": "@colbymchenry/codegraph",
       "github": "colbymchenry/codegraph",
       "tool": "codegraph",
-      "version": "1.6.6",
+      "version": "1.6.7",
       "commands": {
         "explore": [
           "-p"
@@ -185,7 +189,7 @@
     },
     {
       "name": "claude-code-mods",
-      "build": "2.1.332"
+      "build": "2.1.337"
     }
   ]
 }

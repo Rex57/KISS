@@ -13,7 +13,8 @@ The kind of a page comes from its path, so a script and a person read it the sam
   history  under a history folder (archive/): not checked
   record   a path part starts with a date (YYYY-MM-DD): kept as written, linked from an index
   log      listed in CONFIG["logs"]: append-only, old entries keep their words
-  agent    an agent or tool file (CLAUDE.md, .claude/...): links and names checked only
+  agent    an agent or tool file (CLAUDE.md, .claude/...): links and names checked, and the size of
+           CLAUDE.md, AGENTS.md and GEMINI.md (a warning over CONFIG agent_lines lines or 32 KiB)
   living   everything else: kept true, has a status line, linked from the map
 """
 import ast, datetime, fnmatch, hashlib, os, re, subprocess, sys, tempfile, urllib.parse
@@ -28,6 +29,7 @@ CONFIG = {
     "glossary": "docs/reference/glossary.md",   # its table with an "Old names" column feeds the names check
     "ignore": ["*node_modules/*"],
     "stale_days": 120,                   # a living page not reviewed for this long is a warning
+    "agent_lines": 200,                  # CLAUDE.md, AGENTS.md or GEMINI.md longer than this is a warning
 }
 
 TEST_CONFIG = dict(                       # the selftest's own, in keyword form: no edit of CONFIG can match it
@@ -228,6 +230,14 @@ def check(repo, config=CONFIG, today=None):
             fail.append(("copy", p, "same bytes as %s" % seen[h]))
         seen.setdefault(h, p)
 
+    bound = config.get("agent_lines", 200)               # an old project copy's CONFIG has no such key
+    for p, k in kinds.items():                           # every agent session loads these files whole
+        if k == "agent" and os.path.basename(p) in ("CLAUDE.md", "AGENTS.md", "GEMINI.md"):
+            n, size = len(text[p].splitlines()), os.path.getsize(os.path.join(repo, p))
+            if n > bound or size > 32768:
+                warn.append(("size", p, "%d lines, %d bytes: over %d lines or 32768 bytes; move the longest part "
+                                        "to its docs home" % (n, size, bound)))
+
     counts = {k: sum(1 for v in kinds.values() if v == k) for k in ("living", "log", "agent", "record", "history")}
     return fail, warn, counts
 
@@ -292,6 +302,18 @@ def selftest(copy=True):
     assert not fail, fail                                # a link to a folder indexes its README
     _, warn, _ = run(dict(clean, **{"docs/a.md": clean["docs/a.md"].replace("2026-11-01", "2026-01-01")}))
     assert [c for c, _, _ in warn] == ["stale"], warn
+    def sizes(files, **cfg):                          # the size warnings only
+        return [d for c, _, d in run(dict(clean, **files), **cfg)[1] if c == "size"]
+    agents = dict(agent_files=["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".claude/*"])
+    fail, warn, _ = run(dict(clean, **{"CLAUDE.md": "x\n" * 201}))     # TEST_CONFIG has no agent_lines: 200
+    assert not fail and [c for c, _, _ in warn] == ["size"], (fail, warn)
+    assert "201 lines, 402 bytes" in warn[0][2], warn
+    assert sizes({"CLAUDE.md": "x\n" * 200}) == []
+    assert len(sizes({"AGENTS.md": ("y" * 220 + "\n") * 150}, **agents)) == 1   # 150 lines, 33,150 bytes
+    assert sizes({"CLAUDE.md": "x" * 32767 + "\n"}) == [] and len(sizes({"CLAUDE.md": "x" * 32768 + "\n"})) == 1
+    assert len(sizes({"GEMINI.md": "z\n" * 201}, **agents)) == 1
+    assert sizes({".claude/notes.md": "w\n" * 300}, **agents) == []
+    assert sizes({"CLAUDE.md": "x\n" * 240}, agent_lines=250) == [] and len(sizes({"CLAUDE.md": "x\n" * 251}, agent_lines=250)) == 1
     fail, _, _ = run(dict(clean, **{"CLAUDE.md": "# Agent\nThe V1 console.\n"}))
     assert any(c == "name" and p == "CLAUDE.md" for c, p, _ in fail), fail
     fail, _, _ = run(dict(clean, **{"CLAUDE.md": "# Agent\nThe V2 framework, and V2-Next.\n"}))
