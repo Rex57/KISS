@@ -9,15 +9,15 @@ instruction.
 In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeeping/standard.md), "Layout" and
 "Where a new page goes"); the repo's docs map wins when it names another home.
 
-| Page | Home | Written as |
+| Page | Its entry in the standard | Written as |
 |---|---|---|
-| The FSD, as the product is now | `docs/reference/<product>-fsd.md` | [templates/fsd.md](../templates/fsd.md), living |
-| How the parts fit, and the code map | `ARCHITECTURE.md` | from the code |
-| The interface spec (routes, commands, public API) | `docs/reference/<slug>.md` | from the code; a source file such as an OpenAPI file is linked, not copied |
-| The data reference (stores, tables, migrations) | `docs/reference/<slug>.md` | from the code and the migrations |
-| The decision log | `docs/decisions.md` | a proposal: every entry inferred |
-| The rules that must hold | `SPEC.md` | a proposal: every entry inferred |
-| Who owns what | `OWNERS.md` | a proposal: every entry inferred (a CODEOWNERS file is its evidence) |
+| The FSD, as the product is now | "Where a new page goes": the functional specification of the product | [templates/fsd.md](../templates/fsd.md), living |
+| How the parts fit, and the code map | "Layout": `ARCHITECTURE.md` | from the code |
+| The interface spec (routes, commands, public API) | "Where a new page goes": the reference of one thing | from the code; a source file such as an OpenAPI file is linked, not copied |
+| The data reference (stores, tables, migrations) | "Where a new page goes": the reference of one thing | from the code and the migrations |
+| The decision log | "Layout": `docs/decisions.md` | a proposal: every entry inferred |
+| The rules that must hold | "Layout": `SPEC.md` | a proposal: every entry inferred |
+| Who owns what | "Layout": `OWNERS.md` | a proposal: every entry inferred (a CODEOWNERS file is its evidence) |
 
 ## Evidence and marks
 

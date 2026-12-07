@@ -60,7 +60,7 @@ The files of one change share their IDs (REQ-n, KEEP-n).
 1. When a kiss-system-design brief exists (`.kiss/design/<name>/brief.md`), start from it: copy its facts in,
    never link it (it is git-ignored). Else ask the owner in rounds, each question with your recommended answer: the
    problem and its cost, who has it, what it must do, the non-goals, how success is measured.
-2. Write `docs/design/YYYY-MM-DD-<name>-brief.md` by [templates/brief.md](templates/brief.md): each thing it must do a
+2. Write the brief at its home (Homes) by [templates/brief.md](templates/brief.md): each thing it must do a
    `REQ-n` line, and each acceptance criterion written like a test (given, when, then) under its REQ ID.
 3. Show the owner the page and fix what they correct.
 
@@ -105,7 +105,7 @@ Else:
    product. A design never adds a new REQ or KEEP ID. With no fsd for the change, ask once whether to run
    `fsd <name>` first; on no, name in the design the living FSD's IDs the change touches.
 2. Ask the owner in rounds only what the code and the pages leave open: the options, the risks, the rollout.
-3. Write `docs/design/YYYY-MM-DD-<name>-design.md` by [templates/design.md](templates/design.md): the change ledger
+3. Write the design doc at its home (Homes) by [templates/design.md](templates/design.md): the change ledger
    names every file with its path, its kind (add, modify, remove, keep) and the REQ or KEEP IDs it serves; the
    alternatives include "do nothing"; the test plan has a row for every REQ and KEEP ID of that fsd.
 4. Show the owner the page and fix what they correct.
@@ -132,8 +132,8 @@ figures in [the kami look](references/kami-look.md), kami's build, and the copy 
 1. **Pick the job.** Read the word and `<name>`; with no word, pick it by the rule above. Ask for `<name>` when
    the request gives none. Done when the job and the name are known.
 2. **Find the homes.** Read the repo's docs map (`docs/README.md`, else the front README), the product name, and
-   whether a living FSD exists (`docs/reference/*-fsd.md`, or the FSD the map names). Done when the target path is
-   known.
+   whether a living FSD exists (the FSD the map names, else the standard's FSD home). Then resolve each target path
+   from the docs map, else from kiss-housekeeping's standard (Homes). Done when the target path is known.
 3. **Do the job** (its section under Jobs). Done when its page is written and the owner says it is right.
 4. **Report**: each file written (its path), and each missing tool with its install command; the pdf job adds
    kami's verdict.
