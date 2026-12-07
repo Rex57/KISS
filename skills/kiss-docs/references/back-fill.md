@@ -32,7 +32,8 @@ In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeep
 - A document you find (an old PDF or Word spec, a wiki export, a README section) is a lead, never evidence: a claim
   only a lead holds is not confirmed.
 - Decisions, `SPEC.md` rules and owners are proposals: each entry is inferred, the page's status is `draft`, and
-  its first section says that the owner confirms each entry.
+  its first section says that the owner confirms each entry. Each proposal page has the status line and the
+  `Commit:` line like every page.
 - Screenshots only when the repo has a run command (its README, Makefile, package scripts or facts file names one):
   run that command and nothing else of the product, and save each screenshot beside the FSD
   (`docs/reference/img/<product>-<screen>.png`). No run command: no screenshot.
