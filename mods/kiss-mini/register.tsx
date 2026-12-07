@@ -54,8 +54,12 @@ async function mainOf($: $, dir: string) {
   return top?.exitCode === 0 ? top.stdout.trim() : common.stdout.trim().replace(/\/\.git$/, '')
 }
 
-/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it (T stays in TMPDIR). */
-const worktreeOf = async ($: $, cwd: string, id: string) => `${(await mainOf($, cwd)) ?? cwd}/.kiss/worktrees/mini-${id}`
+/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it (T stays in TMPDIR),
+ * and that main checkout as its repository (run 15 D1), kept from its start; a folder git cannot answer is never kept. */
+const worktreeOf = async ($: $, cwd: string, id: string) => {
+  const repo = await mainOf($, cwd)
+  return { repo, worktree: `${repo ?? cwd}/.kiss/worktrees/mini-${id}` }
+}
 
 /** D1: `.kiss/` in the repo's exclude file once, so the worktree never shows in `git status`. Its caller ignores a failure (D14). */
 async function exclude($: $, t: Task) {
@@ -446,7 +450,7 @@ async function tick($: $) {
     // task's own repository: a harness task's sender folder (the run's worktree) is gone after the run's merge.
     if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 0) > 0) {
       const repo = await repoOf($, t)
-      if ((await $.process.run(['git', '-C', repo, 'merge-base', '--is-ancestor', t.branch, t.base!])).exitCode === 0) {
+      if (repo && (await $.process.run(['git', '-C', repo, 'merge-base', '--is-ancestor', t.branch, t.base!])).exitCode === 0) {
         // A worktree with changes nobody committed is never forced away.
         // The index the seed made (`?? .codegraph/`) is no change of the worker's; `normal` whatever status.showUntrackedFiles says.
         const dirty = (await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])).stdout.split('\n')
@@ -637,9 +641,16 @@ async function deliver($: $, id: string, how: Delivery) {
   }
 }
 
-/** A code task's own repository (D16): the main checkout of its worktree's git folder, else the sender's folder. */
+/** The main checkout a mini worktree's path `<main>/.kiss/worktrees/mini-<id>` names. */
+const named = (t: Task) => /^(.+)\/\.kiss\/worktrees\/mini-[^/]+$/.exec(t.worktree ?? '')?.[1]
+
+/** A code task's own repository (run 15 D1): the main checkout of the first folder git answers in, of its saved repository,
+ * its worktree, the main checkout its worktree path names, its sender's folder; undefined when every one is gone. */
 async function repoOf($: $, t: Task) {
-  return t.repo ?? (t.worktree && (await mainOf($, t.worktree))) ?? t.cwd
+  for (const dir of [t.repo, t.worktree, named(t), t.cwd]) {
+    const main = dir && (await mainOf($, dir))
+    if (main) return main
+  }
 }
 
 async function deliverOnce($: $, id: string, how: Delivery) {
@@ -657,8 +668,17 @@ async function deliverOnce($: $, id: string, how: Delivery) {
     const run = (cwd: string, ...args: string[]) => $.process.run(['git', '-C', cwd, ...args], { timeoutMs: 120_000 })
     // Discard runs in the task's own repository, kept on the task, so a press after an interrupt finds it with both
     // folders gone.
-    if (how === 'discard' && !t.repo) {
-      left = { ...t, repo: await repoOf($, t) }
+    if (how === 'discard') {
+      const repo = await repoOf($, t)
+      // D3: no repository is left, so neither is its worktree or branch: the task ends, and the toast says why.
+      if (!repo) {
+        const { pr, diff, tests, ...rest } = t
+        await save($, { ...rest, worktree: undefined, state: 'done', delivered: how, deliveredAt: await $.clock.now() })
+        await refresh($)
+        $.ui.toast(`kiss-mini ${id}: discarded; its repository ${t.repo ?? named(t) ?? t.cwd} is gone, so nothing was left to remove`)
+        return
+      }
+      left = { ...t, repo }
       await save($, { ...left, busy: how })
     }
     const git = (...args: string[]) => run(how === 'discard' ? left.repo! : t.cwd, ...args)
@@ -801,7 +821,7 @@ export const register: Register = on => {
         const base = at >= 0 ? words.splice(at, 2)[1] : undefined
         const head = base ?? (await $.process.run(['git', '-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
         if (!head || head === 'HEAD') return { text: `kiss-mini: ${cwd} is on no branch (or in no repository): name one with --base <branch>.` }
-        Object.assign(t, { kind: 'code', title: words.join(' '), base: head, branch: `mini/${id}`, worktree: await worktreeOf($, cwd, id) })
+        Object.assign(t, { kind: 'code', title: words.join(' '), base: head, branch: `mini/${id}`, ...(await worktreeOf($, cwd, id)) })
       }
       if (!t.title) return { text: 'kiss-mini: say what to do: /kiss-mini <task>, /kiss-mini ask <question>.' }
       await save($, t)
@@ -833,7 +853,7 @@ export const register: Register = on => {
     if (isCode(t)) {
       const base = a.base || (await $.process.run(['git', '-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
       if (!base || base === 'HEAD') return { result: `kiss-mini: ${cwd} is on no branch: give a base.` }
-      Object.assign(t, { base, branch: `mini/${id}`, worktree: await worktreeOf($, cwd, id) })
+      Object.assign(t, { base, branch: `mini/${id}`, ...(await worktreeOf($, cwd, id)) })
     }
     await save($, t)
     await refresh($)

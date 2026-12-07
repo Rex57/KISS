@@ -1017,6 +1017,95 @@ test('a Discard interrupted after the worktree went, with the sender folder gone
   expect([t.state, offered]).toEqual(['done', false])
 })
 
+// D1: a task keeps its repository from its start; an older task finds it from its worktree path when every folder is gone.
+const NOT_WT = { 'worktree remove': { stderr: `fatal: '${WT}' is not a working tree` } }
+
+test('an owner\'s code task has its main checkout saved as its repository from its start', async ($, on) => {
+  const owner = world(on)
+  await ready($, owner)
+  expect(owner.store[`kiss-mini/task/${ID}`].repo).toBe('/repo')
+})
+
+test('a hand-off has its main checkout saved as its repository from its start, not the run\'s worktree it came from', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await handoff($, w, false)
+  expect(w.store[`kiss-mini/task/${ID}`].repo).toBe('/repo')
+})
+
+test('Discard of a harness task whose worktree folder and sender folder are both gone before the first press works in its main checkout', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo', fail: NOT_WT })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  const toasts = w.toasts.length
+  const { t, offered } = await discard($, w)
+  expect(git(w)).toContain('git -C /repo worktree list --porcelain')
+  expect(git(w)).toContain(`git -C /repo branch -D mini/${ID}`)
+  expect([t.state, t.worktree, t.repo, offered]).toEqual(['done', undefined, '/repo', false])
+  expect(w.toasts.length).toBe(toasts)
+})
+
+test('a task an older version saved with a gone folder as its repository is cleared by one Discard in the main checkout its worktree path names', async ($, on) => {
+  // The stuck entry's shape: a ready hand-off whose worktree, sender folder (the run's worktree) and branch are gone, and
+  // whose saved repository is that gone sender folder. Real git: `branch -D` of a deleted branch says it is not found.
+  const stuck = { id: ID, kind: 'code', title: 'add subtracts', brief: 'x', return: false, sender: 's0', cwd: RUN, state: 'ready', started: NOW, finished: NOW, host: 's1', base: 'kiss-run', branch: `mini/${ID}`, worktree: WT, ahead: 1, repo: RUN }
+  const w = world(on, { store: { [`kiss-mini/task/${ID}`]: stuck }, fail: { ...NOT_WT, 'branch -D': { stderr: `error: branch 'mini/${ID}' not found` } } })
+  w.gone.push(RUN, WT)
+  w.branchGone = true
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const toasts = w.toasts.length
+  const { t, offered } = await discard($, w)
+  expect(git(w)).toContain(`git -C /repo branch -D mini/${ID}`)
+  expect([t.state, t.worktree, t.repo, offered]).toEqual(['done', undefined, '/repo', false])
+  expect(w.toasts.length).toBe(toasts)
+})
+
+test('a Discard interrupted after the worktree went, with both folders gone before the first press, finishes on a second press in its main checkout', async ($, on) => {
+  const hang = ['branch -D']
+  const w = world(on, { cwd: RUN, common: '/repo', hang, fail: NOT_WT })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  expect((await discard($, w)).t.state).toBe('ready')
+  hang.length = 0
+  const { t, offered } = await discard($, w)
+  expect(git(w).filter(line => line === `git -C /repo branch -D mini/${ID}`).length).toBe(2)
+  expect([t.state, offered]).toEqual(['done', false])
+})
+
+test('Discard whose branch -D fails after the worktree went, with both folders gone, toasts git\'s words; the task stays ready in its main checkout', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { ...NOT_WT, 'branch -D': { stderr: `error: cannot delete branch 'mini/${ID}'` } } })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toContain(`discard failed: error: cannot delete branch 'mini/${ID}'`)
+  expect([t.state, t.worktree, t.repo, offered]).toEqual(['ready', undefined, '/repo', true])
+})
+
+test('Discard of a task whose repository is gone too ends done, toasts the missing repository and writes nothing (D3)', async ($, on) => {
+  // Three tasks with no repository left: one saved by the fixed mod, one older with a worktree path of no known form, one
+  // older with only a branch and a saved repository; each toast names the repository the task names, else its sender folder.
+  const base = { kind: 'code', title: 't', brief: 'x', sender: 's0', cwd: RUN, state: 'ready', started: NOW, host: 's1', base: 'kiss-run' }
+  const cases = {
+    a1: { ...base, id: 'a1', branch: 'mini/a1', worktree: '/repo/.kiss/worktrees/mini-a1', repo: '/repo' },
+    a2: { ...base, id: 'a2', branch: 'mini/a2', worktree: '/srv/wt-a2' },
+    a3: { ...base, id: 'a3', branch: 'mini/a3', repo: '/old' },
+  }
+  const w = world(on, { store: Object.fromEntries(Object.entries(cases).map(([id, t]) => [`kiss-mini/task/${id}`, t])) })
+  w.gone.push(RUN, '/repo', '/repo/.kiss/worktrees/mini-a1', '/srv/wt-a2', '/old')
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const before = git(w).length
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  for (const id of Object.keys(cases)) await ui.press({ key: `discard-${id}` })
+  for (const id of Object.keys(cases)) expect(await ui.find({ key: `discard-${id}` })).toBeUndefined()
+  await ui.unmount()
+  expect(w.toasts.slice(-3)).toEqual([
+    'kiss-mini a1: discarded; its repository /repo is gone, so nothing was left to remove',
+    `kiss-mini a2: discarded; its repository ${RUN} is gone, so nothing was left to remove`,
+    'kiss-mini a3: discarded; its repository /old is gone, so nothing was left to remove',
+  ])
+  expect(Object.keys(cases).map(id => w.store[`kiss-mini/task/${id}`].state)).toEqual(['done', 'done', 'done'])
+  expect(git(w).slice(before).filter(line => !/ rev-parse /.test(line))).toEqual([])
+})
+
 test('a Discard whose branch is already deleted (an interrupted press deleted it) ends done', async ($, on) => {
   const w = world(on, { fail: { 'branch -D': { stderr: `error: branch 'mini/${ID}' not found` } } })
   await ready($, w)
