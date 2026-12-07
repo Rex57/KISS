@@ -37,6 +37,8 @@ The files of one change share their IDs (REQ-n, KEEP-n).
 ## Rules for every document
 
 - Markdown only, with headings, tables, IDs and Mermaid figures. No PDF unless the word is `pdf`.
+- The Summary has 3 to 5 points (kami's long-doc needs 3 to 5 takeaways). A fold keeps the living FSD's Summary at
+  3 to 5 points: it merges points and never adds a sixth.
 - Under each figure, one line that starts with `Figure:` and says its meaning. Each fact in a figure is also in
   the text or a table, so a reader without the figure loses nothing.
 - Facts come from the owner and the repo. When the repo has a CodeGraph index (`codegraph status "<repo>"` prints
