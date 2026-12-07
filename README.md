@@ -314,7 +314,7 @@ skills/kiss-doctor/          SKILL.md, scripts/doctor.py
 skills/kiss-dream/           SKILL.md, scripts/guard.py (the guarded write), scripts/check_memory.py (the memory gate)
 skills/kiss-code-clean/      SKILL.md, references/architecture.md
 skills/kiss-system-design/   SKILL.md, references/map.md (the map and decision file formats)
-skills/kiss-docs/            SKILL.md, templates/ (one per document)
+skills/kiss-docs/            SKILL.md, templates/ (one per document), references/ (back-fill, pdf, the kami look), scripts/ (the citation check)
 skills/kiss-housekeeping/    SKILL.md, standard.md, moves.md, routing.md, scripts/ (the docs gate, inventory, mover)
 skills/kiss-mini/            SKILL.md, references/handoff.md (the brief, the report, the worker's rules)
 .claude/skills/kiss-check-update/  the KISS owner's tool, not part of the plugin: checks each upstream source
