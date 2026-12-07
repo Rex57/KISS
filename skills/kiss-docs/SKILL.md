@@ -16,10 +16,10 @@ kiss-harness close) follow these steps by reading this file after the owner's ye
 
 | Word | Job |
 |---|---|
-| `brief <name>` | The brief (PRD): why we build it and what it must do. Not built yet: say so and stop. |
-| `fsd <name>` | The functional specification: what the product does in detail (the fsd job below). |
-| `design <name>` | The design doc (RFC): how to build it. Not built yet: say so and stop. |
-| `all <name>` | brief, then fsd, then design; the owner approves each before the next starts. Not built yet: say so and stop. |
+| `brief <name>` | The brief (PRD): why we build it and what it must do (the brief job below). |
+| `fsd <name>` | The functional specification: what the product does in detail (the fsd job below), or the fold of a built change into the living FSD. |
+| `design <name>` | The design doc (RFC): how to build it (the design job below). |
+| `all <name>` | brief, then fsd, then design; the owner approves each before the next starts (the all job below). |
 | `back-fill` | The FSD of an existing product as it is now, and its missing knowledge pages. Not built yet: say so and stop. |
 | `pdf <name>` | A PDF of that page. Not built yet: say so and stop. |
 
@@ -58,7 +58,21 @@ The files of one change share their IDs (REQ-n, KEEP-n).
 
 ## Jobs
 
+### brief
+
+1. When a kiss-system-design brief exists (`.kiss/design/<name>/brief.md`), start from it: copy its facts in,
+   never link it (it is git-ignored). Else ask the owner in rounds, each question with your recommended answer: the
+   problem and its cost, who has it, what it must do, the non-goals, how success is measured.
+2. Write `docs/design/YYYY-MM-DD-<name>-brief.md` by [templates/brief.md](templates/brief.md): each thing it must do a
+   `REQ-n` line, and each acceptance criterion written like a test (given, when, then) under its REQ ID.
+3. Show the owner the page and fix what they correct.
+
 ### fsd
+
+When `docs/design/*-<name>-fsd.md` exists and its status is not built, this is the **fold**: ask the owner whether
+the change is merged. On no, stop. On yes, put each change of the record into the living FSD (its sections, REQ and
+KEEP lines and figures, with the living FSD's commit and date updated), set the record's status to built, and change
+no other page. Else:
 
 1. No living FSD: the target is the living FSD. A living FSD exists: the target is the dated change record, with
    only the change and the keep list; its REQ and KEEP numbers continue after the highest in the living FSD.
@@ -69,6 +83,21 @@ The files of one change share their IDs (REQ-n, KEEP-n).
    every keep item a `KEEP-n` line written "WHEN ... THE SYSTEM SHALL CONTINUE TO ...". A change record keeps the
    template's header, Summary, the sections the change touches, the keep list and the open questions.
 4. Show the owner the page and fix what they correct.
+
+### design
+
+1. Read the change's brief and fsd when they exist (their IDs are the ones the design serves), and the code the
+   change touches (with CodeGraph when the repo has an index).
+2. Ask the owner in rounds only what the code and the pages leave open: the options, the risks, the rollout.
+3. Write `docs/design/YYYY-MM-DD-<name>-design.md` by [templates/design.md](templates/design.md): the change ledger
+   names every file with its path, its kind (add, modify, remove, keep) and the REQ or KEEP IDs it serves; the
+   alternatives include "do nothing"; the test plan has a row for every REQ and KEEP ID of the fsd.
+4. Show the owner the page and fix what they correct.
+
+### all
+
+Do the brief job, then the fsd job, then the design job, with one `<name>` and one set of IDs (the fsd and the design
+use the brief's REQ numbers). Start the next job only after the owner approves the page before it.
 
 ## Steps
 
