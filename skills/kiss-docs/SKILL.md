@@ -29,12 +29,7 @@ request names none, do `all`. A small change may use only `fsd`.
 ## Homes
 
 The homes of documents are kiss-housekeeping's ([standard.md](../kiss-housekeeping/standard.md), "Where a new page
-goes"); when the repo's docs map names another home for a kind, use that one. In short:
-
-- The living FSD: `docs/reference/<product>-fsd.md`, when the product has no living FSD.
-- A change to a product that has one: a dated record `docs/design/YYYY-MM-DD-<name>-fsd.md` with only the change
-  and the keep list. The living FSD stays as it is: it is the baseline.
-- The brief and the design doc: `docs/design/YYYY-MM-DD-<name>-brief.md` and `-design.md` (dated records).
+goes"); when the repo's docs map names another home for a kind, use that one.
 
 `<product>` is the product's name as the README names it, else the repo's folder name, lower case with hyphens.
 The files of one change share their IDs (REQ-n, KEEP-n).
