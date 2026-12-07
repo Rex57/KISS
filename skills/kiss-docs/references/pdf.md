@@ -21,10 +21,13 @@ diagram-design only render it. The Markdown page stays as it is.
 
 ## The build
 
-1. **Figures.** For each Mermaid block, call diagram-design's import-mermaid (`--format=svg --size=doc-inline`)
-   with [kami-look.md](kami-look.md) as its style ("(b) installed skill"). Check each SVG against kami-look.md's size
-   rule (no text under 9pt as printed) and its one mono font; redraw a failing figure at `--detail=simplified` or with
-   larger labels, never with smaller text. Keep each figure's `Figure:` line under it.
+1. **Figures.** For each Mermaid block, call diagram-design's import-mermaid (`--format=svg --size=fit`: its one
+   size option whose `viewBox` follows the content; every fixed preset is 960 or more wide) with
+   [kami-look.md](kami-look.md) as its style ("(b) installed skill"). The `viewBox` width must be at most the
+   template's text width in pt x 8/9 (long-doc: 418), so diagram-design's smallest 8 px label prints at 9 pt. Check
+   each exported SVG's `viewBox` width, kami-look.md's size rule and its one mono font before it goes into the HTML.
+   A figure that does not fit at that width is split into two figures (diagram-design: above 9 nodes it is two
+   diagrams), each with its `Figure:` line; it is never drawn by hand outside diagram-design, and never with smaller text. Keep each figure's `Figure:` line under it.
 2. **Typeset with kami**: the one-pager template for a brief, the long-doc template for an FSD and a design doc
    (`one-pager-en.html`, `long-doc-en.html`; the language's own template for another language). The page's Summary
    gives kami's takeaways and its sections the chapters; tables go into the HTML, never invented content to pass
