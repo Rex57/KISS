@@ -54,8 +54,12 @@ async function mainOf($: $, dir: string) {
   return top?.exitCode === 0 ? top.stdout.trim() : common.stdout.trim().replace(/\/\.git$/, '')
 }
 
-/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it (T stays in TMPDIR). */
-const worktreeOf = async ($: $, cwd: string, id: string) => `${(await mainOf($, cwd)) ?? cwd}/.kiss/worktrees/mini-${id}`
+/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it (T stays in TMPDIR),
+ * and that main checkout as its repository (run 15 D1), kept from its start; a folder git cannot answer is never kept. */
+const worktreeOf = async ($: $, cwd: string, id: string) => {
+  const repo = await mainOf($, cwd)
+  return { repo, worktree: `${repo ?? cwd}/.kiss/worktrees/mini-${id}` }
+}
 
 /** D1: `.kiss/` in the repo's exclude file once, so the worktree never shows in `git status`. Its caller ignores a failure (D14). */
 async function exclude($: $, t: Task) {
@@ -130,6 +134,10 @@ const GIT_READS = ['status', 'log', 'diff', 'show', 'rev-parse', 'rev-list', 'ls
 const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 /** macOS's `/private/var|tmp` spelling (git's) read as `/var|tmp`. */
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
+/** Whether `git worktree list --porcelain`'s output lists the worktree `wt`. */
+const lists = (porcelain: string, wt: string) => porcelain.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(wt))
+/** Whether a `git branch --list <branch>` that worked names nothing: the branch is deleted. */
+const branchDeleted = (list?: { exitCode: number; stdout: string }) => list?.exitCode === 0 && list.stdout.trim() === ''
 /** `p` from the folder `base`, with `.` and `..` resolved and `/private/var|tmp` read as `/var|tmp`; undefined when `~`
  * or a variable other than $PWD leaves it unknown. */
 function resolve(base: string | undefined, p: string): string | undefined {
@@ -446,21 +454,33 @@ async function tick($: $) {
     // task's own repository: a harness task's sender folder (the run's worktree) is gone after the run's merge.
     if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 0) > 0) {
       const repo = await repoOf($, t)
-      if ((await $.process.run(['git', '-C', repo, 'merge-base', '--is-ancestor', t.branch, t.base!])).exitCode === 0) {
+      const git = (...args: string[]) => $.process.run(['git', '-C', repo!, ...args])
+      // D2: a deleted branch is checked by its last commit at the report; with none saved, the task waits for Discard.
+      const listed = repo === undefined ? undefined : await git('branch', '--list', t.branch)
+      const deleted = branchDeleted(listed)
+      const ref = deleted ? t.head : t.branch
+      if (repo && ref && (await git('merge-base', '--is-ancestor', ref, t.base!)).exitCode === 0) {
         // A worktree with changes nobody committed is never forced away.
         // The index the seed made (`?? .codegraph/`) is no change of the worker's; `normal` whatever status.showUntrackedFiles says.
-        const dirty = (await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])).stdout.split('\n')
-          .filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
+        const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
+        const dirty = status.stdout.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
+        // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
+        const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
+        const gone = list?.exitCode === 0 && !lists(list.stdout, t.worktree!)
+        // A remove that fails keeps the worktree's path on the task, so Discard still offers it.
+        let removed = false
         if (dirty) $.ui.toast(`kiss-mini ${t.id}: merged; worktree kept, it has uncommitted changes: ${t.worktree}`)
         else {
-          const sha = (await $.process.run(['git', '-C', repo, 'rev-parse', t.branch])).stdout.trim()
-          await $.process.run(['git', '-C', repo, 'worktree', 'remove', '--force', t.worktree])
+          const sha = deleted ? t.head : (await git('rev-parse', t.branch)).stdout.trim()
+          removed = !gone && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
           // The owner and the sender learn who removed the worktree, and where the branch stands.
-          const said = `kiss-mini ${t.id}: merged into ${t.base}; its worktree is removed; branch ${t.branch} at ${sha}`
+          const said = deleted
+            ? `kiss-mini ${t.id}: merged into ${t.base}; branch ${t.branch} is deleted, its last commit ${sha} is in ${t.base}${removed ? '; its worktree is removed' : ''}`
+            : `kiss-mini ${t.id}: merged into ${t.base}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
           $.ui.toast(said)
           if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
         }
-        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(dirty ? {} : { worktree: undefined }) })
+        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(removed || gone ? { worktree: undefined } : {}) })
         continue
       }
     }
@@ -637,9 +657,20 @@ async function deliver($: $, id: string, how: Delivery) {
   }
 }
 
-/** A code task's own repository (D16): the main checkout of its worktree's git folder, else the sender's folder. */
+/** sh: a folder still holds a repository when its git entry resolves: a .git folder, or a .git file whose gitdir line names
+ * a path that exists (a relative one read from the folder). */
+const GIT_ENTRY = 'cd "$1" && { test -d .git || test -e "$(sed -n "s/^gitdir: //p" .git)"; }'
+
+/** The main checkout a mini worktree's path `<main>/.kiss/worktrees/mini-<id>` names. */
+const named = (t: Task) => /^(.+)\/\.kiss\/worktrees\/mini-[^/]+$/.exec(t.worktree ?? '')?.[1]
+
+/** A code task's own repository (run 15 D1): the main checkout of the first folder git answers in, of its saved repository,
+ * its worktree, the main checkout its worktree path names, its sender's folder; undefined when every one is gone. */
 async function repoOf($: $, t: Task) {
-  return t.repo ?? (t.worktree && (await mainOf($, t.worktree))) ?? t.cwd
+  for (const dir of [t.repo, t.worktree, named(t), t.cwd]) {
+    const main = dir && (await mainOf($, dir))
+    if (main) return main
+  }
 }
 
 async function deliverOnce($: $, id: string, how: Delivery) {
@@ -657,8 +688,24 @@ async function deliverOnce($: $, id: string, how: Delivery) {
     const run = (cwd: string, ...args: string[]) => $.process.run(['git', '-C', cwd, ...args], { timeoutMs: 120_000 })
     // Discard runs in the task's own repository, kept on the task, so a press after an interrupt finds it with both
     // folders gone.
-    if (how === 'discard' && !t.repo) {
-      left = { ...t, repo: await repoOf($, t) }
+    if (how === 'discard') {
+      const repo = await repoOf($, t)
+      if (!repo) {
+        // A checkout that still exists holds a repository git could not answer in (a failure, a timeout): not gone.
+        for (const dir of [t.repo, t.worktree, named(t), t.cwd]) {
+          // Only a folder whose git entry resolves (a main checkout's .git folder, a live worktree's .git file) holds a repository.
+          if (!dir || (await $.process.run(['sh', '-c', GIT_ENTRY, 'sh', dir], { timeoutMs: 120_000 })).exitCode !== 0) continue
+          const r = await run(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+          return failed(r.stderr || r.stdout || `git cannot answer in ${dir}`)
+        }
+        // D3: no repository is left, so neither is its worktree or branch: the task ends, and the toast says why.
+        const { pr, diff, tests, ...rest } = t
+        await save($, { ...rest, worktree: undefined, state: 'done', delivered: how, deliveredAt: await $.clock.now() })
+        await refresh($)
+        $.ui.toast(`kiss-mini ${id}: discarded; its repository ${t.repo ?? named(t) ?? t.cwd} is gone, so nothing was left to remove`)
+        return
+      }
+      left = { ...t, repo }
       await save($, { ...left, busy: how })
     }
     const git = (...args: string[]) => run(how === 'discard' ? left.repo! : t.cwd, ...args)
@@ -689,7 +736,7 @@ async function deliverOnce($: $, id: string, how: Delivery) {
     if (t.worktree) {
       const removed = await git('worktree', 'remove', '--force', t.worktree)
       const list = removed.exitCode === 0 ? removed : await git('worktree', 'list', '--porcelain')
-      const listed = list.stdout.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(t.worktree!))
+      const listed = lists(list.stdout, t.worktree)
       if (removed.exitCode === 0 || (list.exitCode === 0 && !listed)) left = { ...left, worktree: undefined }
       else if (how === 'discard') return failed(list.exitCode === 0 ? `worktree kept at ${t.worktree}: ${removed.stderr}` : list.stderr || list.stdout)
       else $.ui.toast(`kiss-mini ${id}: worktree kept at ${t.worktree}: ${removed.stderr.trim().replace(/\s*\n\s*/g, ' · ').slice(0, 200)}`)
@@ -698,7 +745,7 @@ async function deliverOnce($: $, id: string, how: Delivery) {
       const deleted = await git('branch', '-D', t.branch)
       // A branch an interrupted press already deleted is gone too; only a list that worked says so.
       const list = deleted.exitCode === 0 ? deleted : await git('branch', '--list', t.branch)
-      if (deleted.exitCode !== 0 && (list.exitCode !== 0 || list.stdout.trim())) return failed(deleted.stderr || deleted.stdout)
+      if (deleted.exitCode !== 0 && !branchDeleted(list)) return failed(deleted.stderr || deleted.stdout)
     }
     const { pr, diff, tests, ...rest } = left
     await save($, { ...rest, state: 'done', delivered: how, deliveredAt: await $.clock.now() })
@@ -801,7 +848,7 @@ export const register: Register = on => {
         const base = at >= 0 ? words.splice(at, 2)[1] : undefined
         const head = base ?? (await $.process.run(['git', '-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
         if (!head || head === 'HEAD') return { text: `kiss-mini: ${cwd} is on no branch (or in no repository): name one with --base <branch>.` }
-        Object.assign(t, { kind: 'code', title: words.join(' '), base: head, branch: `mini/${id}`, worktree: await worktreeOf($, cwd, id) })
+        Object.assign(t, { kind: 'code', title: words.join(' '), base: head, branch: `mini/${id}`, ...(await worktreeOf($, cwd, id)) })
       }
       if (!t.title) return { text: 'kiss-mini: say what to do: /kiss-mini <task>, /kiss-mini ask <question>.' }
       await save($, t)
@@ -833,7 +880,7 @@ export const register: Register = on => {
     if (isCode(t)) {
       const base = a.base || (await $.process.run(['git', '-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
       if (!base || base === 'HEAD') return { result: `kiss-mini: ${cwd} is on no branch: give a base.` }
-      Object.assign(t, { base, branch: `mini/${id}`, worktree: await worktreeOf($, cwd, id) })
+      Object.assign(t, { base, branch: `mini/${id}`, ...(await worktreeOf($, cwd, id)) })
     }
     await save($, t)
     await refresh($)
@@ -932,6 +979,9 @@ export const register: Register = on => {
       const stat = await $.process.run(['git', '-C', t.cwd, 'diff', '--shortstat', `${t.base}...${t.branch}`])
       fields.diff = stat.stdout.trim() || 'no change'
       fields.ahead = Number((await $.process.run(['git', '-C', t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`])).stdout.trim()) || 0
+      // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
+      const head = await $.process.run(['git', '-C', t.cwd, 'rev-parse', t.branch!])
+      if (head.exitCode === 0) fields.head = head.stdout.trim()
       fields.tests = reportTests(e.answer)
       fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(e.answer)?.[1]?.trim() || summary
       // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.

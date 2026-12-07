@@ -11,13 +11,15 @@ const NOW = Date.UTC(2026, 10, 2, 14, 30, 5)
 const ID = '1102-143005'
 // The exclude append's script, as a real sh ran it on real files (a Latin-1 byte with no final newline, no info/ folder,
 // a folder in the file's place): a test has no process to run it, so the fake takes only this text. A change re-runs that check.
+// The check that a folder's git entry resolves (deliverOnce), as the mod sends it to sh.
+const GIT_ENTRY = 'cd "$1" && { test -d .git || test -e "$(sed -n "s/^gitdir: //p" .git)"; }'
 const APPEND = 'mkdir -p "${1%/*}" && { [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ] && echo >> "$1"; echo .kiss/ >> "$1"; }'
 
 /** The engine beneath the mod: one session that is both the sender and the host. */
 type Opts = {
   delivered?: boolean
   branch?: string
-  fail?: Record<string, { stdout?: string; stderr?: string }>
+  fail?: Record<string, { stdout?: string; stderr?: string; exitCode?: number }>
   store?: Record<string, unknown>
   /** argv[0] values, or git verbs as `branch -D`, whose run rejects, as a timed-out or missing command does. */
   hang?: string[]
@@ -73,8 +75,14 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     storeDown: false,
     /** Folders that no longer exist: a git -C there fails as git does. */
     gone: [] as string[],
+    /** Folders that exist but hold no repository (no .git): git there fails as git does. */
+    noRepo: [] as string[],
+    /** Linked worktrees whose .git file names a git folder that is gone (their main checkout deleted). */
+    dangling: [] as string[],
     /** The task's branch is already deleted: `git branch --list` names nothing. */
     branchGone: false,
+    /** Each branch a worktree has checked out: its worktree's path, from `worktree add` until its `worktree remove`. */
+    checkedOut: {} as Record<string, string>,
     /** What `git worktree list --porcelain` prints. */
     worktrees: '',
     /** The stdin each `codegraph init` got: '' is closed at once. */
@@ -114,9 +122,30 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   })
   on('process.run', async ($, e) => {
     w.runs.push([...e.argv])
+    if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
+    // `hang` and `fail` name a command by `<verb> <next word>`, `<verb>`, argv[0] or `--git-common-dir`, checked first: a test
+    // can make any command time out or fail.
+    const keys = [`${e.argv[3]} ${e.argv[4]}`, e.argv[3] ?? '', e.argv[0] ?? '', ...(e.argv.includes('--git-common-dir') ? ['--git-common-dir'] : [])]
+    if (keys.some(k => hang.includes(k))) throw new Error(`${e.argv[0]}: timed out after 120000 ms`)
+    const bad = keys.map(k => fail[k]).find(Boolean)
+    if (bad && e.argv[3] === 'merge') w.merging = true
+    if (bad) return { value: { exitCode: bad.exitCode ?? 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `sh -c GIT_ENTRY sh <dir>`, as a real sh answers it: exit 1 for a missing folder, one with no .git, or a .git file whose
+    // gitdir names a folder that is gone (its main checkout deleted); 0 for a .git folder or a .git file that resolves.
+    if (e.argv[0] === 'sh' && e.argv[2] === GIT_ENTRY) {
+      const dir = e.argv[4] ?? ''
+      const stderr = w.gone.includes(dir) ? `sh: line 0: cd: ${dir}: No such file or directory\n` : w.noRepo.includes(dir) ? 'sed: .git: No such file or directory\n' : ''
+      return { value: { exitCode: stderr || w.dangling.includes(dir) ? 1 : 0, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false } }
+    }
+    // `git -C <a linked worktree whose main checkout was deleted> rev-parse --path-format=absolute --git-common-dir`, as real git answers it.
+    if (e.argv[0] === 'git' && w.dangling.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository: (null)\n', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[0] === 'git' && w.gone.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: cannot change to '${e.argv[2]}': No such file or directory\n`, isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git -C <a folder with no repository> rev-parse --path-format=absolute --git-common-dir`, as real git answers it.
+    if (e.argv[0] === 'git' && w.noRepo.includes(e.argv[2] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', isStdoutTruncated: false, isStderrTruncated: false } }
     // Every test's repository is /repo; its worktrees share its git folder.
-    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: w.branchGone ? '' : `  ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git branch --list mini/x`, as real git prints it: `+ mini/x` while a worktree that exists has it checked out, else `  mini/x`.
+    const checkedOut = w.checkedOut[e.argv[5] ?? ''] !== undefined && !w.gone.includes(w.checkedOut[e.argv[5] ?? '']!)
+    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: w.branchGone ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // Asked in the git folder, as real git answers: a submodule's (core.worktree set) names its checkout; a plain one fails.
     if (e.argv[2] === gitDir && e.argv.includes('--show-toplevel')) return gitDir === `${common}/.git`
@@ -128,8 +157,6 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
       return { value: { exitCode: w.ignored || listed ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (e.argv.includes('--show-toplevel')) return { value: { exitCode: 0, stdout: `${top}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
-    if (hang.includes(e.argv[0] ?? '') || hang.includes(`${e.argv[3]} ${e.argv[4]}`)) throw new Error(`${e.argv[0]}: timed out after 120000 ms`)
     if (e.argv[0] === 'codegraph') {
       if (e.argv[1] === 'init') w.initStdin.push(e.init?.stdin)
       const out = e.argv[1] === 'status' && e.argv[2] === '-j' ? JSON.stringify(indexed ? { initialized: true, projectPath: project, worktreeMismatch: mismatch } : { initialized: false, projectPath: e.argv[3] })
@@ -154,16 +181,16 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
       const failed = e.argv[2]?.includes('fail')
       return { value: { exitCode: failed ? 1 : 0, stdout: failed ? 'collected 3\nline a\nFAILED test_add - assert -1 == 5\n' : 'ok\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
-    if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: 'abc1234def5678\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git rev-parse mini/x` prints the branch's whole 40-character commit id, as a real run printed it.
+    if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: '2eb2a3bec534f111af6b4a868fbfe2143848cac5\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('MERGE_HEAD')) return { value: { exitCode: w.merging ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--abort')) w.merging = false
-    // The checkout is on w.branch; the worker's branch differs from the base by one line; `fail` names git verbs that fail.
-    const bad = fail[`${e.argv[3]} ${e.argv[4]}`] ?? fail[e.argv[3] ?? ''] ?? fail[e.argv[0] ?? '']
-    if (bad && e.argv[3] === 'merge') w.merging = true
-    if (bad) return { value: { exitCode: 1, stdout: bad.stdout ?? '', stderr: bad.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // The checkout is on w.branch; the worker's branch differs from the base by one line.
+    if (e.argv[3] === 'worktree' && e.argv[4] === 'add') w.checkedOut[e.argv[6] ?? ''] = e.argv[7] ?? ''
+    if (e.argv[3] === 'worktree' && e.argv[4] === 'remove') for (const [b, p] of Object.entries(w.checkedOut)) if (p === e.argv[6]) delete w.checkedOut[b]
     if (e.argv[3] === 'worktree' && e.argv[4] === 'list') return { value: { exitCode: 0, stdout: w.worktrees || `worktree ${gitDir === `${common}/.git` ? common : gitDir}\nHEAD abc\nbranch refs/heads/main\n\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.join(' ') === 'claude plugin list --json') return { value: { exitCode: 0, stdout: JSON.stringify(plugins), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const out = e.argv.includes('--abbrev-ref') ? `${w.branch}\n` : e.argv.includes('--shortstat') ? ' 1 file changed, 1 insertion(+), 1 deletion(-)\n' : ''
@@ -451,7 +478,8 @@ test('Merge into the base is refused while the checkout is on another branch: no
 })
 
 test('a Merge that conflicts is aborted, the toast shows git\'s words, the task stays ready', async ($, on) => {
-  const w = world(on, { fail: { merge: { stdout: 'CONFLICT (content): Merge conflict in calc.py' } } })
+  // `merge --no-edit`, not `merge`: the abort after it works, as it does in git.
+  const w = world(on, { fail: { 'merge --no-edit': { stdout: 'CONFLICT (content): Merge conflict in calc.py' } } })
   await ready($, w)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: `merge-${ID}` })
@@ -965,8 +993,11 @@ test('a harness task merged into its base while its sender folder is gone ends d
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
 })
 
+// `git -C <main> worktree remove --force <a locked worktree>`, as real git answers it.
+const LOCKED = { stderr: "fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first\n", exitCode: 128 }
+
 test('Discard keeps a /var worktree that git lists by its /private/var spelling: the task stays open with it, a toast', async ($, on) => {
-  const w = world(on, { common: '/var/kiss', fail: { 'worktree remove': { stderr: 'fatal: cannot remove a locked working tree' } } })
+  const w = world(on, { common: '/var/kiss', fail: { 'worktree remove': LOCKED } })
   await ready($, w)
   const wt = `/var/kiss/.kiss/worktrees/mini-${ID}`
   w.worktrees = `worktree /repo\nHEAD abc\nbranch refs/heads/main\n\nworktree /private${wt}\nHEAD def\nlocked\n`
@@ -1015,6 +1046,147 @@ test('a Discard interrupted after the worktree went, with the sender folder gone
   const { t, offered } = await discard($, w)
   expect(git(w).filter(line => line === `git -C /repo branch -D mini/${ID}`).length).toBe(2)
   expect([t.state, offered]).toEqual(['done', false])
+})
+
+// D1: a task keeps its repository from its start; an older task finds it from its worktree path when every folder is gone.
+// `git -C <main> worktree remove --force <a removed worktree>`, as real git answers it.
+const NOT_WT = { 'worktree remove': { stderr: `fatal: '${WT}' is not a working tree\n`, exitCode: 128 } }
+
+test('an owner\'s code task has its main checkout saved as its repository from its start', async ($, on) => {
+  const owner = world(on)
+  await ready($, owner)
+  expect(owner.store[`kiss-mini/task/${ID}`].repo).toBe('/repo')
+})
+
+test('a hand-off has its main checkout saved as its repository from its start, not the run\'s worktree it came from', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await handoff($, w, false)
+  expect(w.store[`kiss-mini/task/${ID}`].repo).toBe('/repo')
+})
+
+test('Discard of a harness task whose worktree folder and sender folder are both gone before the first press works in its main checkout', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo', fail: NOT_WT })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  const toasts = w.toasts.length
+  const { t, offered } = await discard($, w)
+  expect(git(w)).toContain('git -C /repo worktree list --porcelain')
+  expect(git(w)).toContain(`git -C /repo branch -D mini/${ID}`)
+  expect([t.state, t.worktree, t.repo, offered]).toEqual(['done', undefined, '/repo', false])
+  expect(w.toasts.length).toBe(toasts)
+})
+
+test('a task an older version saved with a gone folder as its repository is cleared by one Discard in the main checkout its worktree path names', async ($, on) => {
+  // The stuck entry's shape: a ready hand-off whose worktree, sender folder (the run's worktree) and branch are gone, and
+  // whose saved repository is that gone sender folder. Real git: `branch -D` of a deleted branch says it is not found.
+  const stuck = { id: ID, kind: 'code', title: 'add subtracts', brief: 'x', return: false, sender: 's0', cwd: RUN, state: 'ready', started: NOW, finished: NOW, host: 's1', base: 'kiss-run', branch: `mini/${ID}`, worktree: WT, ahead: 1, repo: RUN }
+  const w = world(on, { store: { [`kiss-mini/task/${ID}`]: stuck }, fail: { ...NOT_WT, 'branch -D': { stderr: `error: branch 'mini/${ID}' not found` } } })
+  w.gone.push(RUN, WT)
+  w.branchGone = true
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const toasts = w.toasts.length
+  const { t, offered } = await discard($, w)
+  expect(git(w)).toContain(`git -C /repo branch -D mini/${ID}`)
+  expect([t.state, t.worktree, t.repo, offered]).toEqual(['done', undefined, '/repo', false])
+  expect(w.toasts.length).toBe(toasts)
+})
+
+test('a Discard interrupted after the worktree went, with both folders gone before the first press, finishes on a second press in its main checkout', async ($, on) => {
+  const hang = ['branch -D']
+  const w = world(on, { cwd: RUN, common: '/repo', hang, fail: NOT_WT })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  expect((await discard($, w)).t.state).toBe('ready')
+  hang.length = 0
+  const { t, offered } = await discard($, w)
+  expect(git(w).filter(line => line === `git -C /repo branch -D mini/${ID}`).length).toBe(2)
+  expect([t.state, offered]).toEqual(['done', false])
+})
+
+test('Discard whose branch -D fails after the worktree went, with both folders gone, toasts git\'s words; the task stays ready in its main checkout', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { ...NOT_WT, 'branch -D': { stderr: `error: cannot delete branch 'mini/${ID}'` } } })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toContain(`discard failed: error: cannot delete branch 'mini/${ID}'`)
+  expect([t.state, t.worktree, t.repo, offered]).toEqual(['ready', undefined, '/repo', true])
+})
+
+test('Discard of a task whose repository is gone too ends done, toasts the missing repository and writes nothing (D3)', async ($, on) => {
+  // Three tasks with no repository left: one saved by the fixed mod, one older with a worktree path of no known form, one
+  // older with only a branch and a saved repository; each toast names the repository the task names, else its sender folder.
+  const base = { kind: 'code', title: 't', brief: 'x', sender: 's0', cwd: RUN, state: 'ready', started: NOW, host: 's1', base: 'kiss-run' }
+  const cases = {
+    a1: { ...base, id: 'a1', branch: 'mini/a1', worktree: '/repo/.kiss/worktrees/mini-a1', repo: '/repo' },
+    a2: { ...base, id: 'a2', branch: 'mini/a2', worktree: '/srv/wt-a2' },
+    a3: { ...base, id: 'a3', branch: 'mini/a3', repo: '/old' },
+  }
+  const w = world(on, { store: Object.fromEntries(Object.entries(cases).map(([id, t]) => [`kiss-mini/task/${id}`, t])) })
+  w.gone.push(RUN, '/repo', '/repo/.kiss/worktrees/mini-a1', '/srv/wt-a2', '/old')
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const before = git(w).length
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  for (const id of Object.keys(cases)) await ui.press({ key: `discard-${id}` })
+  for (const id of Object.keys(cases)) expect(await ui.find({ key: `discard-${id}` })).toBeUndefined()
+  await ui.unmount()
+  expect(w.toasts.slice(-3)).toEqual([
+    'kiss-mini a1: discarded; its repository /repo is gone, so nothing was left to remove',
+    `kiss-mini a2: discarded; its repository ${RUN} is gone, so nothing was left to remove`,
+    'kiss-mini a3: discarded; its repository /old is gone, so nothing was left to remove',
+  ])
+  expect(Object.keys(cases).map(id => w.store[`kiss-mini/task/${id}`].state)).toEqual(['done', 'done', 'done'])
+  expect(git(w).slice(before).filter(line => !/ rev-parse /.test(line))).toEqual([])
+})
+
+test('Discard whose main checkout holds its repository but git fails in it fails with git\'s words; the task stays ready with its worktree', async ($, on) => {
+  const fail: Record<string, { stderr: string; exitCode: number }> = {}
+  const w = world(on, { cwd: RUN, common: '/repo', fail })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  // `git -C <a repository with core.repositoryformatversion 99> rev-parse --path-format=absolute --git-common-dir`, as real git answers it.
+  fail['--git-common-dir'] = { stderr: 'fatal: Expected git repo version <= 1, found 99\n', exitCode: 128 }
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discard failed: fatal: Expected git repo version <= 1, found 99`)
+  expect([t.state, t.worktree, offered]).toEqual(['ready', WT, true])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
+})
+
+test('Discard whose main checkout folder holds no repository, with the worktree and sender folder gone, ends done with the D3 toast', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await handoff($, w, false)
+  w.gone.push(RUN, WT)
+  w.noRepo.push('/repo')
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discarded; its repository /repo is gone, so nothing was left to remove`)
+  expect([t.state, offered]).toEqual(['done', false])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
+})
+
+test('Discard whose sender folder is a worktree with a dangling .git file, with the mini worktree and main checkout gone, ends done with the D3 toast', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await handoff($, w, false)
+  w.gone.push(WT, '/repo')
+  w.dangling.push(RUN)
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discarded; its repository /repo is gone, so nothing was left to remove`)
+  expect([t.state, offered]).toEqual(['done', false])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
+})
+
+test('Discard whose --git-common-dir times out, with the worktree and sender folder there, fails and stays ready with its worktree', async ($, on) => {
+  const hang: string[] = []
+  const w = world(on, { hang })
+  await ready($, w)
+  hang.push('--git-common-dir')
+  const before = git(w).length
+  const { t, offered } = await discard($, w)
+  // The mod's catch toasts what the engine passes for a process.run that threw.
+  expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: discard failed: HooksError: no implementation for process.run`)
+  expect([t.state, t.worktree, offered]).toEqual(['ready', WT, true])
+  expect(git(w).slice(before).filter(line => / worktree remove | branch -D /.test(line))).toEqual([])
 })
 
 test('a Discard whose branch is already deleted (an interrupted press deleted it) ends done', async ($, on) => {
@@ -1747,7 +1919,7 @@ test('a merged task whose worktree holds only the new .codegraph/ index ends don
   await w.clock.advance(60_000)
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
   expect([w.store[`kiss-mini/task/${ID}`].state, w.store[`kiss-mini/task/${ID}`].worktree]).toEqual(['done', undefined])
-  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at abc1234def5678` }])
+  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5` }])
 })
 
 test('with status.showUntrackedFiles=all, a merged worktree whose only change is the .codegraph/ index still goes', async ($, on) => {
@@ -1768,7 +1940,7 @@ test('a merged task with a clean worktree: one toast and, with return set, one m
   w.merged = true
   await w.clock.advance(60_000)
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
-  const said = `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at abc1234def5678`
+  const said = `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5`
   expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([said])
   expect(w.sent.slice(before)).toEqual([{ to: 's1', text: said }])
 })
@@ -2124,4 +2296,109 @@ test('a hand-off brief gets its Kind line second, after the task-id line, as the
   const w = world(on)
   await handoff($, w, false)
   expect(w.spawned[0]?.prompt.split('\n').slice(0, 2)).toEqual([`# Mini task ${ID}: add subtracts`, 'Kind: bug'])
+})
+
+// D2: the host sees a merge after the branch is deleted, by the branch's last commit saved at the ready report.
+const LAST = '2eb2a3bec534f111af6b4a868fbfe2143848cac5'
+async function mergedThenDeleted($: any, w: ReturnType<typeof world>, back: boolean) {
+  await handoff($, w, back)
+  // The harness merged the branch, removed the worktree with git (so git lists it no more) and deleted the branch.
+  w.gone.push(RUN, WT)
+  w.branchGone = true
+}
+
+test('a worker\'s ready report saves its branch\'s last commit on the task', async ($, on) => {
+  const w = world(on)
+  await ready($, w)
+  expect(git(w)).toContain(`git -C /repo rev-parse mini/${ID}`)
+  expect(entry(w, ID).head).toBe(LAST)
+})
+
+test('a harness task merged into its base, then its worktree removed and its branch deleted, ends done on the next tick', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, false)
+  w.merged = true
+  const before = w.sent.length
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo merge-base --is-ancestor ${LAST} kiss-run`)
+  expect(git(w).some(line => line.includes('worktree remove'))).toBe(false)
+  expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', undefined])
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run`])
+  expect(w.sent.length).toBe(before)
+})
+
+test('a merged task with a deleted branch that asked for a return sends the same text to its sender', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, true)
+  w.merged = true
+  const before = w.sent.length
+  await w.clock.advance(60_000)
+  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: `kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run` }])
+})
+
+test('a task whose deleted branch\'s last commit is not in its base stays ready, and Discard is still offered', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, false)
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo merge-base --is-ancestor ${LAST} kiss-run`)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.toasts.some(t => t.includes('merged into'))).toBe(false)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a task with no saved last commit and a deleted branch stays ready, with no toast', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await mergedThenDeleted($, w, false)
+  delete entry(w, ID).head
+  w.merged = true
+  const toasts = w.toasts.length
+  await w.clock.advance(60_000)
+  expect(git(w).some(line => line.includes('--is-ancestor'))).toBe(false)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.toasts.length).toBe(toasts)
+})
+
+test('a session that is not the task\'s host runs no merged check (D4)', async ($, on) => {
+  const store = { 'kiss-mini/task/a2': other('a2', 'h1', { state: 'ready', ahead: 1, head: LAST }), ...seedHosts }
+  const w = world(on, { store })
+  w.session = 'h2'
+  w.merged = true
+  w.branchGone = true
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  for (let i = 0; i < 2; i++) {
+    await w.clock.advance(60_000)
+    w.store['kiss-mini/beat/h1'] = { beat: w.clock.now() }
+  }
+  expect(git(w).some(line => line.includes('--is-ancestor'))).toBe(false)
+  expect(w.store['kiss-mini/task/a2']).toMatchObject({ state: 'ready', host: 'h1' })
+})
+
+test('a merged task with a deleted branch whose worktree remove fails ends done, keeps its worktree path, and Discard is still offered', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { 'worktree remove': LOCKED } })
+  await handoff($, w, false)
+  // The worktree is still there (its HEAD detached), the branch is deleted.
+  w.gone.push(RUN)
+  w.branchGone = true
+  w.merged = true
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
+  expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', WT])
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run`])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a ready task with a saved last commit whose branch --list fails is not read as deleted: no check on that commit, no toast', async ($, on) => {
+  // `git -C <a folder that holds no repository> branch --list mini/x`, as real git answers it (exit 128).
+  const w = world(on, { cwd: RUN, common: '/repo', fail: { 'branch --list': { stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 } } })
+  await handoff($, w, false)
+  const toasts = w.toasts.length
+  await w.clock.advance(60_000)
+  expect(git(w)).toContain(`git -C /repo branch --list mini/${ID}`)
+  expect(git(w).some(line => line.includes(`--is-ancestor ${LAST}`))).toBe(false)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.toasts.length).toBe(toasts)
 })

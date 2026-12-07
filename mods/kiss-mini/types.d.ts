@@ -57,13 +57,15 @@ export type Task = {
   diff?: string
   /** Commits on the branch past its base at the report. */
   ahead?: number
+  /** The branch's last commit at the report: the host sees a merge after the branch is deleted. */
+  head?: string
   tests?: string
   pr?: string
   delivered?: Delivery
   /** A delivery under way, claimed before its first git call: a second press finds it taken. */
   busy?: Delivery
-  /** The repository Discard runs in, kept from its first press: a press after an interrupt finds it with the worktree
-   * and the sender's folder gone. */
+  /** The task's repository (its main checkout), kept from its start (an older task: from its first Discard): a press after
+   * an interrupt finds it with the worktree and the sender's folder gone. */
   repo?: string
 }
 
