@@ -64,19 +64,36 @@ The files of one change share their IDs (REQ-n, KEEP-n).
 
 ### fsd
 
-When `docs/design/*-<name>-fsd.md` exists and its status is not built, this is the **fold**: ask the owner whether
-the change is merged. On no, stop. On yes, put each change of the record into the living FSD (its sections, REQ and
-KEEP lines and figures, with the living FSD's commit line updated), set the record's status to built, and change
-no other page. Else:
+**The fold.** When a change record of `<name>` (`docs/design/*-<name>-fsd.md`) exists and its status is not built,
+ask the owner: "Is the change merged (put it into the living FSD), or do you want to revise the record?" Revise: run
+steps 2 to 4 below on the record. Merged: put each change of the record into the living FSD (its sections, REQ and
+KEEP lines and figures), set the record's status to built, and change no other page. When the living FSD has
+`(planned: <name>)` REQ lines and no change record exists, ask only whether the change is merged. Every fold also:
+removes the `(planned: <name>)` marks (those REQ lines are built now); keeps the living FSD's Summary at 3 to 5
+points (it merges points, never adds a sixth); sets the commit line to HEAD and `Reviewed:` to today (a fold checks
+each claim of the page against the code).
 
-1. No living FSD: the target is the living FSD. A living FSD exists: the target is the dated change record, with
-   only the change and the keep list; its REQ and KEEP numbers continue after the highest in the living FSD.
+**The harness-close form.** The kiss-harness close runs it in its worktree, before the merge gate: the run's change
+is built there, so it asks no question. (a) A change record of the run: fold it as above, without the question.
+(b) Only a living FSD: put the run's change (from the run's spec and its diff) into the living FSD itself, its REQ
+and KEEP numbers continuing after the highest, with no change record. The Summary, `(planned: <name>)`, commit and
+`Reviewed:` rules of the fold hold.
+
+Else:
+
+1. No living FSD: the target is the living FSD. When the request is a change not yet built, the living FSD holds
+   the product as it is now plus the change's REQ lines, each marked `(planned: <name>)`. A living FSD exists: the
+   target is the dated change record, with only the change and the keep list; its REQ and KEEP numbers continue
+   after the highest in the living FSD.
 2. Ask the owner in rounds, one topic per round, each question with your recommended answer: the users and their
    journeys, the screens and their fields, the rules, the error and edge cases, what must stay as it is (the keep
    list), and what is still open. Take what the code already shows from the code, and ask only the rest.
 3. Write the page by [templates/fsd.md](templates/fsd.md): every rule a `REQ-n` line with its acceptance check,
    every keep item a `KEEP-n` line written "WHEN ... THE SYSTEM SHALL CONTINUE TO ...". A change record keeps the
-   template's header, Summary, the sections the change touches, the keep list and the open questions.
+   template's header, Summary, the sections the change touches, the keep list and the open questions. The living
+   FSD starts with kiss-housekeeping's status line (`> Status: current · Owner: <name> · Reviewed: YYYY-MM-DD`), then
+   `Commit: <hash>`; a change record has in their place `Status: draft | approved | built. Owner: <name>. Date:
+   YYYY-MM-DD. Commit: <hash>.`
 4. Show the owner the page and fix what they correct.
 
 ### design
@@ -92,7 +109,8 @@ no other page. Else:
 ### all
 
 Do the brief job, then the fsd job, then the design job, with one `<name>` and one set of IDs (the fsd and the design
-use the brief's REQ numbers). Start the next job only after the owner approves the page before it.
+use the brief's REQ numbers). With no living FSD, the fsd job writes the living FSD with the change's REQ lines marked
+`(planned: <name>)` (its step 1). Start the next job only after the owner approves the page before it.
 
 ### back-fill
 
