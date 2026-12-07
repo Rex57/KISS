@@ -75,7 +75,9 @@ removes the `(planned: <name>)` marks (those REQ lines are built now); keeps the
 points (it merges points, never adds a sixth); first does the citation re-check of the living FSD by
 [back-fill.md](references/back-fill.md) step 4 ("Check each page again"): `git diff <old>..HEAD` for each cited path;
 a cited line that moved with the same meaning gets its new number; one that now says something else, or is gone, is
-marked `(not confirmed: changed in <hash>)` with an open question; a KEEP line is never rewritten; and each line the
+marked `(not confirmed: changed in <hash>)` with an open question; a KEEP line's
+rule text is never rewritten; its citations move like any other (the new number when the meaning is the same,
+else `(not confirmed: changed in <hash>)`); and each line the
 fold adds cites HEAD. Then it sets the commit line to HEAD and `Reviewed:` to today (a fold checks each claim of the
 page against the code); and, when the living FSD holds a mark with a citation, runs the citation
 check on it (`python3 -I "KD/scripts/cite.py" <repo> <page>`; back-fill.md, step 3) until it exits 0.

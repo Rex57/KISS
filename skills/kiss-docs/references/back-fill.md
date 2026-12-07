@@ -53,8 +53,9 @@ In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeep
 4. **Check each page again.** Each page that existed before this run and has a `Commit:` line (the FSD and each
    knowledge page back-fill wrote): compare its commit with HEAD (`git diff <old>..HEAD -- <each cited path>`). A
    cited line that moved with the same meaning: update the citation. A cited line that now says something else, or
-   is gone: mark the claim `(not confirmed: changed in <hash>)` and add an open question for it. A KEEP line is never
-   rewritten. Then set the commit line to HEAD and `Reviewed:` to today (each claim of the page was checked against
+   is gone: mark the claim `(not confirmed: changed in <hash>)` and add an open question for it. A KEEP line's
+   rule text is never rewritten; its citations move like any other (the new number when the meaning is the
+   same, else `(not confirmed: changed in <hash>)`). Then set the commit line to HEAD and `Reviewed:` to today (each claim of the page was checked against
    the code), and write the page whole in one write. Then run the citation check on each page checked: `python3 -I "KD/scripts/cite.py" <repo> <page>...` (from
    kiss-housekeeping: `$HK/../kiss-docs/scripts/cite.py`); fix each failure it names (find the line again, or change
    the mark to not confirmed) and run it again until it exits 0.
