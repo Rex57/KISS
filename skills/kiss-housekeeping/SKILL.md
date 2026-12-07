@@ -55,7 +55,7 @@ Done when every row has an action, every topic in the table has exactly one home
 
 ### 4. Owner review
 Publish the plan for the owner, with the topic table (topic, files, home). With more than 40 rows, use a page with a filter table and the counts per action. Name the decisions that belong to the owner: a change to the agent's own instructions, a page that people use being retired, a split of a contract that tests read. Give your recommendation for each one. Show the agent file's new outline, and each rule it drops or moves, with its new home.
-Ask one question for each missing or old document of step 3. A missing page or FSD: fill it in now, or name its home on the map ("not written yet")? A change FSD not marked built: is it built? (yes: put it into the living FSD). An old living FSD: check it again by back-fill? No answer makes an empty file.
+Ask one numbered question per document of step 3's missing and old documents, never one question for several. A missing page or FSD: "<page>: fill it in now, or name its home on the map ('not written yet')?" A change FSD not marked built: "<page>: is it built? (yes: put it into the living FSD)". An old living FSD: "<page>: check it again by back-fill?" No answer makes an empty file.
 Done when the owner has answered each decision.
 
 ### 5. Execute
