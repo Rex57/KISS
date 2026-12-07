@@ -45,7 +45,7 @@ The kind comes from the path, so a person and the gate read it the same way **(g
 | history | under `archive/` | Superseded. Never cited as current. `archive/README.md` indexes the folders. |
 | agent | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/...`, `.kiss/...` | Instructions for agents. Links and names are checked; no status line. The agent file has a size bound (see [The agent file](#the-agent-file)). |
 
-A record may get one line at its top that names its replacement: `Superseded by <link> (YYYY-MM-DD).` No other edit to a record, except a path update after a move.
+A record may get one line at its top that names its replacement: `Superseded by <link> (YYYY-MM-DD).` No other edit to a record, except a path update after a move. A design record whose status is not built (a brief, a design doc, a change FSD, a run plan) may still change by its owner's revision, kiss-system-design's loop back and its status line; once built, it is kept as written.
 
 ## Classifying
 

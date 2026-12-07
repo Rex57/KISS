@@ -57,17 +57,19 @@ when no decision is open.
    is now exact into a decision file. A decision that turns out to lie beyond the destination goes to Out of scope.
    Done when no decision is open and Not yet clear is empty or the owner moves its rest to Out of scope.
 5. **The system design document.** When no decision is open, write it into the project's docs (where a new page
-   goes by the docs map, else `docs/design/<name>.md`) by the kiss-docs design template (`SD/../kiss-docs/templates/design.md`),
+   goes by the docs map, else the standard's row for a design: `docs/design/YYYY-MM-DD-<name>-design.md`) by the kiss-docs design template (`SD/../kiss-docs/templates/design.md`),
    with its sections (one that has nothing to hold says "none"), among them: Context, Goals and non-goals, Modules
    and interfaces (in `mattpocock-skills:codebase-design`'s words: module, interface, seam, depth; call that skill
    first), Data, Rejected options (each with its reason, and its decision named by title), Security, Privacy, Observability. Then a
    ponytail pass at full level on Modules and interfaces (load the `ponytail` skill when it is installed): cut each
    module, interface or option that no goal needs, and list each cut in Rejected options. When
-   the project has a docs gate (`Docs gate:` in `.kiss/project.md`), give the page its status line and link it from
-   the docs map, so kiss-housekeeping keeps it true. Name each decision by its title and copy its reason into the page; never link into `.kiss/design/`
+   the project has a docs gate (`Docs gate:` in `.kiss/project.md`), add a row for each of the two pages (this one and
+   step 6's run plan) to the design index (`docs/design/README.md`, kiss-housekeeping's standard, "Layout"), so the
+   gate finds them linked. Name each decision by its title and copy its reason into the page; never link into `.kiss/design/`
    (it is git-ignored: a clone and a docs gate cannot see it). Done when every section is filled and the owner says yes.
-6. **The run plan.** Beside it, `docs/design/<name>-run-plan.md` (or its docs-map place): an ordered list of run
-   briefs. Each brief is one harness run: its name, its deliverable (what the owner can see working), the decisions
+6. **The run plan.** Beside it, `docs/design/YYYY-MM-DD-<name>-run-plan.md` (the design document's date; or its
+   docs-map place), with the design template's status line form as its first line under the title (`Status: draft |
+   approved | built. Owner: <name>. Date: YYYY-MM-DD.`): an ordered list of run briefs. Each brief is one harness run: its name, its deliverable (what the owner can see working), the decisions
    it builds on (by name, with the design document's section), the briefs it depends on, and the request to give
    kiss-harness, with no link into `.kiss/design/`. Harness step 1 starts from the brief and asks only what is still open. Done when every goal of the
    design document is in a brief and the owner says yes.
