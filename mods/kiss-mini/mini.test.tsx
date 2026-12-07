@@ -154,7 +154,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
       const failed = e.argv[2]?.includes('fail')
       return { value: { exitCode: failed ? 1 : 0, stdout: failed ? 'collected 3\nline a\nFAILED test_add - assert -1 == 5\n' : 'ok\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
-    if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: 'abc1234def5678\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git rev-parse mini/x` prints the branch's whole 40-character commit id, as a real run printed it.
+    if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: '2eb2a3bec534f111af6b4a868fbfe2143848cac5\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -1836,7 +1837,7 @@ test('a merged task whose worktree holds only the new .codegraph/ index ends don
   await w.clock.advance(60_000)
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
   expect([w.store[`kiss-mini/task/${ID}`].state, w.store[`kiss-mini/task/${ID}`].worktree]).toEqual(['done', undefined])
-  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at abc1234def5678` }])
+  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5` }])
 })
 
 test('with status.showUntrackedFiles=all, a merged worktree whose only change is the .codegraph/ index still goes', async ($, on) => {
@@ -1857,7 +1858,7 @@ test('a merged task with a clean worktree: one toast and, with return set, one m
   w.merged = true
   await w.clock.advance(60_000)
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
-  const said = `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at abc1234def5678`
+  const said = `kiss-mini ${ID}: merged into kiss-run; its worktree is removed; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5`
   expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([said])
   expect(w.sent.slice(before)).toEqual([{ to: 's1', text: said }])
 })
@@ -2216,7 +2217,7 @@ test('a hand-off brief gets its Kind line second, after the task-id line, as the
 })
 
 // D2: the host sees a merge after the branch is deleted, by the branch's last commit saved at the ready report.
-const LAST = 'abc1234def5678'
+const LAST = '2eb2a3bec534f111af6b4a868fbfe2143848cac5'
 async function mergedThenDeleted($: any, w: ReturnType<typeof world>, back: boolean) {
   await handoff($, w, back)
   // The harness merged the branch, removed the worktree with git (so git lists it no more) and deleted the branch.
