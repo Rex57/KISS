@@ -1,6 +1,9 @@
 # <Product or change name>: functional specification
 
-Status: draft | approved | built. Owner: <name>. Date: YYYY-MM-DD. Commit: <short hash>.
+> Status: current · Owner: <name> · Reviewed: YYYY-MM-DD
+
+Commit: <hash>. (The two lines above head the living FSD: the first is kiss-housekeeping's status line. A change
+record has in their place: "Status: draft | approved | built. Owner: <name>. Date: YYYY-MM-DD. Commit: <hash>.")
 IDs: REQ-1 to REQ-<n>, KEEP-1 to KEEP-<n>; shared with <the brief and design doc of the same change, or "none">.
 Change record of: <the living FSD's path, only in a change record>.
 

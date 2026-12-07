@@ -20,7 +20,7 @@ kiss-harness close) follow these steps by reading this file after the owner's ye
 | `fsd <name>` | The functional specification: what the product does in detail (the fsd job below), or the fold of a built change into the living FSD. |
 | `design <name>` | The design doc (RFC): how to build it (the design job below). |
 | `all <name>` | brief, then fsd, then design; the owner approves each before the next starts (the all job below). |
-| `back-fill` | The FSD of an existing product as it is now, and its missing knowledge pages. Not built yet: say so and stop. |
+| `back-fill` | The FSD of an existing product as it is now, and its missing knowledge pages (the back-fill job below). |
 | `pdf <name>` | A PDF of that page. Not built yet: say so and stop. |
 
 No word: find the document from the request (a request about details of screens and rules is `fsd`); when the
@@ -71,7 +71,7 @@ The files of one change share their IDs (REQ-n, KEEP-n).
 
 When `docs/design/*-<name>-fsd.md` exists and its status is not built, this is the **fold**: ask the owner whether
 the change is merged. On no, stop. On yes, put each change of the record into the living FSD (its sections, REQ and
-KEEP lines and figures, with the living FSD's commit and date updated), set the record's status to built, and change
+KEEP lines and figures, with the living FSD's commit line updated), set the record's status to built, and change
 no other page. Else:
 
 1. No living FSD: the target is the living FSD. A living FSD exists: the target is the dated change record, with
@@ -98,6 +98,12 @@ no other page. Else:
 
 Do the brief job, then the fsd job, then the design job, with one `<name>` and one set of IDs (the fsd and the design
 use the brief's REQ numbers). Start the next job only after the owner approves the page before it.
+
+### back-fill
+
+Follow [references/back-fill.md](references/back-fill.md): the pages, their evidence and marks, and its steps.
+Ask the owner nothing before the pages are written; the proposals (decisions, `SPEC.md`, `OWNERS.md`) wait for the
+owner's confirmation after.
 
 ## Steps
 
