@@ -16,7 +16,7 @@ import os, re, subprocess, sys, tempfile
 
 COMMIT = re.compile(r"^Commit:\s*([0-9a-f]{7,40})\b", re.M)
 MARK = re.compile(r"\((not confirmed|confirmed|inferred):([^)]*)\)")
-CITE = re.compile(r"(?<![\w./-])([A-Za-z0-9_][\w./-]*):(\d+)(?:-(\d+))?(?![\w])")
+CITE = re.compile(r"(?<![\w./-])(\.?[A-Za-z0-9_][\w./-]*):(\d+)(?:-(\d+))?(?![\w])")   # one leading dot: .github/, .env
 CONT = re.compile(r"^(\d+)(?:-(\d+))?$")
 
 
@@ -77,6 +77,8 @@ def selftest():
         repo = os.path.join(d, "repo")
         os.makedirs(os.path.join(repo, "src"))
         open(os.path.join(repo, "src", "app.py"), "w").write("".join("line %d\n" % i for i in range(1, 21)))
+        os.makedirs(os.path.join(repo, ".github"))
+        open(os.path.join(repo, ".github", "ci.yml"), "w").write("on: push\njobs: {}\n")
         git = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
         subprocess.run(["git", "init", "-q", repo], check=True)
         subprocess.run(git + ["add", "-A"], check=True)
@@ -92,6 +94,9 @@ def selftest():
                    "- D (confirmed: test tests/test_loans.py:999). E (confirmed: screenshot docs/reference/img/x.png).\n"
                    "- Outside a mark: x.py:9 and src/gone.py:99 are not read. (not confirmed: changed in abc1234)\n")
         assert good == (0, ["citations 4, bad 0"]), good                       # single, range, the comma form
+        assert run("- A (confirmed: .github/ci.yml:2).\n") == (0, ["citations 1, bad 0"])   # a path that starts with a dot
+        code, out = run("- A (confirmed: .github/ci.yml:3). B (inferred: ..x/a.py:1).\n")
+        assert code == 1 and out[0].endswith(".github/ci.yml:3: past the last line (2)") and out[-1] == "citations 1, bad 1", out
         code, out = run("- A (confirmed: src/app.py:21).\n")
         assert code == 1 and out[0].endswith("src/app.py:21: past the last line (20)") and out[-1] == "citations 1, bad 1", out
         code, out = run("- A (inferred: src/app.py:2, 0-3).\n")
