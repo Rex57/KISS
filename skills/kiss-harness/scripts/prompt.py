@@ -357,18 +357,19 @@ def selftest():
         for n in ("1", "t1"):
             printed[f"handoff implementer {n}"] = run("handoff", R, "ROUND=" + n, "ROLE=implementer")
             printed[f"handoff reviewer {n}"] = run("handoff", R, "ROUND=" + n, "ROLE=reviewer", "FIX_BASE=a1", "FIX_HEAD=b2")
-        seen = set()
+        seen = {}
         for step, text in printed.items():          # every printed JSON form parses once its placeholders are rewritten
-            for line in text.splitlines():
+            for line in (x.lstrip() for x in text.splitlines()):      # severity.md's form is indented
                 if line.startswith(('{"', '- {"')):
                     form = re.sub(r'("[^"]*")(?: \| "[^"]*")+', r"\1", line.removeprefix("- "))   # "A" | "B": the first
                     try:
                         json.loads(re.sub(r"\[<[^\]]*>\]", "[]", form))                      # [<...>]: an empty list
                     except ValueError:
                         raise AssertionError((step, line))
-                    seen.add(step)
-        assert seen >= {"implementer", "reviewer", "fix 1", "fix t1", "recheck 1", "recheck t1", "handoff implementer 1",
-                        "handoff reviewer t1"}, seen
+                    seen[step] = seen.get(step, 0) + 1
+        assert seen["reviewer"] == 4, seen          # reviewer.md: the finding form, its two `- {"` examples, the answer form
+        assert set(seen) >= {"implementer", "reviewer", "fix 1", "fix t1", "recheck 1", "recheck t1", "handoff implementer 1",
+                        "handoff reviewer t1", "severity 1", "severity t1"}, seen
         sv = loop["severity"]
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
         start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
