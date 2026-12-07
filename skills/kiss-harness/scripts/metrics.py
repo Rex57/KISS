@@ -545,7 +545,7 @@ def drives_browser(cmd, cwd=None):
     A relative script path is read against the last `cd` before it in the command, else against cwd (the transcript
     line's); with neither, it is not read.
     A `cd` inside a subshell `( )` holds up to the word that closes it.
-    shortcut: a cd through a variable (`cd "$D"`), `cd -`, `pushd` and `popd`, a cd in an earlier Bash call that the
+    shortcut: a cd through a variable (`cd "$D"`), `cd -`, `pushd` and `popd`, a subshell inside a subshell, a cd in an earlier Bash call that the
     line's cwd does not show, and a script removed before the record are not read; upgrade when a reviewer's count
     looks low."""
     for line, body in heredocs(cmd):                # an interpreter in the statement that feeds the heredoc
