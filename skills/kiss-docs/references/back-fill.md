@@ -47,14 +47,18 @@ In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeep
    and reads. Read the other files you find too: CODEOWNERS, OpenAPI files, migrations, old specs (as leads).
 3. **Write each missing page**, the FSD first, each whole in one write, with its status line (kiss-housekeeping's
    standard, "The status line") and the commit line. A run that stopped part way is run again: step 1 skips the
-   pages it wrote, so no page gets a second copy.
+   pages it wrote, so no page gets a second copy. Then run the citation check on each page written: `python3 -I "KD/scripts/cite.py" <repo> <page>...` (from
+   kiss-housekeeping: `$HK/../kiss-docs/scripts/cite.py`); fix each failure it names (find the line again, or change
+   the mark to not confirmed) and run it again until it exits 0.
 4. **Check each page again.** Each page that existed before this run and has a `Commit:` line (the FSD and each
    knowledge page back-fill wrote): compare its commit with HEAD (`git diff <old>..HEAD -- <each cited path>`). A
    cited line that moved with the same meaning: update the citation. A cited line that now says something else, or
    is gone: mark the claim `(not confirmed: changed in <hash>)` and add an open question for it. A KEEP line is never
    rewritten. Then set the commit line to HEAD and `Reviewed:` to today (each claim of the page was checked against
-   the code), and write the page whole in one write.
+   the code), and write the page whole in one write. Then run the citation check on each page checked: `python3 -I "KD/scripts/cite.py" <repo> <page>...` (from
+   kiss-housekeeping: `$HK/../kiss-docs/scripts/cite.py`); fix each failure it names (find the line again, or change
+   the mark to not confirmed) and run it again until it exits 0.
 5. **Report**: each page written, each page checked again (its path), each page skipped because it exists, the count of claims per
-   mark, the pages the docs map does not link yet (kiss-housekeeping links them), and each lead you read.
+   mark, the citation check's count line (`citations <n>, bad <n>`), the pages the docs map does not link yet (kiss-housekeeping links them), and each lead you read.
 
 back-fill writes no test and changes no file outside the pages of the table and their screenshots.

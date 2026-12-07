@@ -73,13 +73,14 @@ KEEP lines and figures), set the record's status to built, and change no other p
 `(planned: <name>)` REQ lines and no change record exists, ask only whether the change is merged. Every fold also:
 removes the `(planned: <name>)` marks (those REQ lines are built now); keeps the living FSD's Summary at 3 to 5
 points (it merges points, never adds a sixth); sets the commit line to HEAD and `Reviewed:` to today (a fold checks
-each claim of the page against the code).
+each claim of the page against the code); and, when the living FSD holds a mark with a citation, runs the citation
+check on it (`python3 -I "KD/scripts/cite.py" <repo> <page>`; back-fill.md, step 3) until it exits 0.
 
 **The harness-close form.** The kiss-harness close runs it in its worktree, before the merge gate: the run's change
 is built there, so it asks no question. (a) A change record of the run: fold it as above, without the question.
 (b) Only a living FSD: put the run's change (from the run's spec and its diff) into the living FSD itself, its REQ
-and KEEP numbers continuing after the highest, with no change record. The Summary, `(planned: <name>)`, commit and
-`Reviewed:` rules of the fold hold.
+and KEEP numbers continuing after the highest, with no change record. The Summary, `(planned: <name>)`, commit,
+`Reviewed:` and citation check rules of the fold hold.
 
 Else:
 
