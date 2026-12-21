@@ -715,7 +715,7 @@ test('a double quote that never closes, with 30 $(...) after it, is read at once
 test('a code worker\'s git stash, git worktree change and --output outside are denied, also from its worktree', async ($, on) => {
   const { ran } = await worker($, on)
   // refs/stash and the worktree list are shared by every worktree; --output writes a file, also from a read verb.
-  for (const command of ['git stash', 'git stash pop', `git -C ${WT}/sub stash push -m wip`,
+  for (const command of ['git stash', 'git stash>x', 'git stash>>x 2>&1', 'git stash<x', 'git -C /repo commit>x -m y', 'git stash pop', `git -C ${WT}/sub stash push -m wip`,
     'git worktree remove --force /repo', 'git worktree add ../other main', 'git worktree prune',
     'git -C /repo diff --output=/repo/calc.py', 'git diff --output /repo/calc.py', `git log --output=${WT}/../x.txt`]) {
     expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY)
@@ -2165,7 +2165,8 @@ test('a question worker\'s git reads, its commands with no git and those that on
     'pytest -q', 'ls -la', 'git --version', 'rg -n "git stash" src', 'grep -rn git src', 'if rg git docs; then ls .git hooks; fi', 'echo git stash', 'codegraph explore -p "$PWD" git stash',
     'find . -name git -type d', 'sed -n 1,20p docs/git README.md', 'diff a/git b/git', 'for d in git hooks; do ls $d; done', 'pytest tests/git tests/x',
     'LC_ALL=C grep -rn git src', '>&2 echo git stash', '2>/dev/null ls git hooks', 'x=$(date); ls git hooks', 'case git in git) echo git stash;; esac',
-    'while read l; do echo git $l; done', '{ time ls git hooks; }', 'git log 2>&1 | head', 'git log >| out.txt']
+    'while read l; do echo git $l; done', '{ time ls git hooks; }', 'git log 2>&1 | head', 'git log >| out.txt',
+    'git log>x', 'git log>|x', 'git log>&2', 'git diff a<b', 'grep>x -rn git src', '2>&1 ls git hooks']
   for (const command of allowed) await call($, 'Bash', { command })
   await call($, 'Monitor', { description: 'watch', command: 'tail -f build.log' })
   expect(ran).toEqual([...allowed, 'tail -f build.log'])

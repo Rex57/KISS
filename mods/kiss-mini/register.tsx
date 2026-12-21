@@ -224,9 +224,10 @@ function resolve(base: string | undefined, p: string): string | undefined {
 }
 const inside = (p: string | undefined, wt: string | undefined) => !!p && !!wt && (p === wt || p.startsWith(`${wt}/`))
 /** A shell command's words, cut into segments at each operator (; & | ( ) a backtick, a new line; not the & or | of a
- * redirection, >& <& >|); quoted text is part of a word, never an operator or a word of its own. What follows a $(...) or
- * backtick text starts with an empty word: it goes on with that command and is none of its own. */
-const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;()`\n]|(?<!(?<!\\)[<>])&|(?<!(?<!\\)>)\|)|(\s)|([^\s'"\\;&|()`]+|[&|])/.source].join('|'), 'g')
+ * redirection, >& <& >|); an unquoted < or > starts a word, with the number before it; quoted text is part of a word, never
+ * an operator or a word of its own. What follows a $(...) or backtick text starts with an empty word: it goes on with that
+ * command and is none of its own. */
+const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;&|()`\n])|(\s)|([^\s'"\\;&|()`<>]+)|([<>]*>[&|]?|<+&?)/.source].join('|'), 'g')
 function segments(command: string): string[][] {
   const all: string[][] = [[]]
   let word: string | undefined
@@ -248,7 +249,8 @@ function segments(command: string): string[][] {
     else {
       // $(...) and backtick text inside double quotes runs, before the command that holds the word.
       if (m[2] && RUNS_IN_QUOTES.test(m[2])) all.splice(all.length - 1, 0, ...segments(m[2]))
-      word = (word ?? '') + (m[1] ?? m[2]?.replace(/\\(.)/g, '$1') ?? m[3] ?? m[6])
+      if (m[7] && !/^(?:\d+|\{\w+\})$/.test(word ?? '')) end()
+      word = (word ?? '') + (m[1] ?? m[2]?.replace(/\\(.)/g, '$1') ?? m[3] ?? m[6] ?? m[7])
     }
   }
   end()
