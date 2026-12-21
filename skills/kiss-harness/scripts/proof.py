@@ -209,16 +209,27 @@ def no_permission(R, W, facts):
 
 def answer(command, sha, W, limit):
     """The result of one run of the command."""
+    # A stop while the command starts waits until p is there, so that the `finally` below ends the group. The signals are not
+    # blocked instead: the command would inherit that. An ignored one is no function, and stays ignored.
+    stops, p = [], None
+    handlers = {s: h for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT) for h in [signal.getsignal(s)] if callable(h)}
     try:
-        p = subprocess.Popen(shlex.split(command) + [sha], cwd=W, stdin=subprocess.DEVNULL, start_new_session=True)
-    except (OSError, ValueError) as e:
-        return f"could not run: {e}"
-    try:
+        for s in handlers:
+            signal.signal(s, lambda n, _: stops.append(n))
+        try:
+            p = subprocess.Popen(shlex.split(command) + [sha], cwd=W, stdin=subprocess.DEVNULL, start_new_session=True)
+        except (OSError, ValueError) as e:
+            return f"could not run: {e}"
+        finally:
+            for s, h in handlers.items():
+                signal.signal(s, h)
+            for n in stops[:1]:
+                handlers[n](n, None)
         code = p.wait(limit)
     except subprocess.TimeoutExpired:
         return f"could not run: no answer in {limit / 60:g} minutes"
     finally:                              # past the limit, or this script was stopped: nothing goes on behind it
-        if p.poll() is None:
+        if p and p.poll() is None:
             os.killpg(p.pid, signal.SIGKILL)
             p.wait()
     return {0: "pass", 1: "fail"}.get(code, f"could not run: exit {code}")
@@ -701,11 +712,36 @@ def selftest():
             while not (os.path.exists(ran) and open(ran).read().strip()) and time.monotonic() < until:
                 time.sleep(0.02)
             p.send_signal(stop)
-            p.wait()
+            assert p.wait() == {signal.SIGTERM: 143, signal.SIGHUP: 129}.get(stop, -stop), (stop, p.returncode)
             if stop == signal.SIGKILL:                                        # nothing can run after it: end the command here
                 os.killpg(int(open(ran).read()), signal.SIGKILL)
             assert gone(), stop
             assert lines(R) == [(b, "open")] and f"Remote proof at {b}: open" in metrics.refusal(R), (lines(R), metrics.refusal(R))
+        # ... also when it comes while the command starts: here Popen returns only after the signal
+        go, stops = os.path.join(t, "go"), (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+        late = ("import os, subprocess, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\ngo, real = sys.argv.pop(1), subprocess.Popen\n"
+                "def popen(args, **more):\n    p, until = real(args, **more), time.monotonic() + 60\n"
+                "    while args[0] == 'sh' and not os.path.exists(go) and time.monotonic() < until:\n        time.sleep(0.01)\n    return p\n"
+                "subprocess.Popen = popen\nsys.exit(proof.main(sys.argv))\n")
+
+        def late_stop(does, how, *sent):
+            """The exit of a proof that gets the signals `sent` while its command starts; `how`: what they did before, as it was started."""
+            ruled(f"sh -c 'echo $$ > ran.new; mv ran.new ran; {does}'")
+            if os.path.exists(go):
+                os.remove(go)
+            p = subprocess.Popen([sys.executable, "-I", "-c", late, os.path.dirname(os.path.abspath(__file__)), go, R, b], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, how) for s in stops])
+            until = time.monotonic() + 60                                      # a backstop, as above
+            while not os.path.exists(ran) and time.monotonic() < until:
+                time.sleep(0.02)
+            for s in sent:
+                p.send_signal(s)
+            with open(go, "w"):
+                return p.wait()
+        for stop, code in zip(stops, (143, 129, -signal.SIGINT)):
+            assert late_stop("sleep 60 & wait", signal.SIG_DFL, stop) == code, stop
+            assert gone() and lines(R) == [(b, "open")], (stop, lines(R))
+        assert late_stop("exit 0", signal.SIG_IGN, *stops) == 0 and lines(R) == [(b, "pass")], "ignored at the start: it goes on"
         ruled(noted % 0)
         write(book, f"Full check at {b}: pass\n- Remote proof at `{b}`: open\n\n## Triage\n")
         assert cli(b)[0] == 0 and metrics.refusal(R) == "", metrics.refusal(R)
