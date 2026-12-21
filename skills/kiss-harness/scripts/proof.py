@@ -696,7 +696,7 @@ def selftest():
             ruled("sh -c 'echo $$ > ran; sleep 60 & wait'")
             write(book, f"Full check at {b}: pass\n")
             p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL))   # also when this test runs under nohup
+                                 preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])   # also when this test runs under nohup, or behind an &
             until = time.monotonic() + 60                                      # a backstop: the start takes under a second
             while not (os.path.exists(ran) and open(ran).read().strip()) and time.monotonic() < until:
                 time.sleep(0.02)
