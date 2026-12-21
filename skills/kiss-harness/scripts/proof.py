@@ -176,7 +176,9 @@ def prove(R, arg, limit):
     if why:
         return refuse(why)
     put(R, start, " open")
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # a stopped background task: `answer` still ends the command
+    for s in (signal.SIGTERM, signal.SIGHUP):    # a stopped background task, a closed terminal: `answer` still ends the command
+        if signal.getsignal(s) != signal.SIG_IGN:                                        # nohup asks to go on
+            signal.signal(s, lambda n, _: sys.exit(128 + n))
     result = answer(command, sha, W, limit)
     print(f"{start} {result}")
     try:
@@ -344,10 +346,11 @@ def selftest():
 
         # an interrupt: the open line stays, the metrics record names it, a new proof of the same sha replaces it
         g("remote", "add", "origin", "git@host.example:own/thing.git")
-        for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGKILL):
+        for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
             ruled("sh -c 'echo $$ > ran; sleep 60 & wait'")
             write(book, f"Full check at {b}: pass\n")
-            p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL))   # also when this test runs under nohup
             until = time.monotonic() + 60                                      # a backstop: the start takes under a second
             while not (os.path.exists(ran) and open(ran).read().strip()) and time.monotonic() < until:
                 time.sleep(0.02)
