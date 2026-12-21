@@ -20,6 +20,8 @@ import fnmatch, json, os, re, shlex, signal, subprocess, sys
 LIMIT = 60 * 60   # seconds a proof may take
 LINE = re.compile(r"^\W*Remote proof at `?([0-9a-f]{40})`?: *(.*)$", re.M)
 
+YES, YES_END = "Remote push yes for ", ": this run (owner)"   # the line --yes writes; nothing else is a yes
+
 
 def read(path):
     """The file's text, "" when there is none. One that is there and cannot be read is an OSError that names it, never "":
@@ -110,7 +112,7 @@ def no_permission(R, W, facts):
         return f"the branch pattern of `Remote pushes: {rule}` also names the main branch: a proof pushes only a test branch"
     if standing and standing.group(1).lower() == repo.lower():
         return ""
-    if re.search(rf"^\W*Remote push yes for `?{re.escape(repo)}`?:", read(os.path.join(R, "decisions.md")), re.M | re.I):
+    if (YES + repo + YES_END).lower() in read(os.path.join(R, "decisions.md")).lower().split("\n"):
         return ""
     return f"`Remote pushes: {rule}` gives no yes for {repo}: ask the owner, then record the yes with `proof.py R --yes`"
 
@@ -161,7 +163,7 @@ def prove(R, arg, limit):
         repo = origin(W)
         if not repo:
             return refuse("the owner and name of W's origin cannot be read from its push address")
-        put(R, f"Remote push yes for {repo}:", " this run (owner)")
+        put(R, YES + repo + ":", YES_END[1:])
         print(f"recorded the owner's yes for {repo} in {R}/decisions.md")
         return 0
     sha = git(W, "rev-parse", "--verify", "--quiet", "--end-of-options", arg + "^{commit}")
@@ -304,6 +306,12 @@ def selftest():
             refused("no yes for own/thing: ask the owner")
             assert cli("--yes")[0] == 0 and "Remote push yes for own/thing: this run (owner)\n" in open(book).read()
             assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], pushes       # the run's yes lets it run
+        for said in ("no (owner)", "", "this run (owner)? not yet", "this run"):   # only the line that --yes writes is a yes
+            ruled(noted % 0, "ask")
+            write(book, f"Remote push yes for own/thing: {said}\n")
+            refused("no yes for own/thing")
+        ruled(noted % 0, "ask")
+        assert cli("--yes")[0] == 0 and cli(a)[0] == 0
         gh("new/thing")                                                       # the repo moved after that yes
         os.remove(ran)
         refused("no yes for new/thing")
