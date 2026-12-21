@@ -54,7 +54,7 @@ def patterns(top):
 
 
 def entries(raw):
-    """[(blob, path)] of git's raw -z output (diff-tree: ":mode mode old new status", ls-tree: "mode type blob<TAB>path"), no submodule."""
+    """[(blob, path)] of git's raw -z output (diff-tree: ":mode mode old new status", ls-tree: "mode type blob<TAB>path"); a submodule's blob is None."""
     parts, out = raw.split(b"\0"), []
     while parts and parts[0]:
         row = parts.pop(0)
@@ -63,8 +63,7 @@ def entries(raw):
         else:
             head, path = row.split(b"\t", 1)
             mode, _, blob = head.split()
-        if mode != b"160000":
-            out.append((blob.decode(), path.decode("utf-8", "replace")))
+        out.append((None if mode == b"160000" else blob.decode(), path.decode("utf-8", "replace")))
     return out
 
 
@@ -88,7 +87,7 @@ def scan(repo, span):
     commits = git(top, "rev-list", "--reverse", "--end-of-options", span, "--").decode().split()
     files = {c: entries(git(top, "diff-tree", "-r", "-m", "-z", "--root", "--no-commit-id", "--diff-filter=d", c)) for c in commits}
     files["HEAD"] = entries(git(top, "ls-tree", "-r", "-z", "HEAD"))
-    held = objects(top, list(dict.fromkeys([*commits, *(blob for rows in files.values() for blob, _ in rows)])))
+    held = objects(top, list(dict.fromkeys([*commits, *(blob for rows in files.values() for blob, _ in rows if blob)])))
 
     def hits(text):
         return [(text.count("\n", 0, m.start()) + 1, m.group(0)) for w in words for m in w.finditer(text)]
@@ -100,6 +99,8 @@ def scan(repo, span):
             found += [f"{short} message, line {n}: {word}" for n, word in hits(message)]
         for blob, path in dict.fromkeys(rows):
             found += [f"{short} file name {path}: {word}" for _, word in hits(path)]
+            if blob is None:
+                continue
             if blob not in seen:
                 seen[blob] = hits(held[blob].decode("utf-8", "replace"))
             found += [f"{short} {path}:{n}: {word}" for n, word in seen[blob]]
@@ -180,6 +181,10 @@ def selftest():
         put("LICENSE", "Copyright Zebrafish\n")
         licensed = commit("license")
         assert cli(repo) == (1, [f"{at} LICENSE:1: Zebrafish" for at in (licensed, "HEAD")] + [says(1, "2 found")]), cli(repo)
+        g("reset", "-q", "--hard", clean)
+        g("update-index", "--add", "--cacheinfo", f"160000,{clean},vendor/zebrafish"), g("commit", "-q", "-m", "a submodule")
+        linked = g("rev-parse", "HEAD")[:12]                                  # its commit is another repo's: only its name is here
+        assert cli(repo) == (1, [f"{at} file name vendor/zebrafish: zebrafish" for at in (linked, "HEAD")] + [says(1, "2 found")]), cli(repo)
         g("reset", "-q", "--hard", clean)
         put("zebrafish/é.txt", "x\n"), put("d.bin", b"\0\xff quokka1\0")
         named = commit("sixth")
