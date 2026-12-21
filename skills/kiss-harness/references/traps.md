@@ -15,6 +15,13 @@ A project's own traps are in its facts file (`.kiss/project.md`).
   `timeout: 600000`), or a short default timeout kills it and the agent runs it again.
 - A background command that detaches its own work (`( ... ) &`, `nohup`, `setsid`) reports done at once: put the
   work itself in the background call, never a detached subshell inside it.
+- A full test on CI in parallel parts: a pass needs every part, for the full sha. One part is "everything else" by
+  exclusion, so a new test is never lost. Compare the test names of the split run once with an unsplit run before you
+  trust it.
+- A CI workflow for test branches: its trigger is a push to those branches only, with read-only permissions, no secrets,
+  and each action pinned to a sha.
+- A check or a mutant of a test script runs with a fake container program first on its `PATH`: a real one can stop
+  another agent's test.
 - A tool result that shows a preview and names a file: read the file before you act.
 - A GUI app: before a click or a key, refuse while another copy of the product runs (the owner's own app gets the
   click), and check which app is in front through a second source (its process id or window title), not the

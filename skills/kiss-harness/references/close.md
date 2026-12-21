@@ -9,7 +9,8 @@
        Then the FSD, only when W has a living FSD (`docs/reference/*-fsd.md`) or the run added a change FSD
        (`docs/design/*-fsd.md`): ask once, "Update the FSD now with kiss-docs?" On yes, follow the harness-close form of
        kiss-docs's fsd job (`skills/kiss-docs/SKILL.md` in the KISS plugin folder) in W; commit by explicit path. No FSD: ask nothing.
-    2. **The full check**, yours, at W's HEAD after the docs (the facts file names it). Start it only after every agent
+    2. **The full check**, yours, at W's HEAD after the docs (the facts file names it; with a `Remote proof:` line, first
+       read "In a run", item 5, of [remote-proof.md](remote-proof.md)). Start it only after every agent
        has stopped and the last recheck has nothing to fix: on a shared test container a reviewer's product run fails
        timing tests, and a later fix commit makes it run again. Before it, ask each agent to stop every server and
        watcher it started. Its exit code is the test runner's own (no pipe to `head` or `tail`, or `set -o pipefail`),
@@ -35,7 +36,7 @@
        line (with the tokens per role and the `CodeGraph share (v2)`) and records it in `<repo>/.kiss/runs/metrics.md`, one line
        per run (a rerun of the close replaces the run's line), and saves each subagent tool call in `R/calls.jsonl`
        (the share's evidence after a tidy-up moves the transcripts). It refuses when the last `Full check at` line is not a
-       pass at W's HEAD.
+       pass at W's HEAD, and while a `Remote proof at` line is open, or failed at that HEAD.
     7. The **merge gate**: each logged item in one table row (the item; its state: done in this run, nothing to fix,
        or fixable; your recommendation) and their count (more than 10 rows: the table goes into `R/merge-gate.md`, and
        the message gives the count, the fixable rows and the path), one row per owner judgement (`Owner approval: D<n>: yes` or

@@ -156,7 +156,11 @@ the first line of the run's `progress.md` records which skills the run used.
    answer the test seams once, as a decision, and approve the tickets.
 3. **Build:** one implementer, one ticket at a time, with ponytail and `tdd`, in a worktree under the git-ignored
    `.kiss/worktrees/`. Each ticket ends with what it skipped
-   and any risk.
+   and any risk. When your full check is slow and your repo has CI, a `Remote proof:` line in `.kiss/project.md` names
+   your own command that tests one commit there: the controller starts it at each stop, beside the work, and the run
+   cannot close while one is open or failed. It pushes only to a test branch, on your yes for the run or a standing yes
+   for that one repo; when CI cannot run, the close uses the local full check
+   ([remote-proof.md](skills/kiss-harness/references/remote-proof.md)).
 4. **Review:** one reviewer uses the running product, with rubric A to G (`ponytail-review` for risk, load and
    speed). The controller sorts the findings: a wrong result, a broken command or link, data, security, a guard or
    a rule of yours is always fixed; a low finding with no effect on a user, data or a rule goes to the log, which
@@ -182,7 +186,7 @@ the first line of the run's `progress.md` records which skills the run used.
    beside your main checkout, and main moves to that tested commit by a fast-forward. Then the run's worktree
    and its merged branch are removed, never by force: one with uncommitted files stays, and you are asked,
    also about a git-ignored file that no build made (a local database, an `.env`). A push, a tag
-   or a release always asks.
+   or a release always asks (only a remote proof's test branch can have a standing yes).
 
 The controller asks you two kinds of thing. A **decision** (`D<n>`) is a choice about the product, its data, its
 interfaces or its tests, and goes into `decisions.md`. A **gate** (the tickets, more rounds, the budget, the
@@ -332,7 +336,7 @@ mods/kiss-mini/              the Claude Code mod: /kiss-mini, the background hos
 claude-agents/               kiss-implementer, kiss-reviewer and kiss-worker, the named subagents (Claude Code)
 ```
 
-Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`,
+Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`, `proof.py`,
 `cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py`, `skills/kiss-docs/scripts/cite.py`, `skills/kiss-code-clean/scripts/rank.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
 
 A new version changes `version` in the four manifests that carry one (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `gemini-extension.json`, `.antigravity-plugin/plugin.json`), and gets a tag `v<version>`.

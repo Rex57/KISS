@@ -44,7 +44,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    the CI config. Mark each part you could not find. A Run line (a command) you could not run yet ends with
    `(draft)`; the close's full check (step 10.2) removes the mark from each line it ran.
 3. **Ask the owner only about the gaps**, in rounds, each question with your recommended answer. Ask whether domain
-   docs are on or off. Write each answer into the file.
+   docs are on or off. When the full check takes more than 10 minutes and the repo has a CI service, offer the remote
+   proof once ([references/remote-proof.md](references/remote-proof.md)). Write each answer into the file.
 4. **Runs** go in `<repo>/.kiss/runs/`, their worktrees in `<repo>/.kiss/worktrees/` and their scratch files in
    `<repo>/.kiss/scratch/`: add the three folders (or all of `.kiss/`), and `.playwright-mcp/` (the browser tool's logs),
    to `.gitignore` or `.git/info/exclude`, as the owner says.
@@ -90,7 +91,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    R`, and a ponytail pass at **full** level: call the Skill tool with `ponytail` at full level for the cut; without
    it, the rule as stated here: cut each line that no person asked for, and record the cut in `decisions.md`. Then the **tickets gate**: ask about the breakdown, show each ticket's weight, the defaults you took, the prior-art line when step 1 asked it
    (`Prior art: R/prior-art.md` or `Prior art: no (owner)`) (and, when the run adds or
-   changes a module's interface or a seam, whether `codebase-design` ran, with its result); change it until
+   changes a module's interface or a seam, whether `codebase-design` ran, with its result), and ask the run's one
+   yes when the facts file has a `Remote proof:` line whose pushes ask; change it until
    the owner says yes, then `tickets.py render R`.
 3. **Worktree** `W = <repo>/.kiss/worktrees/<run>/` (git-ignored; never a session scratch folder, which a session
    restart can delete) on a new branch from the main branch; `codegraph init "W" </dev/null`; `tickets.py freeze R` (from then
@@ -130,6 +132,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    after every second turn (4 tickets), at that ticket boundary, before `metrics.py` marks it: `prompt.py implementer
    R`, the progress line of that handoff and the continue text. After 3 continuations, a
    gate. On BLOCKED: a decision when the block needs a choice, else a gate.
+   **A remote proof** (only with a `Remote proof:` line): at each stop, and after each fix round of step 9, start one at
+   W's HEAD in the background by [references/remote-proof.md](references/remote-proof.md), and send the next tickets at
+   once; a failed one is a fix-now line. No recheck result, full check or merge gate passes while one is open, or failed
+   at W's HEAD.
 6. **A risky ticket** is reviewed alone (step 7 on its commits) as soon as the implementer names it; otherwise the
    final review covers it. The solo review's files take `ROUND=t<the ticket's number>` in place of n (T-3:
    `review-t3.md`, `sort-t3.json`, `fix-t3.md`, `answer-t3.md`; its second round `t3-2`), and every `prompt.py`
@@ -153,7 +159,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    still runs, because it works in its own copy of the head (the fix round keeps its own recheck); with "one at a time"
    in the facts file, only after the solo reviewer stops. When a reviewer's last message says that its start moved the
    shared app container, tell the implementer to start it again from W. The full check never runs beside a review or a
-   recheck (step 10.2).
+   recheck (step 10.2), but a remote proof may.
 8. **Sort:** you sort (no subagent) by the rules `prompt.py severity R ROUND=<n>` prints, into `R/sort-<n>.json`
    (with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
    then go on. Each owner finding is a decision. A review with no findings and no such fix-now line gets no sort file: go on as the
@@ -209,7 +215,7 @@ to undo?
   rounds (step 9), the budget, the merge and a push (step 10). It has a name, never a number, and goes in no list.
   Ask it in one message: what is ready, the evidence (each check and its result), and the word that passes it
   ("merge"). When the facts file says `Merge: after a green close`, the merge gate passes without the ask once the
-  full check passes and no decision is open; a push always asks.
+  full check passes and no decision is open; a push always asks (only a remote proof's test branch can have a standing yes).
 - **Routine:** what the rules or the facts file already settle: the run folder, branch and worktree, one commit per
   ticket, the commit trailer, which tests to run, the docs at the close. Do it, and name it in your status line.
 

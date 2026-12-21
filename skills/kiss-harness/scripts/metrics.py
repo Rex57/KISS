@@ -10,7 +10,8 @@
                                        then the token part) and write it as `- <run>: <line>` into metrics.md in
                                        the folder that holds R (a second record of a run replaces its line);
                                        refused unless the last `Full check at <sha>: <result>` line of
-                                       R/decisions.md is a pass at the HEAD of R/run.json's W; it also writes
+                                       R/decisions.md is a pass at the HEAD of R/run.json's W, and while a
+                                       `Remote proof at <sha>:` line is open, or failed at that HEAD; it also writes
                                        R/calls.jsonl, one line per subagent tool call (role, tool, its command or
                                        path, blocked), replaced whole like metrics.md, before metrics.md. It fills
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
@@ -40,6 +41,7 @@ import glob, json, os, re, shlex, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import briefs  # noqa: E402  (the index lookup is the seed's own: briefs.exists)
 import prompt  # noqa: E402  (the run's budget is prompt.py's own)
+import proof  # noqa: E402  (the remote proofs' lines)
 
 CG_READ = {"query", "explore", "context", "node", "files", "callers", "callees", "impact", "affected", "search"}
 SEEDS = {"briefs.py", "callcheck.py"}
@@ -621,7 +623,8 @@ def context(R):
 
 def refusal(R):
     """Why --record must not write (D9), or "": the last `Full check at <sha>: <result>` line of R/decisions.md must
-    be a pass, at W's HEAD (its full sha or a prefix of 7 or more characters); W comes from R/run.json."""
+    be a pass, at W's HEAD (its full sha or a prefix of 7 or more characters), and no remote proof may be open, or failed
+    at that HEAD; W comes from R/run.json."""
     try:
         with open(os.path.join(R, "run.json")) as f:
             W = json.load(f)["W"]
@@ -640,6 +643,9 @@ def refusal(R):
     head = subprocess.run(["git", "-C", W, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if len(sha) < 7 or not head or not head.startswith(sha.lower()):
         return f"the last full check in {R}/decisions.md ran at {sha}, not at W's HEAD {head or '(none)'}: run it at HEAD"
+    for at, result in proof.lines(R):             # a failure at an older commit does not hold the close; an open proof does
+        if result.startswith("fail") and at == head or not result.startswith(("pass", "fail", "could not run")):
+            return f"`Remote proof at {at}: {result}` in {R}/decisions.md: wait for its result, or run it again (proof.py)"
     return ""
 
 
@@ -991,6 +997,18 @@ def selftest():
         for decisions in (f"Full check at {old}: fail\nFull check at {head[:7]}: pass\n", f"Full check at `{head}`: passed\n"):
             run_folder(d, decisions)
             assert record(d, "Metrics: subagents 1").startswith("Metrics: subagents 1;"), decisions
+        for proofs, why in ((f"Remote proof at {head}: open\n", f"Remote proof at {head}: open"),            # D5: a remote proof
+                            (f"Remote proof at {old}: open\nRemote proof at {head}: pass\n", f"Remote proof at {old}: open"),
+                            (f"Remote proof at {head}: fail\n", f"Remote proof at {head}: fail"),
+                            (f"Remote proof at {old}: fail\nRemote proof at {head}: pass\n", ""), (f"Remote proof at {old}: fail\n", ""),
+                            (f"Remote proof at {old}: could not run: exit 2\n", ""), (f"Remote proof at {head}: could not run: exit 2\n", ""), ("", "")):
+            run_folder(d, f"Full check at {head}: pass\n" + proofs)
+            kept = open(book).read()
+            try:
+                record(d, "Metrics: subagents 1")
+                assert not why, f"must refuse: {proofs}"
+            except SystemExit as x:
+                assert why and why in str(x.code) and open(book).read() == kept, (proofs, x.code)
         assert open(book).read().splitlines()[3].startswith("- 2026-01-04-d: Metrics: subagents 1;"), open(book).read()
         assert not glob.glob(os.path.join(t, "repo", ".kiss", "runs", "*", "calls.jsonl")), "no transcripts: no calls.jsonl"
         C2 = os.path.join(t, "config")                                      # D8: --record saves each subagent tool call
