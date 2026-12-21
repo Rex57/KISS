@@ -26,8 +26,8 @@ All tests in one loop, the type check and what each test covers:
 - **A skill text states rules only.** Leave out where an idea came from and who else does it.
 - **A fact has one home.** Scripts read lists from their source: `doctor.py` reads each skill's "Skills it uses" table
   and names README sections as fixes, so a renamed README heading needs a change there too.
-- **A guard that a script can decide, and whose failure loses data, is a script with a selftest.** The other safety rules
-  are text that the agent follows.
+- **A guard that code can decide, and whose failure loses data or publishes work, is code with a test:** a script with a
+  selftest, or the `kiss-mini` mod. The other safety rules are text that the agent follows.
 - **A read that fails is "unknown",** never empty, 0 or clean. Each reader of the value says what it does with unknown.
 - **Scripts use the standard library only** and run on Python 3.9.
 - **A skill that people use now and then is user-only** (`disable-model-invocation: true`), so it costs no context.
