@@ -3107,6 +3107,20 @@ test('a task whose base branch is deleted before its worker reports ends done on
   expect(toSender(w).at(-1)).toContain('merged into main')
 })
 
+// Fix round t6-2, F5: the same unknown count behind a "done".
+test('a done report whose base branch is deleted is ready, as its commits cannot be counted; it ends done once main holds its last commit', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.baseGone = true
+  await turnEnds($, READY.replace('State: ready', 'State: done'))
+  expect(entry(w, ID).state).toBe('ready')
+  expect(entry(w, ID).ahead).toBeUndefined()
+  w.holders = `main\nmini/${ID}\n`
+  await w.clock.advance(60_000)
+  expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
+  expect(toSender(w).at(-1)).toContain('merged into main')
+})
+
 // Fix round t6, F2: a merge keeps the task's branch, so a stacked task's base is normally still there after both are merged.
 for (const [name, merged, holders, state, into] of [
   ['holds it', true, 'main\n', 'done', 'mini/one'],

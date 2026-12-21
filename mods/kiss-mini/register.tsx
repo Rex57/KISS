@@ -530,8 +530,9 @@ async function report($: $, t: Task, answer: string) {
     fields.head = await git('rev-parse', t.branch!)
     fields.tests = reportTests(answer)
     fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(answer)?.[1]?.trim() || summary
-    // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
-    if (state === 'done' && (fields.ahead ?? 0) > 0) fields.state = 'ready'
+    // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done. A count
+    // git did not give may be commits, as in `tick`.
+    if (state === 'done' && (fields.ahead ?? 1) > 0) fields.state = 'ready'
     // A "done" with changed files has work that nobody would see: only its acceptance checks are not compared.
     if (fields.state === 'ready' || fields.state === 'done') {
       const files = await uncommitted($, t)
