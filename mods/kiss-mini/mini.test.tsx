@@ -665,6 +665,30 @@ test('a code worker\'s git commands inside its worktree, and its git reads anywh
   expect(ran).toEqual(allowed.map(c => `Bash cd '${WT}' && ${c}`))
 })
 
+test('a shell comment and a heredoc body hide no git command after them, and a git command in one runs nothing', async ($, on) => {
+  const { ran } = await worker($, on)
+  for (const command of ['# don\'t lose it\ngit push origin x\n# it\'s done', '# see <<EOF\ngit push\nEOF', 'cat <<EOF\nit\'s\nEOF\ngit push origin x # don\'t',
+    "echo '# not a comment'; git push", 'ls a#b; git push', "git log --grep='#12' && git push",
+    // No comment: a # in ${...}, $# and $(( )), and one that a quote or a backslash holds.
+    "echo ${x#y} it\\'s; git push", 'echo ${x/ #/}; git push', 'echo "${x:-a # b}"; git push', 'echo $#; git push', 'echo $((2 # 3)); git push',
+    'echo \\# x; git push', 'ls \\\n#a\ngit push', "echo $'it\\'s # x'; git push",
+    // A comment ends with its line, or with the backtick it stands in; one in $(...) and in bash -c text is one too.
+    'echo "$(ls # it\'s\ngit push)"', 'echo `ls # x`; git push', "bash -c '# \"\ngit push\n# \"'", 'bash -c "# don\'t\ngit push # it\'s"',
+    // A heredoc with a quoted name, two on one line, one that a shell runs, one that feeds a script text with an odd quote.
+    'cat <<\\EOF\nit\'s\nEOF\ngit push # don\'t', "cat <<'THE END'\nit's\nTHE END\ngit push # don't", 'cat <<A <<B\nit\'s\nA\n# x "\nB\ngit push # don\'t "',
+    'bash <<EOF\n# don\'t\ngit push\n# it\'s\nEOF', 'bash x.sh <<EOF\nit\'s\nEOF\ngit push # don\'t', "bash x.sh <<EOF\nit's\nEOF\ngit push; echo 'x'"]) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain('press in the /kiss-mini pane')
+  }
+  for (const command of ['# don\'t lose it\ngit stash\n# it\'s done', 'cat <<EOF\nit\'s\nEOF\ngit stash # don\'t', "bash -c '# \"\ngit stash\n# \"'",
+    'eval "# don\'t\ngit stash\n# it\'s"', '# see <<EOF\ngit stash\nEOF']) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY)
+  }
+  const allowed = ['# Check git history for the file\ngit log -3 a.py', 'git log -3 # shows git history', '# git push comes later\nls', 'ls # then git stash',
+    "bash -c '# git push comes later\nls'", 'cat <<EOF # git push\ngit push\nEOF', 'bash <<EOF\n# git push comes later\nls\nEOF', "cat <<'THE END'\ngit push\nTHE END"]
+  for (const command of allowed) await call($, 'Bash', { command })
+  expect(ran).toEqual(allowed.map(c => `Bash cd '${WT}' && ${c}`))
+})
+
 test('a double quote that never closes, with 30 $(...) after it, is read at once; a quoted word with \\" and a $(...) that holds quotes is one word', async ($, on) => {
   // A $ before ( matches one branch of the double-quote pattern only, so a quote that never closes cannot backtrack for long.
   const { ran } = await worker($, on)

@@ -105,28 +105,74 @@ const SUB = /\$\((?:[^()'"]|'[^']*'|"(?:[^"\\]|\\.)*"|\([^()]*\))*\)/.source
 const DQ = new RegExp(`"((?:[^"\\\\$\`]|\\\\.|${SUB}|\`[^\`]*\`|(?!${SUB})\\$)*)"`)
 // A line that feeds a heredoc to a shell or eval (bash <<EOF, cat <<EOF | sh): its body runs.
 const RUNS_SHELL = /(?:^|[\s;&|(`])(?:[^\s;&|()`]*\/)?(?:bash|sh|zsh|eval)(?=$|[\s;&|)`])/
-/** `command` without its heredoc bodies (text, such as a commit message), except a body a shell or eval runs; each
- * delimiter line stays. A << inside (( )) is a shift. */
-function unheredoc(command: string): string {
-  const lines = command.split('\n')
-  const out: string[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    out.push(line)
-    if (RUNS_SHELL.test(line)) continue
-    for (const m of line.matchAll(/(?<!<)<<(?!<)(-?)[ \t]*(['"]?)([A-Za-z_][\w.-]*)\2/g)) {
-      const before = line.slice(0, m.index)
-      if ((before.match(/\(\(/g) ?? []).length > (before.match(/\)\)/g) ?? []).length) continue
-      while (i + 1 < lines.length && (m[1] ? lines[i + 1]!.replace(/^\t+/, '') : lines[i + 1]) !== m[3]) i++
-      if (i + 1 < lines.length) out.push(lines[++i]!)
+// One step of shellText: an escaped character, quoted text in '...' or $'...', an opening $((, ((, $( or ${, a <<<, a
+// heredoc's << with its name, or any other character.
+const PIECE = /\\[\s\S]|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|\$?\(\(|\$[({]|<<<|<<(-?)[ \t]*(?:(['"])(.+?)\2|\\?([A-Za-z_][\w.-]*))|[\s\S]/y
+/** `command` without its comments and its heredoc bodies (text, such as a commit message), except a body a shell or eval
+ * runs; each delimiter line stays. One pass reads quotes, comments and heredocs, so none hides another. */
+function shellText(command: string, isBody = false): string {
+  let out = ''
+  // What closes each part that is open: ) and $) (a subshell and $(...)), + (each parenthesis of arithmetic, where << is a
+  // shift and # no comment), }, "} (a ${...} inside double quotes), and the quote characters.
+  const open: string[] = []
+  const heredocs: { name: string; tabs: boolean; runs?: boolean }[] = []
+  let wordStart = true
+  for (let i = 0; i < command.length; ) {
+    const top = open[open.length - 1]
+    const inCommand = top === undefined || [')', '$)', '`'].includes(top)
+    if (inCommand && wordStart && command[i] === '#') {
+      // A comment in backticks ends with them.
+      while (i < command.length && command[i] !== '\n' && !(command[i] === '`' && open.includes('`'))) i++
+      continue
     }
+    PIECE.lastIndex = i
+    const m = PIECE.exec(command)!
+    const name = m[3] ?? m[4]
+    const quoted = top === '"' || top === '"}'
+    // In double quotes ' (( and << are characters; outside a command << starts no heredoc.
+    const piece = (quoted && /^(?:\$?'|\(\(|<<)/.test(m[0])) || (name !== undefined && !inCommand) ? m[0][0]! : m[0]
+    out += piece
+    i += piece.length
+    let starts = /^(?:[\s;&|(]|\$\()$/.test(piece)
+    if (piece === '"') {
+      if (top === '"') open.pop()
+      else open.push('"')
+    } else if (piece === '`') {
+      starts = !open.includes('`')
+      if (starts) open.push('`')
+      else open.length = open.lastIndexOf('`')
+    } else if (piece === "'" && !quoted) open.push("'")
+    else if (piece === '${') open.push(quoted ? '"}' : '}')
+    else if (piece === '$(') open.push('$)')
+    else if (piece === '$((' || (piece === '((' && (inCommand || top === '+'))) open.push('+', '+')
+    else if (piece === '(' && (inCommand || top === '+')) open.push(top === '+' ? '+' : ')')
+    else if (piece === '}' && (top === '}' || top === '"}')) open.pop()
+    else if (piece === ')' && !quoted) {
+      // After $(...) the word goes on: a # there is a character.
+      starts = top !== '$)' && top !== '+'
+      if (top === ')' || !starts) open.pop()
+    } else if (name !== undefined && inCommand) heredocs.push({ name, tabs: m[1] === '-' })
+    else if (piece === '\n' && inCommand && heredocs.length > 0) {
+      const runs = RUNS_SHELL.test(out.slice(out.lastIndexOf('\n', out.length - 2) + 1))
+      for (const h of heredocs) h.runs ??= runs
+      // One body; the new line after its delimiter starts the next one.
+      const h = heredocs.shift()!
+      const lines = command.slice(i).split('\n')
+      const n = lines.findIndex(l => (h.tabs ? l.replace(/^\t+/, '') : l) === h.name)
+      const body = lines.slice(0, n < 0 ? lines.length : n).map(l => `${l}\n`).join('')
+      if (h.runs) out += shellText(body, true)
+      out += lines[n] ?? ''
+      i += body.length + (lines[n]?.length ?? 0)
+    }
+    if (piece !== '\\\n') wordStart = starts
   }
-  return out.join('\n')
+  // A body with a quote that never closes is data (bash x.sh <<EOF): with no quote left in it, it hides nothing after it.
+  return isBody && open.length > 0 ? command.replace(/['"`]/g, ' ') : out
 }
 function delivers(raw: string) {
-  const command = unheredoc(raw)
+  const command = shellText(raw)
   return GIT_DELIVERS.test(command.replace(new RegExp(`'[^']*'|${DQ.source}`, 'g'), "''")) ||
-    [...command.matchAll(RUNS_TEXT)].some(m => GIT_DELIVERS.test(m[1] ?? m[2] ?? '')) ||
+    [...command.matchAll(RUNS_TEXT)].some(m => GIT_DELIVERS.test(shellText(m[1] ?? m[2]!.replace(/\\(.)/g, '$1')))) ||
     [...command.matchAll(new RegExp(DQ.source, 'g'))].some(m => RUNS_IN_QUOTES.test(m[1]!) && GIT_DELIVERS.test(m[1]!)) ||
     GIT_ALIAS.test(command) || GH_DELIVERS.test(command)
 }
@@ -186,7 +232,7 @@ function segments(command: string): string[][] {
 /** Whether a git command in `command`, run from `dir`, writes in a folder outside `wt`: its -C folders (each from the one
  * before), --git-dir, --work-tree, GIT_DIR= and GIT_WORK_TREE=, after a cd or pushd; bash|sh|zsh -c and eval text runs too. */
 function gitOutside(command: string, dir: string | undefined, wt: string | undefined, env: Record<string, string | undefined> = {}): boolean {
-  for (const seg of segments(unheredoc(command))) {
+  for (const seg of segments(shellText(command))) {
     for (let i = 0; i < seg.length; i++) {
       const w = seg[i]!
       const set = /^(GIT_DIR|GIT_WORK_TREE)=(.*)$/s.exec(w)
