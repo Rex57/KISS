@@ -2252,6 +2252,20 @@ for (const [name, fails, hangs] of [
   })
 }
 
+// `git -C <main> worktree remove --force <a worktree whose .git file names another worktree>`, as real git answers it; its status works.
+test('a merged task with a clean worktree whose remove fails keeps it; the toast and the message say that and where', async ($, on) => {
+  const w = world(on, { fail: { 'worktree remove': { stderr: `fatal: validation failed, cannot remove working tree: '${WT}' does not point back to '.git/worktrees/mini-${ID}'\n`, exitCode: 128 } } })
+  await handoff($, w, true)
+  const before = w.sent.length
+  w.worktrees = LISTED
+  w.merged = true
+  await w.clock.advance(60_000)
+  expect([entry(w, ID).state, entry(w, ID).worktree, removed(w)]).toEqual(['done', WT, true])
+  const said = `kiss-mini ${ID}: merged into kiss-run; worktree kept, git could not read it: ${WT}; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5`
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([said])
+  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: said }])
+})
+
 test('a merged task whose git status fails and that a working worktree list no longer names forgets its worktree', async ($, on) => {
   const fail: NonNullable<Opts['fail']> = {}
   const w = world(on, { fail })
@@ -2926,7 +2940,7 @@ test('a merged task with a deleted branch whose worktree remove fails ends done,
   await w.clock.advance(60_000)
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
   expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', WT])
-  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run`])
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run; worktree kept, git could not read it: ${WT}`])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
   await ui.unmount()

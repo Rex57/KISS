@@ -700,7 +700,7 @@ async function tick($: $) {
         const held = await heldBy($, repo!, t.worktree)
         const removed = held === 'clean' && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
         // The owner and the sender learn what became of the worktree, and where the branch stands.
-        const end = removed ? '; its worktree is removed' : held === 'uncommitted' || held === 'unknown' ? `; ${keptWords(held, t.worktree)}` : ''
+        const end = removed ? '; its worktree is removed' : held === 'gone' ? '' : `; ${keptWords(held === 'clean' ? 'unknown' : held, t.worktree)}`
         const said = deleted
           ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${end}`
           : `kiss-mini ${t.id}: merged into ${into}${end}; branch ${t.branch} at ${sha}`
