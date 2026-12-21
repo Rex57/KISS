@@ -33,9 +33,15 @@ and the `Remote pushes:` choice. A no goes into the facts file as `Remote proof:
    - `fail`: read the command's output, and put the failed tests as a fix-now line in the next message to the implementer.
    - `could not run`: tell the owner in one line. It is no pass and no skip: the script starts no more proofs in this run, and
      the close runs the local full check.
+   - No line, and the script says "refused" (exit 2): no proof ran. Tell the owner the reason in one line. When no yes of the
+     owner lifts it, the close runs the local full check.
    - `open` with no proof that runs (it was stopped): run the same command again; the new result replaces the line.
-4. **No recheck result, full check or merge gate passes** while a proof is open, or failed at W's HEAD: wait for it, or fix it.
-   `metrics.py --record` refuses then too.
-5. **The full check of the close** (10.2) is a proof at W's HEAD when none of the run's proofs says `could not run`: start one
-   when HEAD has none, wait for its `pass`, and write `Full check at <sha>: pass (remote proof)`. It may run beside a review.
-   Else run the local full check.
+4. **No recheck result, full check or merge gate passes** while a proof is open, or failed at W's HEAD: wait for it, or fix the
+   failed test, and the new commit gets its own proof or full check. `metrics.py --record` refuses then too. Only when a
+   proof of the run could not run, so that none can run again, does a local `Full check at <sha>: pass` written below the
+   failed line at the same commit clear it.
+5. **The full check of the close** (10.2) is a proof at W's HEAD only when the owner gave the yes, the script does not refuse,
+   and no proof of the run says `could not run`; else it is the local full check. Start a proof when HEAD has none (it may run
+   beside a review), and wait for its `pass`. Compare the number of tests in the command's output with the last local full
+   check: fewer tests are named to the owner before the pass is written. Then write `Full check at <sha>: pass (remote
+   proof)`: `metrics.py --record` accepts that line only with the `Remote proof at <sha>: pass` line.
