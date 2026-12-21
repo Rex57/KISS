@@ -643,6 +643,8 @@ def refusal(R):
     head = subprocess.run(["git", "-C", W, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if len(sha) < 7 or not head or not head.startswith(sha.lower()):
         return f"the last full check in {R}/decisions.md ran at {sha}, not at W's HEAD {head or '(none)'}: run it at HEAD"
+    if re.search(r"remote proof", result, re.I) and (head, "pass") not in proof.lines(R):
+        return f"the last full check in {R}/decisions.md names a remote proof, and it has no `Remote proof at {head}: pass` line"
     for at, result in proof.lines(R):             # a failure at an older commit does not hold the close; an open proof does
         if result.startswith("fail") and at == head or not result.startswith(("pass", "fail", "could not run")):
             return f"`Remote proof at {at}: {result}` in {R}/decisions.md: wait for its result, or run it again (proof.py)"
@@ -997,6 +999,12 @@ def selftest():
         for decisions in (f"Full check at {old}: fail\nFull check at {head[:7]}: pass\n", f"Full check at `{head}`: passed\n"):
             run_folder(d, decisions)
             assert record(d, "Metrics: subagents 1").startswith("Metrics: subagents 1;"), decisions
+        said = f"Full check at {head[:9]}: pass (remote proof)\n"               # F11: a pass by a remote proof needs that proof
+        for text, why in ((said, f"no `Remote proof at {head}: pass` line"), (f"Remote proof at {old}: pass\n" + said, f"no `Remote proof at {head}: pass` line"),
+                          (f"Remote proof at {head}: could not run: exit 2\n" + said, f"no `Remote proof at {head}: pass` line"),
+                          (f"Remote proof at {head}: pass\n" + said, "")):
+            run_folder(d, text)
+            assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
         for proofs, why in ((f"Remote proof at {head}: open\n", f"Remote proof at {head}: open"),            # D5: a remote proof
                             (f"Remote proof at {old}: open\nRemote proof at {head}: pass\n", f"Remote proof at {old}: open"),
                             (f"Remote proof at {head}: fail\n", f"Remote proof at {head}: fail"),
