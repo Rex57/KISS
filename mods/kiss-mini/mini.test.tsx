@@ -2760,3 +2760,22 @@ for (const [why, opts] of [['no repository is left', {}], ['git fails in it', { 
     expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain(`Branch: mini/${ID} (unknown commits)`)
   })
 }
+
+for (const [kind, args, prefix] of [['code', 'fix add --base main', `cd '${WT}' && `],
+  ['question', 'ask why?', "export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS=\"-p no:cacheprovider\"; cd '/repo' && "]] as const) {
+  test(`a ${kind} worker's permission question shows its command without the mod's own prefix`, async ($, on) => {
+    const w = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
+    await $.command.run({ command: 'kiss:kiss-mini', args } as never)
+    await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+    await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+    const command = `npm test -- ${'a'.repeat(300)}`
+    await asks($, 'Bash', { command: prefix + command })
+    expect(entry(w, ID).report).toBe(`asks permission for Bash: ${command.slice(0, 200)}`)
+    // The worker's own cd, to another folder or later in the command, stays in the question.
+    for (const own of ['cd /elsewhere && npm test', `npm ci; ${prefix}npm test`]) {
+      await asks($, 'Bash', { command: own })
+      expect(entry(w, ID).report).toBe(`asks permission for Bash: ${own}`)
+    }
+  })
+}

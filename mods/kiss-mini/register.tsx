@@ -473,7 +473,10 @@ const ASKS = 'asks permission for'
 async function asked($: $, agentId: string, tool: string, input: Record<string, unknown>) {
   const t = (await tasks($)).find(x => x.agentId === agentId)
   if (!t || (t.state !== 'working' && t.wait !== 'permission') || t.stopped) return
-  const waiting: Task = { ...t, state: 'waiting for you', wait: 'permission', notified: false, report: `${ASKS} ${tool}: ${(argOf(input) ?? JSON.stringify(input)).slice(0, 200)}` }
+  // The mod's own cd before a Bash command is no part of the question.
+  const said = argOf(input) ?? JSON.stringify(input)
+  const what = said.startsWith(bashPrefix(t)) ? said.slice(bashPrefix(t).length) : said
+  const waiting: Task = { ...t, state: 'waiting for you', wait: 'permission', notified: false, report: `${ASKS} ${tool}: ${what.slice(0, 200)}` }
   await save($, waiting)
   if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...waiting, log: t.log ?? 'none' }, '') }).catch(() => {})
   await refresh($)
