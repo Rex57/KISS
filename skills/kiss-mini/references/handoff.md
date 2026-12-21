@@ -95,7 +95,7 @@ skill when it is installed: a draft pull request takes it as its body.
    elsewhere. Start every Bash command as the brief's `Bash` line shows, with the folder's path in single quotes: a
    worker's shell starts in the host's folder, and the mod puts that prefix before a command without it, which makes
    auto mode review the command again. A code or bug worker's Monitor is denied (its shell command would start
-   outside the worktree): use Bash. A question task changes no file in the checkout: it runs in the owner's own working tree, read-only by this rule;
+   outside the worktree): use Bash. A question task changes no file in the checkout outside T: it runs in the owner's own working tree, read-only by this rule;
    the mod denies only Edit, Write and NotebookEdit and turns off the Python and pytest caches, so a Bash command can
    still write there. A file the task makes for the main checkout's git-ignored folder (such as `.kiss/`) is made in
    the worktree's same folder, with paths that name the main checkout; the receiver copies it over after the merge.
