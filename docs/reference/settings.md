@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 0b0c4b0c964c.
+Commit: 417e8868b70d.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -14,8 +14,8 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 |---|---|---|---|
 | `KISS_FEEDBACK` | off; only the value `1` turns it on, any other value or none is off | `rules/feedback.py` prints a skill's feedback step only when it is `1`. `kiss-doctor feedback on` or `off` writes `env.KISS_FEEDBACK` in the Claude Code user settings. | (confirmed: rules/feedback.py:21), (confirmed: rules/feedback.md:3-4), (confirmed: skills/kiss-doctor/scripts/doctor.py:480) |
 | `KISS_BIN` | `~/.local/bin` | `kiss-doctor` copies `cgcallers` into this folder. You put the folder on your PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:827), (confirmed: skills/kiss-doctor/scripts/doctor.py:569) |
-| `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:783) |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:435), (confirmed: skills/kiss-harness/scripts/metrics.py:72) |
+| `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:867) |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:435), (confirmed: skills/kiss-harness/scripts/metrics.py:73) |
 | `CODEX_HOME` | `~/.codex` | `kiss-doctor` reads the Codex `config.toml` from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:108) |
 | `XDG_CACHE_HOME` | `~/.cache` | `kiss-dream`'s guard keeps its backups in `<this folder>/kiss-dream`. | (confirmed: skills/kiss-dream/scripts/guard.py:26) |
 | `TMPDIR` | `/tmp` | The mod uses `${TMPDIR}/kiss-mini/<id>` for a task that has no repository. The skill text says the same. | (confirmed: mods/kiss-mini/register.tsx:44-45), (confirmed: skills/kiss-mini/references/handoff.md:6-7) |
@@ -29,26 +29,26 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 
 The harness controller drafts it from a template before the first run, and the owner fills the gaps (confirmed: skills/kiss-harness/templates/project.md:3-5). It lives in the project, not in KISS. [data.md](data.md) has its place among the files KISS writes.
 
-A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:73), (confirmed: skills/kiss-harness/scripts/prompt.py:78). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:71-75). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:44-45).
+A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:85), (confirmed: skills/kiss-harness/scripts/prompt.py:93). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:83-87). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:44-45).
 
-`prompt.py` warns once for each of six lines that is missing, and the last column says what no line means (confirmed: skills/kiss-harness/scripts/prompt.py:41-43).
+`prompt.py` warns once for each of six lines that is missing, and the last column says what no line means (confirmed: skills/kiss-harness/scripts/prompt.py:42-44).
 
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
-| `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:78-81) |
-| `Smoke check` | a command | only the `SMOKE` value of `prompt.py start` is the smoke check | `prompt.py` warns | (confirmed: skills/kiss-harness/scripts/prompt.py:41) |
-| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:219-220), (confirmed: skills/kiss-harness/scripts/prompt.py:42) |
+| `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:93-96) |
+| `Smoke check` | a command | only the `SMOKE` value of `prompt.py start` is the smoke check | `prompt.py` warns | (confirmed: skills/kiss-harness/scripts/prompt.py:42) |
+| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:219-220), (confirmed: skills/kiss-harness/scripts/prompt.py:43) |
 | `After merge:` | `ask`, or `same go for tests and docs` | a later commit asks again | the close | (confirmed: skills/kiss-harness/references/close.md:78-81) |
-| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:155-157), (confirmed: skills/kiss-harness/scripts/prompt.py:42) |
+| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:155-157), (confirmed: skills/kiss-harness/scripts/prompt.py:43) |
 | `Shared test resources:` | free text; the words "one at a time" in the item hold the product checks while a solo reviewer runs | product checks are not held | `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:129-145) |
 
 These lines are read too, and no warning follows when they are missing.
 
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
-| `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:93-100), (confirmed: skills/kiss-harness/templates/project.md:24-26) |
-| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:201-203) |
-| `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>` | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:142-156) |
+| `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:108-115), (confirmed: skills/kiss-harness/templates/project.md:24-26) |
+| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:260-262) |
+| `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>` | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:189-207) |
 | `Models:` | a model for each role, and an effort | the strongest model at medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:28-29) |
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |
 | `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:22), (confirmed: skills/kiss-harness/SKILL.md:46-47) |
@@ -64,28 +64,28 @@ Each limit is a constant. To change one, edit the file.
 
 | Limit | Value | Constant, file | Mark |
 |---|---|---|---|
-| Run budget, per ticket | 10 minutes for each unit of ticket weight (weight defaults to 1) | `PER_TICKET_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:45), (confirmed: skills/kiss-harness/scripts/prompt.py:75) |
-| Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
-| Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:81) |
-| Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:72-73) |
-| Context bound of a subagent | 350,000 tokens; from 90 percent the controller hands the work to a new agent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:68), (confirmed: skills/kiss-harness/scripts/metrics.py:619-620) |
+| Run budget, per ticket | 10 minutes for each unit of ticket weight (weight defaults to 1) | `PER_TICKET_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:46), (confirmed: skills/kiss-harness/scripts/prompt.py:90) |
+| Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:46) |
+| Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:96) |
+| Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:86-88) |
+| Context bound of a subagent | 350,000 tokens; from 90 percent the controller hands the work to a new agent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:69), (confirmed: skills/kiss-harness/scripts/metrics.py:620-621) |
 | Tickets in one implementer turn | 3; 2 when the run has more than 8 tickets | `BATCH`, `LONG_BATCH`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:33-34), (confirmed: skills/kiss-harness/scripts/tickets.py:154) |
-| Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:22), (confirmed: skills/kiss-harness/scripts/proof.py:171) |
+| Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:31), (confirmed: skills/kiss-harness/scripts/proof.py:230) |
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:63) |
 | Language-server pass | 120 seconds | `LSP_LIMIT`, `cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:48) |
 | `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |
 | Least CodeGraph version | 1.6.4; `kiss-doctor` warns about an older one | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:342) |
 | Least Python version | 3.9 | the check in `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:361) |
-| Mini: code workers at once | 3 from the harness, 1 from the owner's own task | `SLOTS` | (confirmed: mods/kiss-mini/register.tsx:26), (confirmed: mods/kiss-mini/register.tsx:709) |
-| Mini: code task time | 90 minutes, then it stops | `CODE_MAX` | (confirmed: mods/kiss-mini/register.tsx:23), (confirmed: mods/kiss-mini/register.tsx:639) |
-| Mini: brief length | 1500 characters | `BRIEF_MAX` | (confirmed: mods/kiss-mini/register.tsx:88), (confirmed: mods/kiss-mini/register.tsx:1055) |
+| Mini: code workers at once | 3 from the harness, 1 from the owner's own task | `SLOTS` | (confirmed: mods/kiss-mini/register.tsx:26), (confirmed: mods/kiss-mini/register.tsx:793) |
+| Mini: code task time | 90 minutes, then it stops | `CODE_MAX` | (confirmed: mods/kiss-mini/register.tsx:23), (confirmed: mods/kiss-mini/register.tsx:723) |
+| Mini: brief length | 1500 characters | `BRIEF_MAX` | (confirmed: mods/kiss-mini/register.tsx:88), (confirmed: mods/kiss-mini/register.tsx:1142) |
 | Mini: summary length | 600 characters | `SUMMARY_MAX` | (confirmed: mods/kiss-mini/register.tsx:17) |
-| Mini: watch check gap | 60 seconds at first and while a CI run is busy; no change doubles it, up to 10 minutes | `WATCH_FIRST`, `WATCH_IDLE` | (confirmed: mods/kiss-mini/register.tsx:20-21), (confirmed: mods/kiss-mini/register.tsx:652-653) |
-| Mini: watch life | 24 hours, then it ends as expired | `WATCH_MAX` | (confirmed: mods/kiss-mini/register.tsx:22), (confirmed: mods/kiss-mini/register.tsx:641-643) |
-| Mini: keep an ended task | 7 days, then the prune removes it | `KEEP_MS` | (confirmed: mods/kiss-mini/register.tsx:19), (confirmed: mods/kiss-mini/register.tsx:410) |
-| Mini: host counted gone | 3 minutes without a beat | `HOST_GONE` | (confirmed: mods/kiss-mini/register.tsx:90), (confirmed: mods/kiss-mini/register.tsx:779) |
-| Mini: status refresh | every 30 seconds | `STATUS_EVERY` | (confirmed: mods/kiss-mini/register.tsx:24), (confirmed: mods/kiss-mini/register.tsx:1115) |
-| Mini: ended tasks shown | 10, and each one that holds a worktree | `SHOW_ENDED` | (confirmed: mods/kiss-mini/register.tsx:29), (confirmed: mods/kiss-mini/register.tsx:1214) |
+| Mini: watch check gap | 60 seconds at first and while a CI run is busy; no change doubles it, up to 10 minutes | `WATCH_FIRST`, `WATCH_IDLE` | (confirmed: mods/kiss-mini/register.tsx:20-21), (confirmed: mods/kiss-mini/register.tsx:736-737) |
+| Mini: watch life | 24 hours, then it ends as expired | `WATCH_MAX` | (confirmed: mods/kiss-mini/register.tsx:22), (confirmed: mods/kiss-mini/register.tsx:725-727) |
+| Mini: keep an ended task | 7 days, then the prune removes it | `KEEP_MS` | (confirmed: mods/kiss-mini/register.tsx:19), (confirmed: mods/kiss-mini/register.tsx:490) |
+| Mini: host counted gone | 3 minutes without a beat | `HOST_GONE` | (confirmed: mods/kiss-mini/register.tsx:90), (confirmed: mods/kiss-mini/register.tsx:863) |
+| Mini: status refresh | every 30 seconds | `STATUS_EVERY` | (confirmed: mods/kiss-mini/register.tsx:24), (confirmed: mods/kiss-mini/register.tsx:1202) |
+| Mini: ended tasks shown | 10, and each one that holds a worktree | `SHOW_ENDED` | (confirmed: mods/kiss-mini/register.tsx:29), (confirmed: mods/kiss-mini/register.tsx:1303) |
 | Agent file size (docs gate warning) | 32768 bytes, or `agent_lines` lines | in `check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:233-237) |
 
 ## The docs gate, `CONFIG`

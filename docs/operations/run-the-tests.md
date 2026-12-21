@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 0b0c4b0c964c.
+Commit: 417e8868b70d.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -39,10 +39,10 @@ The 17 scripts that take `--selftest`:
 | `skills/kiss-harness/scripts/briefs.py` | (confirmed: skills/kiss-harness/scripts/briefs.py:202) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:703) |
 | `skills/kiss-harness/scripts/cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368) |
-| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1298) |
-| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:307) |
-| `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:185) |
-| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:397) |
+| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1302) |
+| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:309) |
+| `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:244) |
+| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:407) |
 | `skills/kiss-housekeeping/scripts/check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:365) |
 | `skills/kiss-housekeeping/scripts/inventory.py` | (confirmed: skills/kiss-housekeeping/scripts/inventory.py:115) |
 | `skills/kiss-housekeeping/scripts/move_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/move_docs.py:217) |
@@ -57,7 +57,7 @@ for f in $(git ls-files 'skills/*/scripts/*.py' 'rules/feedback.py' '.claude/ski
 done
 ```
 
-The loop prints a line only for a failure. It runs 19 selftests: the 17 above and the two of `tools/`: `check_docs.py`, this repo's copy of the docs gate, and `leak_scan.py`, the leak scan. The KISS update skill names the same set: every `--selftest` under `skills/` and its own (confirmed: .claude/skills/kiss-check-update/SKILL.md:36). Run in parallel at this commit, the 17 finished in under 40 seconds; `callcheck.py` and `check_docs.py` took 12 seconds each (inferred: one run on 2026-12-21). `proof.py` failed once in that parallel run and passed alone (not confirmed: no cause found; run it alone when it fails).
+The loop prints a line only for a failure. It runs 19 selftests: the 17 above and the two of `tools/`: `check_docs.py`, this repo's copy of the docs gate, and `leak_scan.py`, the leak scan. The KISS update skill names the same set: every `--selftest` under `skills/` and its own (confirmed: .claude/skills/kiss-check-update/SKILL.md:36). The slowest is `proof.py`, 24 to 47 seconds, because it pushes to real repos in a scratch folder; `callcheck.py` and `check_docs.py` take about 10 seconds each (inferred: 57 runs on 2026-12-21).
 
 ## The mod tests
 
