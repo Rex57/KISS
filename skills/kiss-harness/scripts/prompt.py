@@ -99,7 +99,9 @@ def copy_keys(keys):
         return {"COPY": f'git clone -q "{W}" "{new}"; git -C "{new}" checkout -q --detach', "DROP": ""}
     return {"COPY": f'git -C "{W}" worktree add -q --detach "{new}"',
             "DROP": f'Before you stop, remove each copy with git: `git -C "{W}" worktree remove --force "{new}"` '
-                    "(`--force`, because a test may leave files in it; only on a copy you made)."}
+                    "(`--force`, because a test may leave files in it; only on a copy you made). When it answers \"Permission "
+                    "denied\" (a read-only folder in the copy), git has already dropped its entry, so remove the folder itself: "
+                    f'`chmod -R u+w "{new}" && rm -rf "{new}"`.'}
 
 
 def fill(step, keys, text=None):
@@ -554,6 +556,7 @@ def selftest():
             for text, head in three():
                 assert f'`git -C "/w" worktree add -q --detach "/s p/<name>" {head}`' in text, (body, text)
                 assert '`git -C "/w" worktree remove --force "/s p/<name>"`' in text and "clone" not in text, (body, text)
+                assert '"Permission denied"' in text and '`chmod -R u+w "/s p/<name>" && rm -rf "/s p/<name>"`' in text, (body, text)
         for body in ("- Review copy: clone (tests commit)\n", "- Merge: ask\nReview copy: `clone (tests commit)`\n", "* **Review copy:** clone\n"):
             with open(facts, "w") as f:
                 f.write(body)
