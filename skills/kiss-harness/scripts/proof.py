@@ -2,13 +2,16 @@
 """One remote proof of a run: the project's own full test on CI, for one commit (references/remote-proof.md).
 
   python3 -I proof.py R <sha>     run the facts file's "Remote proof: <command>" as <command> <the full sha>, in W, and
-                                  keep "Remote proof at <sha>: <result>" in R/decisions.md: "open" while it runs, then
+                                  keep "Remote proof at <sha>: <result>" in R/decisions.md: "open" while it runs ("open;
+                                  already on <names>" when a branch or tag that no yes covers held the sha before), then
                                   "pass" (exit 0), "fail" (exit 1) or "could not run: <why>" (any other exit, a command
                                   that does not start, no answer in 60 minutes). A second proof of a sha replaces its line.
                                   It lists origin's branches and tags before and after the command, whatever its result: one
                                   that points to the sha only after it and that no yes covers (a main branch, a tag, a branch
                                   outside the standing yes's pattern) makes the result "fail: <why>"; with no list after it,
                                   "could not run: <why>". It sees such a push, and does not stop it.
+                                  A sha whose line is still open (its proof was stopped) keeps that line's names as the list
+                                  before the command, so a push of the stopped command counts as new
                                   Exit 0: pass, 1: fail, 3: could not run, 2: refused, the command did not run
   python3 -I proof.py R --yes     record the owner's yes to this run's pushes for the repo that origin names now
   python3 -I proof.py --selftest
@@ -155,11 +158,22 @@ def held(W, sha):
     return set(re.findall(rf"^{sha}\t(refs/(?:heads|tags)/.*?)(?:\^\{{\}})?$", out, re.M)), m.group(1) if m else ""
 
 
+def on_line(result):
+    """The refs that an open line names: what held the commit before the command."""
+    return {f"refs/{'tags' if kind == 'tag' else 'heads'}/{name}" for kind, name in re.findall(r"\b(branch|tag) (\S+)", result)}
+
+
 def not_covered(refs, main_ones, pattern):
     """The names in refs that a proof may not push: a tag, a main branch, a branch outside the pattern."""
     names = [r.split("/", 2)[1:] for r in sorted(refs)]
     return [("tag " if kind == "tags" else "branch ") + name for kind, name in names
             if kind == "tags" or name in main_ones or not fnmatch.fnmatchcase(name, pattern)]
+
+
+def wrong_push(before, after, main_ones, pattern):
+    """The failure of a command that put the commit where no yes covers it, or "": before are refs, after is `held`'s answer."""
+    wrong = not_covered(after[0] - before, main_ones | {after[1]}, pattern)
+    return f"fail: the command pushed this commit to {' and '.join(wrong)}, which no yes covers" if wrong else ""
 
 
 def no_permission(R, W, facts):
@@ -243,10 +257,21 @@ def prove(R, arg, limit):
     if not sha:
         return refuse(f"{arg} is no commit in {W}")
     start, old = f"Remote proof at {sha}:", dict(lines(R))
+    stopped = old.get(sha, "").startswith("open")
     if any(r.startswith("could not run") for r in old.values()):
-        if old.get(sha, "").startswith("open"):          # else a stopped proof would hold the close for ever
-            put(R, start, " could not run: stopped before its result")
-        return refuse("an earlier proof of this run could not run: no more proofs, the close needs the local full check")
+        said = ""
+        if stopped:                                       # else a stopped proof would hold the close for ever
+            why, pattern = no_permission(R, W, facts)
+            now = held(W, sha)
+            result = "could not run: stopped before its result"
+            if now is None:
+                result += "; origin did not list its branches, so what it pushed is not known"
+            else:                                         # with no yes that holds now, only a main branch or a tag is surely wrong
+                result = wrong_push(on_line(old[sha]), now, {"main", "master", default_branch(W)}, "*" if why else pattern) or (
+                    result + (f"; which test branches it may push is not known: {why}" if why else ""))
+            put(R, start, " " + result)
+            said = f" ({start} {result})"
+        return refuse(f"an earlier proof of this run could not run: no more proofs, the close needs the local full check{said}")
     why, pattern = no_permission(R, W, facts)
     if why:
         return refuse(why)
@@ -254,7 +279,12 @@ def prove(R, arg, limit):
     if before is None:
         return refuse("origin did not list its branches (`git ls-remote`), so what the command pushes cannot be checked")
     main_ones = {"main", "master", before[1], default_branch(W)}
-    put(R, start, " open")
+    if stopped:                                           # its command may have pushed: only its line says what was there before
+        before = on_line(old[sha])
+    else:
+        there = not_covered(before[0], main_ones, pattern)
+        put(R, start, " open" + (f"; already on {' and '.join(there)}" if there else ""))
+        before = before[0]
     for s in (signal.SIGTERM, signal.SIGHUP):    # a stopped background task, a closed terminal: `answer` still ends the command
         if signal.getsignal(s) != signal.SIG_IGN:                                        # nohup asks to go on
             signal.signal(s, lambda n, _: sys.exit(128 + n))
@@ -263,9 +293,7 @@ def prove(R, arg, limit):
     if after is None:
         result = f"could not run: origin did not list its branches after the command, whose own result was: {result}"
     else:
-        wrong = not_covered(after[0] - before[0], main_ones | {after[1]}, pattern)
-        if wrong:
-            result = f"fail: the command pushed this commit to {' and '.join(wrong)}, which no yes covers"
+        result = wrong_push(before, after, main_ones, pattern) or result
     print(f"{start} {result}")
     try:
         put(R, start, " " + result)
@@ -546,6 +574,65 @@ def selftest():
                 3, f"could not run: origin did not list its branches after the command, whose own result was: {own}"), lines(R)
         ruled(noted % 0, standing)                                            # origin is gone now: the command does not start
         refused("origin did not list its branches")
+        # a stopped proof: what its command pushed is still new for the next run, and what was there before it is not
+        def stopped(does, pushes, how, holds=()):
+            """The line that is left when a proof is stopped after its command ran `does`."""
+            origin_is(holds=holds)
+            ruled(f"sh -c '{does}; echo $$ > ran.new; mv ran.new ran; sleep 60 & wait'", pushes)
+            if pushes == "ask":
+                assert cli("--yes")[0] == 0
+            p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            until = time.monotonic() + 60                                      # a backstop: the start and the push take under a second
+            while not os.path.exists(ran) and time.monotonic() < until:
+                time.sleep(0.02)
+            p.send_signal(how)
+            p.wait()
+            if how == signal.SIGKILL:
+                os.killpg(int(open(ran).read()), signal.SIGKILL)
+            os.remove(ran)
+            return lines(R)[0][1]
+
+        def again(code=0):
+            kept = open(book).read()
+            ruled(noted % code, open(facts).read().split("Remote pushes: `")[1].split("`")[0])
+            write(book, kept)
+            exits, said = cli(a)
+            if os.path.exists(ran):
+                os.remove(ran)
+            return exits, lines(R)[0][1], said
+        for how in (signal.SIGTERM, signal.SIGKILL):
+            for pushes in ("ask", standing):
+                assert stopped(push + "main", pushes, how) == "open"
+                assert again()[:2] == (1, no % "branch main"), (how, pushes, lines(R))
+        for code, want in ((0, (0, "pass")), (1, (1, "fail"))):
+            assert stopped("true", standing, signal.SIGTERM) == "open" and again(code)[:2] == want, lines(R)
+            assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open" and again(code)[:2] == want, lines(R)
+            assert stopped("true", standing, signal.SIGTERM, ("main", "trunk", "kiss-ci/a")) == "open; already on branch main and branch trunk", lines(R)
+            assert again(code)[:2] == want, lines(R)
+        assert stopped("git push -q origin $0:refs/tags/v1", "ask", signal.SIGTERM, ("main",)) == "open; already on branch main"
+        g("push", "-q", "origin", a + ":refs/tags/v1")                         # pushed by the stopped command: the tag is new, main is not
+        assert again()[:2] == (1, no % "tag v1"), lines(R)
+
+        # ... also when a proof of another commit could not run meanwhile, so that this one runs no more
+        def ended():
+            with open(book, "a") as f:
+                f.write(f"Remote proof at {b}: could not run: exit 2\n")
+            code, now, said = again()
+            assert code == 2 and "local full check" in said and now in said, (code, said)
+            return now
+        assert stopped(push + "main", standing, signal.SIGTERM) == "open" and ended() == no % "branch main", lines(R)
+        assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open" and ended() == "could not run: stopped before its result", lines(R)
+        assert stopped("true", standing, signal.SIGTERM, ("main",)) == "open; already on branch main"
+        assert ended() == "could not run: stopped before its result", lines(R)
+        assert stopped(push + "main", standing, signal.SIGTERM) == "open"
+        shutil.rmtree(remote)
+        assert ended() == "could not run: stopped before its result; origin did not list its branches, so what it pushed is not known", lines(R)
+        assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open"  # the yes does not hold now: a test branch is no wrong push
+        write(facts, open(facts).read().replace("standing yes for local/own/thing kiss-ci/*", "ask"))
+        assert ended().startswith("could not run: stopped before its result; which test branches it may push is not known: "), lines(R)
+        assert stopped(push + "main", standing, signal.SIGTERM) == "open"
+        write(facts, open(facts).read().replace("standing yes for local/own/thing kiss-ci/*", "ask"))
+        assert ended() == no % "branch main", lines(R)
         g("remote", "remove", "origin")
 
         # the host, owner and name: from the address, or the host's answer for it; sure, but for github.com with no answer
