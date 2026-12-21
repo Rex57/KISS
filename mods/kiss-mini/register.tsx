@@ -599,9 +599,10 @@ async function tick($: $) {
   await orphans($)
   for (const t of await tasks($)) {
     // A ready task whose commits are already in its base was merged (by the harness, by hand): it is done. A branch
-    // with no commit of its own is in its base too, so it counts only with commits at its report. Its git runs in the
+    // with no commit of its own is in its base too, so it counts only with commits at its report (a count
+    // git did not give, as when the base was gone by then, may be commits). Its git runs in the
     // task's own repository: a harness task's sender folder (the run's worktree) is gone after the run's merge.
-    if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 0) > 0) {
+    if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 1) > 0) {
       const repo = await repoOf($, t)
       const git = (...args: string[]) => $.process.run(['git', '-C', repo!, ...args])
       // D2: a deleted branch is checked by its last commit at the report; with none saved, the task waits for Discard.

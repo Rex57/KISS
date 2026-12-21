@@ -207,6 +207,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     // `git rev-parse mini/x` prints the branch's whole 40-character commit id, as a real run printed it.
     if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: '2eb2a3bec534f111af6b4a868fbfe2143848cac5\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('rev-list')) await w.onRevList?.()
+    // `git rev-list --count <a deleted branch>..mini/x` and `git diff --shortstat <it>...mini/x`, as real git answers them.
+    if (w.baseGone && ['rev-list', 'diff'].includes(e.argv[3] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: ambiguous argument '${e.argv[5]}': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n`, isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // `git merge-base --is-ancestor mini/x <a deleted branch>`, as real git answers it.
@@ -3089,4 +3091,18 @@ test('a done report with a clean worktree and no commit stays done, with no mess
   await handoff($, w, true, 'State: done\nSummary: nothing to change.\nTests: none')
   expect([entry(w, ID).state, toWorker(w)]).toEqual(['done', []])
   expect(toSender(w)[0]).not.toContain('Checks not shown')
+})
+
+// Fix round t6, F1: with the base gone at the report, git counts no commits (exit 128): unknown, not 0.
+test('a task whose base branch is deleted before its worker reports ends done once main holds its last commit', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.baseGone = true
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'ready', diff: 'unknown' })
+  expect(entry(w, ID).ahead).toBeUndefined()
+  w.holders = `main\nmini/${ID}\n`
+  await w.clock.advance(60_000)
+  expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
+  expect(toSender(w).at(-1)).toContain('merged into main')
 })
