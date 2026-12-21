@@ -11,7 +11,9 @@
                                   outside the standing yes's pattern) makes the result "fail: <why>"; with no list after it,
                                   "could not run: <why>". It sees such a push, and does not stop it.
                                   A sha whose line is still open (its proof was stopped) keeps that line's names as the list
-                                  before the command, so a push of the stopped command counts as new
+                                  before the command, so a push of the stopped command counts as new. The names of a line
+                                  "fail: the command pushed this commit to <names>, ..." never count as held before: run
+                                  again, it is that failure until the owner has taken the commit off them
                                   Exit 0: pass, 1: fail, 3: could not run, 2: refused, the command did not run
   python3 -I proof.py R --yes     record the owner's yes to this run's pushes for the repo that origin names now
   python3 -I proof.py --selftest
@@ -33,6 +35,7 @@ DEFAULT = re.compile(r"^ref: refs/heads/(\S+)\s+HEAD$", re.M)   # the default br
 
 YES, YES_END = "Remote push yes for ", ": this run (owner)"   # the line --yes writes; nothing else is a yes
 NO_ANSWER = "GitHub did not say who owns it now (`gh repo view` gave no answer)"
+PUSHED, NO_YES = "fail: the command pushed this commit to ", ", which no yes covers"
 NO_ORIGIN = "the owner and name of W's origin cannot be read from its push address"
 
 
@@ -159,8 +162,9 @@ def held(W, sha):
 
 
 def on_line(result):
-    """The refs that an open line names: what held the commit before the command."""
-    return {f"refs/{'tags' if kind == 'tag' else 'heads'}/{name}" for kind, name in re.findall(r"\b(branch|tag) (\S+)", result)}
+    """The refs that an open line names (what held the commit before the command), or a failure of `wrong_push`."""
+    names = re.findall(r"\b(branch|tag) (\S+)", result[:-len(NO_YES)] if result.endswith(NO_YES) else result)
+    return {f"refs/{'tags' if kind == 'tag' else 'heads'}/{name}" for kind, name in names}
 
 
 def not_covered(refs, main_ones, pattern):
@@ -173,7 +177,7 @@ def not_covered(refs, main_ones, pattern):
 def wrong_push(before, after, main_ones, pattern):
     """The failure of a command that put the commit where no yes covers it, or "": before are refs, after is `held`'s answer."""
     wrong = not_covered(after[0] - before, main_ones | {after[1]}, pattern)
-    return f"fail: the command pushed this commit to {' and '.join(wrong)}, which no yes covers" if wrong else ""
+    return PUSHED + " and ".join(wrong) + NO_YES if wrong else ""
 
 
 def no_permission(R, W, facts):
@@ -282,9 +286,10 @@ def prove(R, arg, limit):
     if stopped:                                           # its command may have pushed: only its line says what was there before
         before = on_line(old[sha])
     else:
-        there = not_covered(before[0], main_ones, pattern)
+        # a wrong push that the last proof named is not "held before" while it is still there
+        before = before[0] - (on_line(old[sha]) if old.get(sha, "").startswith(PUSHED) else set())
+        there = not_covered(before, main_ones, pattern)
         put(R, start, " open" + (f"; already on {' and '.join(there)}" if there else ""))
-        before = before[0]
     for s in (signal.SIGTERM, signal.SIGHUP):    # a stopped background task, a closed terminal: `answer` still ends the command
         if signal.getsignal(s) != signal.SIG_IGN:                                        # nohup asks to go on
             signal.signal(s, lambda n, _: sys.exit(128 + n))
@@ -612,6 +617,24 @@ def selftest():
         assert stopped("git push -q origin $0:refs/tags/v1", "ask", signal.SIGTERM, ("main",)) == "open; already on branch main"
         g("push", "-q", "origin", a + ":refs/tags/v1")                         # pushed by the stopped command: the tag is new, main is not
         assert again()[:2] == (1, no % "tag v1"), lines(R)
+
+        # a wrong push that a proof has named stays the failure of each next one, until the owner takes the commit off that branch
+        for does, holds, names in ((push + "main", (), "branch main"), (push + "main; git push -q origin $0:refs/tags/v1", (), "branch main and tag v1"),
+                                   (push + "main", ("odd,x",), "branch main"), (push + "odd,x", (), "branch odd,x")):
+            origin_is(holds=holds)
+            assert proves(does, standing) == (1, no % names), lines(R)
+            assert again()[:2] == (1, no % names) and again(1)[:2] == (1, no % names), lines(R)
+            g("push", "-q", "-f", "origin", *(f"{b}:refs/{ref}" for ref in (["tags/v1"] if "tag" in names else []) + [
+                "heads/" + ("odd,x" if "odd" in names else "main")]))
+            assert again()[:2] == (0, "pass"), lines(R)
+        origin_is()                                                           # the open line of the second proof does not name it as held before
+        assert proves(push + "main", standing)[0] == 1
+        kept = open(book).read()
+        ruled("sh -c 'cp \"../a run/decisions.md\" seen'", standing), write(book, kept)
+        assert cli(a)[0] == 1 and f"Remote proof at {a}: open\n" in open(os.path.join(W, "seen")).read(), open(os.path.join(W, "seen")).read()
+        for code, want in ((0, (0, "pass")), (1, (1, "fail"))):               # a failed test names no push
+            origin_is(holds=("main",))
+            assert proves("exit 1", standing) == (1, "fail") and again(code)[:2] == want, lines(R)
 
         # ... also when a proof of another commit could not run meanwhile, so that this one runs no more
         def ended():

@@ -37,7 +37,8 @@ and the `Remote pushes:` choice. A no goes into the facts file as `Remote proof:
    - `fail: the command pushed this commit to <branch or tag>, which no yes covers`: the commit is on a main branch, on a tag, or
      on a branch outside the standing yes's pattern (a yes for the run covers any branch but the main ones), and was not there
      before. Tell the owner at once, with the name. The owner decides how to undo it; you remove nothing on origin. Start no
-     other proof until the project's command is corrected.
+     other proof until the project's command is corrected. A new proof of that commit gives this failure again while the commit is
+     still there; once the owner has taken it off, the command's own result counts.
    - `could not run`: tell the owner in one line. It is no pass and no skip: the script starts no more proofs in this run, and
      the close runs the local full check.
    - No line, and the script says "refused" (exit 2): no proof ran (also when origin does not list its branches before the command). Tell the owner the reason in one line. When no yes of the
