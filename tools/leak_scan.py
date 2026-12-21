@@ -10,13 +10,12 @@
 
 The words are in .kiss/leak-words.txt of the main checkout, which git ignores: one regular expression per line, upper and
 lower case alike; a line that starts with # is a comment. This file holds none of them.
-Not read: files that are not committed, the author of a commit, and the text of LICENSE (the owner's name belongs there).
+Not read: files that are not committed, and the author of a commit.
 """
 import os, re, subprocess, sys, tempfile
 
 WORDS = os.path.join(".kiss", "leak-words.txt")
 RANGE = "origin/main..HEAD"
-SKIP = "LICENSE"
 
 
 class Refused(Exception):
@@ -101,8 +100,6 @@ def scan(repo, span):
             found += [f"{short} message, line {n}: {word}" for n, word in hits(message)]
         for blob, path in dict.fromkeys(rows):
             found += [f"{short} file name {path}: {word}" for _, word in hits(path)]
-            if path == SKIP:
-                continue
             if blob not in seen:
                 seen[blob] = hits(held[blob].decode("utf-8", "replace"))
             found += [f"{short} {path}:{n}: {word}" for n, word in seen[blob]]
@@ -155,7 +152,7 @@ def selftest():
             return f"leak scan of {top}: {n} commits read ({span}) and the files of HEAD: {what}"
         os.makedirs(repo)
         g("init", "-q", "-b", "main"), g("config", "user.name", "Zebrafish"), g("config", "user.email", "z@example.com")
-        put(".gitignore", ".kiss/\n"), put("a.txt", "one\n"), put("LICENSE", "Copyright Zebrafish\n")
+        put(".gitignore", ".kiss/\n"), put("a.txt", "one\n")
         put(WORDS, "# private words: tapir\n\n  \\bzebrafish\\b\nquokka[0-9]+\n")
         commit("first"), g("update-ref", "refs/remotes/origin/main", "HEAD")
 
@@ -179,6 +176,10 @@ def selftest():
         g("reset", "-q", "--hard", clean)
         said = commit("a subject\n\nseen on quokka7")
         assert cli(repo) == (1, [f"{said} message, line 3: quokka7", says(1, "1 found")]), cli(repo)
+        g("reset", "-q", "--hard", clean)
+        put("LICENSE", "Copyright Zebrafish\n")
+        licensed = commit("license")
+        assert cli(repo) == (1, [f"{at} LICENSE:1: Zebrafish" for at in (licensed, "HEAD")] + [says(1, "2 found")]), cli(repo)
         g("reset", "-q", "--hard", clean)
         put("zebrafish/é.txt", "x\n"), put("d.bin", b"\0\xff quokka1\0")
         named = commit("sixth")
