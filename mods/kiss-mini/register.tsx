@@ -109,13 +109,16 @@ const RUNS_SHELL = /(?:^|[\s;&|(`])(?:[^\s;&|()`]*\/)?(?:bash|sh|zsh|eval)(?=$|[
 // heredoc's << with its name, or any other character.
 const PIECE = /\\[\s\S]|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|\$?\(\(|\$[({]|<<<|<<(-?)[ \t]*(?:(['"])(.+?)\2|\\?([A-Za-z_][\w.-]*))|[\s\S]/y
 /** `command` without its comments and its heredoc bodies (text, such as a commit message), except a body a shell or eval
- * runs; each delimiter line stays. One pass reads quotes, comments and heredocs, so none hides another. */
-function shellText(command: string, isBody = false): string {
+ * runs, and the $(...) and backtick text of a body whose name has no quote; each delimiter line stays. One pass reads quotes, comments and heredocs, so none hides another. */
+function shellText(command: string, body?: 'runs' | 'expands'): string {
   let out = ''
   // What closes each part that is open: ) and $) (a subshell and $(...)), + (each parenthesis of arithmetic, where << is a
-  // shift and # no comment), }, "} (a ${...} inside double quotes), and the quote characters.
-  const open: string[] = []
-  const heredocs: { name: string; tabs: boolean; runs?: boolean }[] = []
+  // shift and # no comment), }, "} (a ${...} inside double quotes), << (a body that only expands), and the quote characters.
+  const open: string[] = body === 'expands' ? ['<<'] : []
+  const depth = open.length
+  // Of a body that only expands, just what a shell runs in it is kept.
+  const kept = () => body !== 'expands' || open.includes('$)') || open.includes('`')
+  const heredocs: { name: string; tabs: boolean; expands: boolean; runs?: boolean }[] = []
   let wordStart = true
   for (let i = 0; i < command.length; ) {
     const top = open[open.length - 1]
@@ -128,15 +131,16 @@ function shellText(command: string, isBody = false): string {
     PIECE.lastIndex = i
     const m = PIECE.exec(command)!
     const name = m[3] ?? m[4]
-    const quoted = top === '"' || top === '"}'
+    const quoted = top === '"' || top === '"}' || top === '<<'
     // In double quotes ' (( and << are characters; outside a command << starts no heredoc.
     const piece = (quoted && /^(?:\$?'|\(\(|<<)/.test(m[0])) || (name !== undefined && !inCommand) ? m[0][0]! : m[0]
-    out += piece
+    const before = kept()
+    if (before) out += piece
     i += piece.length
     let starts = /^(?:[\s;&|(]|\$\()$/.test(piece)
     if (piece === '"') {
       if (top === '"') open.pop()
-      else open.push('"')
+      else if (top !== '<<') open.push('"')
     } else if (piece === '`') {
       starts = !open.includes('`')
       if (starts) open.push('`')
@@ -151,7 +155,7 @@ function shellText(command: string, isBody = false): string {
       // After $(...) the word goes on: a # there is a character.
       starts = top !== '$)' && top !== '+'
       if (top === ')' || !starts) open.pop()
-    } else if (name !== undefined && inCommand) heredocs.push({ name, tabs: m[1] === '-' })
+    } else if (name !== undefined && inCommand) heredocs.push({ name, tabs: m[1] === '-', expands: !m[2] && !piece.includes('\\') })
     else if (piece === '\n' && inCommand && heredocs.length > 0) {
       const runs = RUNS_SHELL.test(out.slice(out.lastIndexOf('\n', out.length - 2) + 1))
       for (const h of heredocs) h.runs ??= runs
@@ -160,14 +164,16 @@ function shellText(command: string, isBody = false): string {
       const lines = command.slice(i).split('\n')
       const n = lines.findIndex(l => (h.tabs ? l.replace(/^\t+/, '') : l) === h.name)
       const body = lines.slice(0, n < 0 ? lines.length : n).map(l => `${l}\n`).join('')
-      if (h.runs) out += shellText(body, true)
+      if (h.expands) out += shellText(body, 'expands')
+      if (h.runs) out += shellText(body, 'runs')
       out += lines[n] ?? ''
       i += body.length + (lines[n]?.length ?? 0)
     }
     if (piece !== '\\\n') wordStart = starts
+    if (before !== kept()) out += before ? '\n' : piece
   }
   // A body with a quote that never closes is data (bash x.sh <<EOF): with no quote left in it, it hides nothing after it.
-  return isBody && open.length > 0 ? command.replace(/['"`]/g, ' ') : out
+  return body && open.length > depth ? command.replace(/['"`]/g, ' ') : out
 }
 function delivers(raw: string) {
   const command = shellText(raw)
