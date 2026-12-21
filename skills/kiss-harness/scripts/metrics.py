@@ -1008,10 +1008,10 @@ def selftest():
         for decisions in (f"Full check at {old}: fail\nFull check at {head[:7]}: pass\n", f"Full check at `{head}`: passed\n"):
             run_folder(d, decisions)
             assert record(d, "Metrics: subagents 1").startswith("Metrics: subagents 1;"), decisions
-        said = f"Full check at {head[:9]}: pass (remote proof)\n"               # F11: a pass by a remote proof needs that proof
-        for text, why in ((said, f"no `Remote proof at {head}: pass` line"), (f"Remote proof at {old}: pass\n" + said, f"no `Remote proof at {head}: pass` line"),
-                          (f"Remote proof at {head}: could not run: exit 2\n" + said, f"no `Remote proof at {head}: pass` line"),
-                          (f"Remote proof at {head}: pass\n" + said, "")):
+        by_ci = f"Full check at {head[:9]}: pass (remote proof)\n"               # F11: a pass by a remote proof needs that proof
+        for text, why in ((by_ci, f"no `Remote proof at {head}: pass` line"), (f"Remote proof at {old}: pass\n" + by_ci, f"no `Remote proof at {head}: pass` line"),
+                          (f"Remote proof at {head}: could not run: exit 2\n" + by_ci, f"no `Remote proof at {head}: pass` line"),
+                          (f"Remote proof at {head}: pass\n" + by_ci, "")):
             run_folder(d, text)
             assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
         fails, unran = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
