@@ -91,6 +91,22 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     ignored: true,
     /** A folder stands where the exclude file goes: its read and its write fail. */
     excludeFolder: false,
+    /** This session's own folder is deleted: a run with no cwd rejects, as the engine does (a live spike, 21 Dec). */
+    ownGone: false,
+    /** Runs inside the next `git rev-list`: what lands while a report is written. */
+    onRevList: undefined as (() => unknown) | undefined,
+    /** The time limit each `git worktree add` got. */
+    addLimits: [] as (number | undefined)[],
+    /** The folder each `claude --bg` started in. */
+    hostCwds: [] as (string | undefined)[],
+    /** The spawn of a worker throws, after this. */
+    spawnThrows: undefined as (() => void) | undefined,
+    /** The task's base branch is deleted: `git merge-base` with it exits 128 and `git branch --list` names nothing. */
+    baseGone: false,
+    /** The local branches that hold the asked commit, as `git for-each-ref --contains` lists them. */
+    holders: '',
+    /** Each file the mod wrote, with whether `.kiss/` was in the exclude file by then. */
+    writes: [] as [string, boolean][],
     /** The git folder has no info/ folder (an empty `git init` template): an append there fails unless it makes the folder. */
     noInfo: false,
   }
@@ -117,11 +133,18 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   on('agent.spawn', ($, e) => {
     // Beneath the plugins the spawn is the Agent tool's call, spelled as the tool takes it.
     const call = e as unknown as { prompt: string; subagent_type?: string; cwd?: string }
+    if (w.spawnThrows) {
+      w.spawnThrows()
+      throw new Error('spawn failed')
+    }
     w.spawned.push({ prompt: call.prompt, subagentType: call.subagent_type, cwd: call.cwd })
     return { model: 'sonnet', agentId: `w${w.spawned.length}` }
   })
   on('process.run', async ($, e) => {
     w.runs.push([...e.argv])
+    if (w.ownGone && !e.init?.cwd) throw new Error(`kiss: $.process.run(${e.argv[0]}) failed to start: ENOENT: no such file or directory, posix_spawn '${e.argv[0]}'`)
+    if (e.argv.includes('--bg')) w.hostCwds.push(e.init?.cwd)
+    if (e.argv[3] === 'worktree' && e.argv[4] === 'add') w.addLimits.push(e.init?.timeoutMs)
     if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
     // `hang` and `fail` name a command by `<verb> <next word>`, `<verb>`, argv[0] or `--git-common-dir`, checked first: a test
     // can make any command time out or fail.
@@ -145,7 +168,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     // Every test's repository is /repo; its worktrees share its git folder.
     // `git branch --list mini/x`, as real git prints it: `+ mini/x` while a worktree that exists has it checked out, else `  mini/x`.
     const checkedOut = w.checkedOut[e.argv[5] ?? ''] !== undefined && !w.gone.includes(w.checkedOut[e.argv[5] ?? '']!)
-    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: w.branchGone ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: (e.argv[5]?.startsWith('mini/') ? w.branchGone : w.baseGone) ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // Asked in the git folder, as real git answers: a submodule's (core.worktree set) names its checkout; a plain one fails.
     if (e.argv[2] === gitDir && e.argv.includes('--show-toplevel')) return gitDir === `${common}/.git`
@@ -183,8 +206,15 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     }
     // `git rev-parse mini/x` prints the branch's whole 40-character commit id, as a real run printed it.
     if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: '2eb2a3bec534f111af6b4a868fbfe2143848cac5\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv.includes('rev-list')) await w.onRevList?.()
+    // `git rev-list --count <a deleted branch>..mini/x` and `git diff --shortstat <it>...mini/x`, as real git answers them.
+    if (w.baseGone && ['rev-list', 'diff'].includes(e.argv[3] ?? '')) return { value: { exitCode: 128, stdout: '', stderr: `fatal: ambiguous argument '${e.argv[5]}': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n`, isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git merge-base --is-ancestor mini/x <a deleted branch>`, as real git answers it.
+    if (e.argv.includes('--is-ancestor') && w.baseGone) return { value: { exitCode: 128, stdout: '', stderr: `fatal: Not a valid object name ${e.argv[6]}\n`, isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git for-each-ref --contains <commit> --format=%(refname:lstrip=2) refs/heads`: one branch name a line, as a real run printed it.
+    if (e.argv[3] === 'for-each-ref') return { value: { exitCode: 0, stdout: w.holders, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('MERGE_HEAD')) return { value: { exitCode: w.merging ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--abort')) w.merging = false
@@ -211,6 +241,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     return { value: w.files[e.path] } as never
   })
   on('fs.write', ($, e) => {
+    w.writes.push([e.path, (w.files[`${gitDir}/info/exclude`] ?? '').split('\n').includes('.kiss/')])
     if (w.excludeFolder && e.path.endsWith('/info/exclude')) throw new Error(`EISDIR: illegal operation on a directory, open '${e.path}'`)
     w.files[e.path] = e.path.endsWith('/info/exclude') ? String.fromCharCode(...new TextEncoder().encode(e.text)) : e.text
     return { value: undefined }
@@ -222,6 +253,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   on('session.receive', ($, e) => ({ text: e.text }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
+  on('classic.PermissionRequest', () => ({}))
   // What Claude Code draws above the prompt without the mod.
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -266,7 +298,7 @@ test('/kiss-mini ask records a working task and the band reads 1 working; the re
     durationMs: 1000, isAborted: false, turnId: 't1',
   } as never)
   expect(await status($)).toContain(`${ID} question done: what does tickets.py check? - It checks the shape of tickets.json.`)
-  expect(w.files[`/tmp/kiss-mini/${ID}/report.md`]).toContain('The whole answer.')
+  expect(w.files[`/repo/.kiss/mini/${ID}/report.md`]).toContain('The whole answer.')
   expect(w.toasts.length).toBe(1)
   expect(await ui.find({ type: 'Text', text: /working/ })).toBeUndefined()
   await ui.unmount()
@@ -377,7 +409,7 @@ const READY = [
   'Summary: add(a, b) now returns the sum.',
   `Branch: mini/${ID}    Commits: abc1234 fix: add returns the sum`,
   'Tests: python3 -m pytest: 3 passed',
-  `Full log: /tmp/kiss-mini/${ID}/report.md`,
+  `Full log: /repo/.kiss/mini/${ID}/report.md`,
   '',
   '## Pull request body',
   'Fixes add.',
@@ -543,8 +575,9 @@ test('a long task text is cut in the brief, which stays at most 1,500 characters
   await $.command.run({ command: 'kiss:kiss-mini', args: text } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   expect(w.spawned[0]?.prompt.length).toBeLessThanOrEqual(1500)
-  expect(w.spawned[0]?.prompt).toContain(`/tmp/kiss-mini/${ID}/task.md`)
-  expect(w.files[`/tmp/kiss-mini/${ID}/task.md`]).toBe(text)
+  expect(w.spawned[0]?.prompt).toContain(`Task folder: <Checkout>/.kiss/mini/${ID}\n`)
+  expect(w.spawned[0]?.prompt).toContain('... (whole text: task.md in the Task folder)')
+  expect(w.files[`/repo/.kiss/mini/${ID}/task.md`]).toBe(text)
 })
 
 test('the host refuses a worker\'s git push, git merge and gh pr; other commands and other loops pass', async ($, on) => {
@@ -794,6 +827,13 @@ for (const [name, log] of [
   ["another task's id", '/tmp/kiss-mini/other/report.md'],
   ['another parent folder', '/tmp/not-kiss/bad/report.md'],
   ['a relative path', 'kiss-mini/bad/report.md'],
+  ['the .kiss/mini folder itself', '/repo/.kiss/mini/report.md'],
+  ['.kiss/mini after a ..', '/repo/.kiss/x/../mini/bad/report.md'],
+  ["another task's id in .kiss/mini", '/repo/.kiss/mini/other/report.md'],
+  ['a folder below the task\'s own', '/repo/.kiss/mini/bad/scratch/report.md'],
+  ['a mini folder outside .kiss', '/repo/mini/bad/report.md'],
+  ['another folder of .kiss', '/repo/.kiss/runs/bad/report.md'],
+  ['a relative .kiss/mini path', '.kiss/mini/bad/report.md'],
 ] as const) {
   test(`prune: a stored path that is ${name} removes nothing`, async ($, on) => {
     const w = world(on, { store: { 'kiss-mini/task/bad': ended('bad', { log }) } })
@@ -879,7 +919,7 @@ test('prune: an rm that cannot run keeps the entry and raises nothing; the sessi
 
 test('a scratch copy: from the worktree a clone to T/scratch passes, and git init in that copy is denied', async ($, on) => {
   const { ran } = await worker($, on)
-  const T = `/tmp/kiss-mini/${ID}`
+  const T = `/repo/.kiss/mini/${ID}`
   const clone = `cd '${WT}' && git clone -q . "${T}/scratch/copy"`
   await call($, 'Bash', { command: clone })
   expect(ran).toEqual([`Bash ${clone}`])
@@ -1218,14 +1258,14 @@ const HANDOFF_BRIEF = [
   'Expected behaviour: add(2, 3) gives 5.',
   'Key interfaces: calc.py add()',
   'Acceptance checks:',
-  '- python3 -c "from calc import add; assert add(2, 3) == 5"',
+  '- pytest',
   'Out of scope: other functions.',
   'Suggested skills: diagnosing-bugs, tdd',
 ].join('\n')
 
-async function handoff($: any, w: ReturnType<typeof world>, back: boolean, answer = READY) {
+async function handoff($: any, w: ReturnType<typeof world>, back: boolean, answer = READY, brief = HANDOFF_BRIEF) {
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  const r = await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: back })
+  const r = await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief, base: 'kiss-run', return: back })
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' })
   await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer, durationMs: 1000, isAborted: false, turnId: 't1' })
@@ -1235,7 +1275,7 @@ async function handoff($: any, w: ReturnType<typeof world>, back: boolean, answe
 // The report's Tests field: the relayed line and the pane's tests value are the same text (D23).
 const reported = (tests: string) => [
   'State: ready', 'Summary: add(a, b) now returns the sum.', `Branch: mini/${ID}    Commits: abc1234 fix`, tests,
-  `Full log: /tmp/kiss-mini/${ID}/report.md`, '', '- a line of the full text', '## Pull request body', 'Fixes add.',
+  `Full log: /repo/.kiss/mini/${ID}/report.md`, '', '- a line of the full text', '## Pull request body', 'Fixes add.',
 ].join('\n')
 const LONG = Array.from({ length: 100 }, (_, i) => `- check ${i}: passed`).join('\n')
 const CUT = Array.from({ length: 100 }, (_, i) => `check ${i}: passed`).join('; ').slice(0, 600)
@@ -1254,7 +1294,8 @@ for (const [name, tests, want] of [
 ] as const) {
   test(`a report's Tests field relays and shows the same text: ${name}`, async ($, on) => {
     const w = world(on)
-    await handoff($, w, true, reported(tests))
+    // A brief with no acceptance list: the Tests field alone is under test.
+    await handoff($, w, true, reported(tests), 'Summary: add() subtracts.')
     const text = w.sent.filter(m => !m.text.startsWith('KISS-MINI task'))[0]?.text ?? ''
     expect(text.split('\n')).toContain(`Tests: ${want}`)
     expect(w.store[`kiss-mini/task/${ID}`].tests).toBe(want)
@@ -1285,7 +1326,7 @@ test('a hand-off from the harness branches from the base it names and returns on
   expect(text).toContain('Summary: add(a, b) now returns the sum.')
   expect(text).toContain(`Branch: mini/${ID}    Commits: abc1234 fix: add returns the sum`)
   expect(text).toContain('Tests: python3 -m pytest: 3 passed')
-  expect(text).toContain(`Full log: /tmp/kiss-mini/${ID}/report.md`)
+  expect(text).toContain(`Full log: /repo/.kiss/mini/${ID}/report.md`)
 })
 
 test('a hand-off with return off sends nothing back', async ($, on) => {
@@ -1452,20 +1493,163 @@ test('a worker\'s question puts its row in waiting for you with one toast; the o
   expect(await status($)).toContain(`${ID} code ready`)
 })
 
-test('a worker the engine lists as waiting shows as waiting for you, with a way to open the host session', async ($, on) => {
+/** What the engine's agent list says of the worker w1. */
+const listed = (status: string) => [{ id: 'w1', description: 'mini', type: 'kiss:kiss-worker', status }]
+/** The engine's permission event, with the fields a live spike logged (21 Dec): the worker's status stays `running`. */
+const asks = ($: any, tool_name: string, tool_input: object, agent_id = 'w1') => $.classic.PermissionRequest({ hook_event_name: 'PermissionRequest', session_id: 's1', agent_id, agent_type: 'kiss:kiss-worker', tool_name, tool_input })
+/** Tool calls that stay open until released; `end` settles the oldest open one, as a refusal when told. */
+function openCalls(on: On) {
+  const open: ((v: unknown) => void)[] = []
+  on('tool.call', () => new Promise(res => { open.push(res as never) }) as never)
+  return { end: (refused = false) => open.shift()?.(refused ? { deny: 'The user refused' } : { result: {}, text: 'ok' }) }
+}
+
+for (const refused of [false, true]) {
+  test(`a worker's permission question waits for the owner until its tool call ends (${refused ? 'refused' : 'allowed'}), and the time limit starts new`, async ($, on) => {
+    const w = world(on)
+    const calls = openCalls(on)
+    await started($, w)
+    w.agents = listed('running')
+    const [toasts, sent] = [w.toasts.length, w.sent.length]
+    const call = $.tool.call({ tool: 'Bash', command: 'touch /tmp/asked.txt', agentId: 'w1' } as never)
+    await w.clock.settle()
+    await asks($, 'Bash', { command: `touch ${'x'.repeat(300)}`, description: 'Create it' })
+    const want = `asks permission for Bash: touch ${'x'.repeat(194)}`
+    expect(entry(w, ID)).toMatchObject({ state: 'waiting for you', report: want })
+    await w.clock.advance(20_000)
+    expect(w.toasts.length).toBe(toasts + 1)
+    expect(w.sent.length).toBe(sent + 1)
+    const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+    expect(lines).toContain('State: waiting for you')
+    expect(lines).toContain(`Summary: ${want}`)
+    expect(lines).toContain('Answer: the owner allows or refuses it in the host session: claude attach s1')
+    expect(lines).toContain('Full log: none')
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Text', text: want })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /claude attach s1/ })).toBeDefined()
+    await ui.unmount()
+
+    entry(w, ID).claimed -= 90 * 60_000
+    await w.clock.advance(60_000)
+    expect(entry(w, ID).state).toBe('waiting for you')
+    calls.end(refused)
+    await call.catch(() => undefined)
+    expect(entry(w, ID)).toMatchObject({ state: 'working', claimed: w.clock.now() })
+    expect([entry(w, ID).wait, entry(w, ID).report]).toEqual([undefined, undefined])
+  })
+}
+
+test('a permission question stays while other calls of the worker end; it ends with the last call of its tool', async ($, on) => {
+  const w = world(on)
+  const calls = openCalls(on)
+  await started($, w)
+  const open = [['Grep', { pattern: 'x' }], ['Read', { file_path: '/a' }], ['Read', { file_path: '/etc/hosts' }]]
+    .map(([tool, arg]) => $.tool.call({ tool, ...(arg as object), agentId: 'w1' } as never))
+  await w.clock.settle()
+  await asks($, 'Read', { file_path: '/etc/hosts' })
+  expect(entry(w, ID).report).toBe('asks permission for Read: /etc/hosts')
+  for (const [i, state] of ['waiting for you', 'waiting for you', 'working'].entries()) {
+    calls.end()
+    await open[i]
+    expect(entry(w, ID).state).toBe(state)
+  }
+})
+
+test('a permission question of an agent that is no worker, or of a stopped worker, changes no task', async ($, on) => {
   const w = world(on)
   tools(on)
-  await working($, w)
-  w.agents = [{ id: 'w1', description: 'mini', type: 'kiss:kiss-worker', status: 'waiting' }]
-  await w.clock.advance(5_000)
-  expect(await status($)).toContain(`${ID} code waiting for you`)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /claude attach s1/ })).toBeDefined()
-  await ui.unmount()
-  w.agents = [{ id: 'w1', description: 'mini', type: 'kiss:kiss-worker', status: 'running' }]
-  await w.clock.advance(5_000)
-  expect(await status($)).toContain(`${ID} code working`)
+  await started($, w)
+  await asks($, 'Bash', { command: 'ls' }, 'someone')
+  expect(entry(w, ID).state).toBe('working')
+  await ownerStop($, w)
+  const sent = w.sent.length
+  await asks($, 'Bash', { command: 'ls' })
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(w.sent.length).toBe(sent)
 })
+
+/** A turn of w1 that ends with `answer`; its status is still `running` then, as the spike saw it. */
+const turnEnds = ($: any, answer: string, turnId = 't1') => $.turn.complete({ agentId: 'w1', reason: 'answer', answer, durationMs: 1, isAborted: false, turnId })
+
+test('a worker that ends its turn on its own background test stays working, and its next turn end is the one report', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  const sent = w.sent.length
+  w.agents = listed('running')
+  await turnEnds($, 'The tests run in the background.')
+  expect(entry(w, ID).state).toBe('working')
+  await w.clock.advance(1_000)
+  w.agents = listed('waiting')
+  await w.clock.advance(10 * 60_000)
+  expect(entry(w, ID).state).toBe('working')
+  await $.turn.start({ agentId: 'w1', text: '[SYSTEM NOTIFICATION - NOT USER INPUT]', turnId: 't2' })
+  w.agents = listed('running')
+  await w.clock.advance(30_000)
+  // The host's timer runs while the report's git calls do: the first turn's words are not a second report.
+  w.agents = listed('completed')
+  w.onRevList = () => w.clock.advance(5_000)
+  await turnEnds($, READY, 't2')
+  await w.clock.advance(30_000)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.sent.length).toBe(sent + 1)
+  expect(w.sent.at(-1)?.text).toContain('State: ready')
+})
+
+for (const [kind, args, state] of [['code', 'fix add so it returns the sum --base main', 'failed'], ['question', 'ask why?', 'done']] as const) {
+  test(`a ${kind} worker that ends with no State line and no background work ends ${state}`, async ($, on) => {
+    const w = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
+    await $.command.run({ command: 'kiss:kiss-mini', args } as never)
+    await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+    await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+    w.agents = listed('running')
+    await turnEnds($, 'Because add subtracts.')
+    w.agents = listed('completed')
+    await w.clock.advance(10_000)
+    expect(entry(w, ID)).toMatchObject({ state, report: 'Because add subtracts.' })
+  })
+}
+
+test('a turn with no State line after a ready report leaves the task ready', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true)
+  const sent = w.sent.length
+  await $.turn.start({ agentId: 'w1', text: '[SYSTEM NOTIFICATION - NOT USER INPUT]', turnId: 't2' })
+  await turnEnds($, 'The background test passed.', 't2')
+  w.agents = listed('completed')
+  await w.clock.advance(10_000)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.sent.length).toBe(sent)
+})
+
+test('a stopped worker\'s turn end on background work is no late report; its last one is', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  await ownerStop($, w)
+  const sent = w.sent.length
+  await turnEnds($, 'The tests run in the background.')
+  w.agents = listed('waiting')
+  await w.clock.advance(10_000)
+  expect(w.sent.length).toBe(sent)
+  await $.turn.start({ agentId: 'w1', text: '[SYSTEM NOTIFICATION - NOT USER INPUT]', turnId: 't2' })
+  await turnEnds($, 'I stopped with two tests left.', 't2')
+  w.agents = listed('completed')
+  await w.clock.advance(10_000)
+  expect(w.sent.length).toBe(sent + 1)
+  expect(w.sent.at(-1)?.text).toContain('Summary: I stopped with two tests left.')
+})
+
+/** A returned hand-off whose worker has started its first turn. */
+async function started($: any, w: ReturnType<typeof world>) {
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true })
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' })
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+}
+async function ownerStop($: any, w: ReturnType<typeof world>) {
+  await $.command.run({ command: 'kiss:kiss-mini', args: `stop ${ID}` })
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent.at(-1)?.text ?? '' })
+}
 
 test('/kiss-mini stop on a working task stops its worker and marks it failed as stopped', async ($, on) => {
   const w = world(on)
@@ -1486,14 +1670,99 @@ test('/kiss-mini stop on a working task stops its worker and marks it failed as 
   expect(await status($)).toContain(`${ID} code failed`)
 })
 
-test('a code task past 30 minutes is stopped as timed out', async ($, on) => {
+test('a code task past 90 minutes is stopped as timed out', async ($, on) => {
   const w = world(on)
   tools(on)
   await working($, w)
-  await w.clock.advance(29 * 60_000)
+  await w.clock.advance(89 * 60_000)
   expect(await status($)).toContain(`${ID} code working`)
   await w.clock.advance(2 * 60_000)
-  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 30 minutes`)
+  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 90 minutes`)
+})
+
+test('a stop by the limit tells the sender how far the task came: stage, branch with its commits, uncommitted files, worktree', async ($, on) => {
+  const w = world(on)
+  tools(on)
+  await started($, w)
+  w.ahead = 2
+  w.dirty = ' M calc.py\n?? notes.md\n?? .codegraph/\n'
+  await w.clock.advance(91 * 60_000)
+  const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+  expect(lines).toContain('Summary: timed out after 90 minutes')
+  const at = lines.indexOf('Last stage: worker started')
+  expect(lines.slice(at, at + 4)).toEqual(['Last stage: worker started', `Branch: mini/${ID} (2 commits)`, 'Uncommitted: calc.py, notes.md', `Worktree: ${WT}`])
+})
+
+for (const [stage, opts, broken] of [['claimed', { hang: ['worktree add'] }, false], ['worktree made', {}, true]] as const) {
+  test(`a start that throws tells the sender its last stage: ${stage}`, async ($, on) => {
+    const w = world(on, { hang: [...((opts as { hang?: string[] }).hang ?? [])] })
+    if (broken) w.spawnThrows = () => {}
+    await handoff($, w, true)
+    expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain(`Last stage: ${stage}`)
+  })
+}
+
+test('an owner\'s stop of a clean worktree says Uncommitted: none', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  await ownerStop($, w)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain('Uncommitted: none')
+})
+
+for (const [how, opts] of [['throw', { hang: ['rev-list', 'status'] }], ['exit 128', { fail: { 'rev-list': { exitCode: 128 }, status: { exitCode: 128 } } }]] as const) {
+  test(`a stop whose git calls ${how} still ends the task and says unknown for what git did not give`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await started($, w)
+    await ownerStop($, w)
+    expect(entry(w, ID)).toMatchObject({ state: 'failed', stopped: true })
+    const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+    expect(lines).toContain(`Branch: mini/${ID} (unknown commits)`)
+    expect(lines).toContain('Uncommitted: unknown')
+  })
+}
+
+test('a report after the stop is saved and sent once, marked late; the task stays failed and Discard is offered', async ($, on) => {
+  const w = world(on)
+  tools(on)
+  await started($, w)
+  await w.clock.advance(91 * 60_000)
+  const sent = w.sent.length
+  for (const turnId of ['t2', 't3']) {
+    await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: READY, durationMs: 1, isAborted: false, turnId } as never)
+  }
+  expect(w.sent.length).toBe(sent + 1)
+  const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+  expect(lines[0]).toBe('late report, after its stop: timed out after 90 minutes')
+  expect(lines).toContain('State: failed')
+  expect(lines).toContain(`Full log: /repo/.kiss/mini/${ID}/report.md`)
+  const file = w.files[`/repo/.kiss/mini/${ID}/report.md`] ?? ''
+  expect(file.split('\n')[0]).toBe('late report, after its stop: timed out after 90 minutes')
+  expect(file).toContain(READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'timed out after 90 minutes', worktree: WT, branch: `mini/${ID}` })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a stop that lands while the report is written: the report is sent as a late one', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.onRevList = () => Object.assign(entry(w, ID), { state: 'failed', report: 'stopped', stopped: true })
+  await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: READY, durationMs: 1, isAborted: false, turnId: 't2' } as never)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(w.sent.filter(s => s.text.startsWith('late report, after its stop: stopped\n')).length).toBe(1)
+})
+
+test('a stopped worker that ends with no words sends no late report', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  await ownerStop($, w)
+  const sent = w.sent.length
+  await $.turn.complete({ agentId: 'w1', reason: 'aborted', answer: ' \n', durationMs: 1, isAborted: true, turnId: 't2' } as never)
+  await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't3' } as never)
+  await w.clock.advance(5_000)
+  expect(w.sent.length).toBe(sent)
 })
 
 test('RACE: a stop that arrives while a worker tool call runs stays a stop', async ($, on) => {
@@ -1518,7 +1787,8 @@ test('RACE: an answer to a permission wait is not lost when the task changes dur
   await working($, w)
   const call = $.tool.call({ tool: 'Bash', command: 'python3 long.py', agentId: 'w1' } as never)
   await w.clock.settle()
-  await w.clock.advance(31 * 60_000)
+  w.store[`kiss-mini/task/${ID}`].claimed -= 90 * 60_000                 // a real advance of 91 minutes with a call open is slow
+  await w.clock.advance(60_000)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('failed')
   release()
   await call
@@ -1560,6 +1830,90 @@ test('ORPHAN: two live hosts run side by side: neither stops the other\'s worker
   expect(w.store['kiss-mini/beat/h2']).toBeDefined()
 })
 
+test('a hand-off from a run worktree starts the host in the main checkout; one from a folder in no repository, in that folder', async ($, on) => {
+  const w = world(on, { delivered: false, cwd: '/repo/.kiss/worktrees/run9', common: '/repo' })
+  await $.session.start({ cwd: '/repo/.kiss/worktrees/run9', surface: 'terminal', isInteractive: true } as never)
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true } as never)
+  expect(w.hostCwds).toEqual(['/repo'])
+  w.noRepo.push('/repo/.kiss/worktrees/run9')
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'question', title: 'why', brief: 'Summary: why?' } as never)
+  expect(w.hostCwds).toEqual(['/repo', '/repo/.kiss/worktrees/run9'])
+})
+
+test('a host whose own folder is gone ends its beat, so a hand-off starts a new host, which takes over its open tasks', async ($, on) => {
+  const w = world(on, { store: { 'kiss-mini/task/a1': other('a1', 's1') } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect([w.store['kiss-mini/host']?.sessionId, 'kiss-mini/beat/s1' in w.store]).toEqual(['s1', true])
+  w.ownGone = true
+  await w.clock.advance(60_000)
+  expect(['kiss-mini/host', 'kiss-mini/beat/s1'].filter(k => k in w.store)).toEqual([])
+  await w.clock.advance(5 * 60_000)
+  expect(['kiss-mini/host', 'kiss-mini/beat/s1'].filter(k => k in w.store)).toEqual([])
+
+  // The next sender has its own folder: with no host's beat it sends to none and starts one.
+  w.ownGone = false
+  w.session = 'c1'
+  await $.command.run({ command: 'kiss:kiss-mini', args: 'ask why?' } as never)
+  expect([w.sent.length, w.hostCwds]).toEqual([0, ['/repo']])
+  w.session = 'h2'
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(w.spawned.at(-1)?.prompt).toContain('why?')
+  expect(w.store['kiss-mini/task/a1']).toMatchObject({ state: 'failed', report: 'its host session ended' })
+})
+
+test('a host whose own folder is gone leaves the beat of the host that came after it', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  w.store['kiss-mini/host'] = { sessionId: 'h2', beat: NOW }
+  w.store['kiss-mini/beat/h2'] = { sessionId: 'h2', beat: NOW }
+  w.ownGone = true
+  await w.clock.advance(60_000)
+  expect(w.store['kiss-mini/host']).toMatchObject({ sessionId: 'h2' })
+  expect(Object.keys(w.store).filter(k => k.startsWith('kiss-mini/beat/'))).toEqual(['kiss-mini/beat/h2'])
+})
+
+// The engine passes a throw beneath the mod as "no implementation for <the call>": that is the error's text here.
+for (const [step, hang, words] of [
+  ['the worktree step', ['worktree add'], /no implementation for process\.run/],
+  ['the spawn, after the worktree was made', [], /no implementation for agent\.spawn/],
+] as const) {
+  test(`a throw in ${step} ends the task failed at once with its words, sent to the sender; Discard is offered`, async ($, on) => {
+    const w = world(on, { hang: [...hang] })
+    w.spawnThrows = () => {}
+    await handoff($, w, true)
+    const t = w.store[`kiss-mini/task/${ID}`]
+    expect(t.state).toBe('failed')
+    expect(t.report).toMatch(words)
+    expect([t.worktree, t.branch]).toEqual([WT, `mini/${ID}`])
+    const back = w.sent.filter(s => s.text.includes('State: failed'))
+    expect(back.length).toBe(1)
+    expect(back[0]?.text).toMatch(words)
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+    await ui.unmount()
+  })
+}
+
+test('the worktree add of a worker gets 10 minutes, as a large repository needs more than the engine\'s 30 s', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, false)
+  expect(w.addLimits).toEqual([600_000])
+})
+
+test('a spawn that throws after the owner\'s stop leaves the stop as it is, with no second message', async ($, on) => {
+  const w = world(on)
+  w.spawnThrows = () => Object.assign(w.store[`kiss-mini/task/${ID}`], { state: 'failed', report: 'stopped', stopped: true })
+  await handoff($, w, true)
+  expect(w.store[`kiss-mini/task/${ID}`]).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(w.sent.length).toBe(1)
+})
+
+test('a worktree add git refuses is sent to a sender that asked for a return', async ($, on) => {
+  const w = world(on, { fail: { worktree: { stderr: 'fatal: invalid reference: kiss-run' } } })
+  await handoff($, w, true)
+  expect(w.sent.filter(s => s.text.includes('Summary: fatal: invalid reference: kiss-run')).length).toBe(1)
+})
+
 test('ORPHAN: a host with no beat for HOST_GONE loses its worker, ready task and watch; its stale beat key goes', async ($, on) => {
   const store = {
     'kiss-mini/task/a1': other('a1', 'h1'),
@@ -1582,17 +1936,17 @@ test('ORPHAN: a host with no beat for HOST_GONE loses its worker, ready task and
 test('a stopped task with return set sends its report to the sender; a refused send is no error', async ($, on) => {
   const w = world(on, { store: { 'kiss-mini/task/a1': other('a1', 's1', { return: true, sender: 'c9', log: '/tmp/kiss-mini/a1/report.md' }) } })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.store['kiss-mini/task/a1'].state).toBe('failed')
   expect(JSON.stringify(w.sent.at(-1))).toContain('c9')
   expect(w.sent.at(-1)?.text).toContain('State: failed')
-  expect(w.sent.at(-1)?.text).toContain('timed out after 30 minutes')
+  expect(w.sent.at(-1)?.text).toContain('timed out after 90 minutes')
 })
 
 test('a stopped task with no log sends Full log: none and saves no log', async ($, on) => {
   const w = world(on, { store: { 'kiss-mini/task/a3': other('a3', 's1', { return: true, sender: 'c9' }) } })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.sent.at(-1)?.text).toContain('Full log: none')
   expect(w.store['kiss-mini/task/a3'].log).toBeUndefined()
 })
@@ -1600,16 +1954,16 @@ test('a stopped task with no log sends Full log: none and saves no log', async (
 test('a stopped task whose report send is refused still ends failed', async ($, on) => {
   const w = world(on, { delivered: false, store: { 'kiss-mini/task/a2': other('a2', 's1', { return: true, sender: 'c9' }) } })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.store['kiss-mini/task/a2'].state).toBe('failed')
 })
 
-test('TIMEOUT: an owner answer after 31 minutes of waiting does not stop the worker at once', async ($, on) => {
+test('TIMEOUT: an owner answer after 91 minutes of waiting does not stop the worker at once', async ($, on) => {
   const w = world(on)
   tools(on)
   await working($, w)
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: 'State: waiting for you\nSummary: floats too?\nBranch: none', durationMs: 1, isAborted: false, turnId: 't1' } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('waiting for you')
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: `KISS-MINI answer ${ID} ${w.store[`kiss-mini/task/${ID}`].key}\nyes` } as never)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('working')
@@ -1633,10 +1987,11 @@ test('a question leaves no worktree; the pane names the full text; no State line
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: 'Because add subtracts.', durationMs: 1, isAborted: false, turnId: 't1' } as never)
+  await w.clock.advance(5_000)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('done')
   expect(git(w).some(line => line.includes('worktree'))).toBe(false)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /full text: \/tmp\/kiss-mini\/.*report\.md/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /full text: \/repo\/\.kiss\/mini\/.*report\.md/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -1816,7 +2171,7 @@ test('with real-length paths a 400-character task keeps its first 200 characters
 })
 
 test('when the paths leave under 200 characters for the task text, its first 200 characters still stay', async ($, on) => {
-  const deep = '/very-long-folder-name-for-a-test-0123456789'.repeat(6)
+  const deep = '/very-long-folder-name-for-a-test-0123456789'.repeat(9)
   const w = world(on, { tmp: `/tmp${deep}/`, cwd: `/home/someone${deep}/repo` })
   const text = `fix ${'the parser drops the last field '.repeat(12)}`.trim().slice(0, 400)
   await $.session.start({ cwd: `/home/someone${deep}/repo`, surface: 'terminal', isInteractive: true } as never)
@@ -1835,12 +2190,12 @@ test('in an indexed repo a code task\'s brief names W, the CodeGraph commands wi
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: `fix ${'the long bug text '.repeat(30)}`.trim() } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  const dir = `/tmp/kiss-mini/${ID}`
+  const dir = `${cwd}/.kiss/mini/${ID}`
   const prompt = w.spawned[0]?.prompt ?? ''
   expect(prompt.length).toBeLessThanOrEqual(1500)
   const wt = `${cwd}/.kiss/worktrees/mini-${ID}`
   // The worktree sits in the checkout: the brief names it from the Checkout field, as the Bash line names <Worktree>.
-  expect(prompt).toContain(`Worktree: <Checkout>/.kiss/worktrees/mini-${ID}\nTask folder: ${dir}\n`)
+  expect(prompt).toContain(`Worktree: <Checkout>/.kiss/worktrees/mini-${ID}\nTask folder: <Checkout>/.kiss/mini/${ID}\n`)
   expect(prompt).toContain('CodeGraph (never cd first): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder')
   // The worker starts in W, so "$PWD" in the line is W.
   expect(w.spawned[0]?.cwd).toBe(wt)
@@ -1855,7 +2210,7 @@ test('with FORCE_COLOR set, `codegraph status -j` of the checkout gives the work
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(w.files[`/tmp/kiss-mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
+  expect(w.files[`/repo/.kiss/mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
   expect(w.runs.filter(a => a[1] === 'init')).toEqual([['codegraph', 'init', WT]])
   expect(w.initStdin).toEqual([''])
 })
@@ -1897,17 +2252,19 @@ test('a question whose worker returns no answer ends failed: the worker returned
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: ' \n', durationMs: 1, isAborted: false, turnId: 't1' } as never)
+  await w.clock.advance(5_000)
   expect([w.store[`kiss-mini/task/${ID}`].state, w.store[`kiss-mini/task/${ID}`].report]).toEqual(['failed', 'the worker returned no answer'])
 })
 
-test('a slow seed does not count toward the 30 minutes of a code task', async ($, on) => {
+test('a slow seed does not count toward the 90 minutes of a code task', async ($, on) => {
   const w = world(on, { indexed: true, seedMs: 20 * 60_000 })
   tools(on)
   await working($, w)
+  w.store[`kiss-mini/task/${ID}`].claimed -= 60 * 60_000                 // an hour of work, with no real advance (slow here)
   await w.clock.advance(15 * 60_000)
   expect(await status($)).toContain(`${ID} code working`)
   await w.clock.advance(16 * 60_000)
-  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 30 minutes`)
+  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 90 minutes`)
 })
 
 test('a merged task whose worktree holds only the new .codegraph/ index ends done, its worktree goes and its sender gets the merged message', async ($, on) => {
@@ -1995,7 +2352,7 @@ test('a task started in a subfolder of an indexed repo still gets its seed', asy
   await $.session.start({ cwd: '/repo/pkg', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(w.files[`/tmp/kiss-mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
+  expect(w.files[`/repo/.kiss/mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
 })
 
 async function codeTask($: any, w: ReturnType<typeof world>, cwd = '/repo') {
@@ -2005,15 +2362,15 @@ async function codeTask($: any, w: ReturnType<typeof world>, cwd = '/repo') {
 }
 
 for (const cwd of ['/repo', '/repo/.kiss/worktrees/run9']) {
-  test(`a code task from ${cwd} gets <main checkout>/.kiss/worktrees/mini-<id>; T stays in the temp folder`, async ($, on) => {
+  test(`a code task from ${cwd} gets <main checkout>/.kiss/worktrees/mini-<id>, and T in <main checkout>/.kiss/mini/<id>`, async ($, on) => {
     const w = world(on, { cwd, common: '/repo' })
     await codeTask($, w, cwd)
     expect(git(w)).toContain(`git -C ${cwd} worktree add -b mini/${ID} ${WT} main`)
     expect([w.store[`kiss-mini/task/${ID}`].worktree, w.spawned.at(-1)?.cwd]).toEqual([WT, WT])
-    expect(w.spawned.at(-1)?.prompt).toContain(`Task folder: /tmp/kiss-mini/${ID}\n`)
+    expect(w.spawned.at(-1)?.prompt).toContain(`Task folder: ${cwd === '/repo' ? '<Checkout>' : '/repo'}/.kiss/mini/${ID}\n`)
     await $.turn.start({ agentId: 'w1', text: w.spawned.at(-1)?.prompt ?? '', turnId: 't1' } as never)
     await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: READY, durationMs: 1000, isAborted: false, turnId: 't1' } as never)
-    expect(w.store[`kiss-mini/task/${ID}`].log).toBe(`/tmp/kiss-mini/${ID}/report.md`)
+    expect(w.store[`kiss-mini/task/${ID}`].log).toBe(`/repo/.kiss/mini/${ID}/report.md`)
   })
 }
 
@@ -2085,13 +2442,13 @@ test('a repo that ignores .kiss/ gets no exclude line', async ($, on) => {
   expect(git(w)).toContain(`git -C /repo worktree add -b mini/${ID} ${WT} main`)
 })
 
-test('a question task writes no exclude line', async ($, on) => {
+test('a question task writes the exclude line too, as its folder is in .kiss/', async ($, on) => {
   const w = world(on)
   w.ignored = false
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'ask why?' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(EXCLUDE in w.files).toBe(false)
+  expect(w.files[EXCLUDE]).toBe('.kiss/\n')
 })
 
 test('with the worktree inside the checkout, a worker\'s write in the checkout outside it, a git -C <checkout> commit and a .. climb are denied; inside passes', async ($, on) => {
@@ -2194,7 +2551,7 @@ test('WAITING (interrupt): its host session ends, orphans stops it, and its work
   await ui.unmount()
 })
 
-test('WAITING (interrupt): a working task stopped the same way sends no Worktree line', async ($, on) => {
+test('WAITING (interrupt): a working task stopped the same way names its worktree, with no line of a waiting worker', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true })
@@ -2207,7 +2564,8 @@ test('WAITING (interrupt): a working task stopped the same way sends no Worktree
   const msg = w.sent.at(-1)?.text ?? ''
   expect(entry(w, ID).state).toBe('failed')
   expect(msg).toContain('Summary: its host session ended')
-  expect(msg).not.toContain('Worktree:')
+  expect(msg.split('\n')).toContain(`Worktree: ${WT}`)
+  expect(msg).not.toContain("waiting worker's work")
 })
 
 test('WAITING (failure after the first write): a report message the sender cannot take still leaves the worktree and branch', async ($, on) => {
@@ -2402,3 +2760,382 @@ test('a ready task with a saved last commit whose branch --list fails is not rea
   expect(entry(w, ID).state).toBe('ready')
   expect(w.toasts.length).toBe(toasts)
 })
+
+// Triage of T-4: a report's git runs in the task's own repository; a run's worktree may be gone before its worker ends.
+test('a report that comes after the sender folder is gone counts its commits in the task\'s own repository', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await started($, w)
+  w.gone.push(RUN)
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'ready', ahead: 1, diff: '1 file changed, 1 insertion(+), 1 deletion(-)', head: LAST })
+})
+
+for (const [why, opts] of [['no repository is left', {}], ['git fails in it', { fail: { 'rev-list': { exitCode: 128 }, diff: { exitCode: 128 }, [`rev-parse mini/${ID}`]: { exitCode: 128 } } }],
+  ['git times out in it', { hang: ['rev-list', 'diff', `rev-parse mini/${ID}`] }]] as const) {
+  test(`a report when ${why} says unknown, never 0 commits or no change`, async ($, on) => {
+    const w = world(on, { cwd: RUN, common: '/repo', ...(opts as Opts) })
+    await started($, w)
+    if (why === 'no repository is left') {
+      // Its worktree is gone too, so its first ready report goes back to the worker (T-5).
+      w.gone.push(RUN, WT, '/repo')
+      await turnEnds($, NO_BRANCH)
+    }
+    await turnEnds($, NO_BRANCH, 't2')
+    expect(entry(w, ID)).toMatchObject({ diff: 'unknown' })
+    expect([entry(w, ID).ahead, entry(w, ID).head]).toEqual([undefined, undefined])
+    expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain(`Branch: mini/${ID} (unknown commits)`)
+  })
+}
+
+for (const [kind, args, prefix] of [['code', 'fix add --base main', `cd '${WT}' && `],
+  ['question', 'ask why?', "export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS=\"-p no:cacheprovider\"; cd '/repo' && "]] as const) {
+  test(`a ${kind} worker's permission question shows its command without the mod's own prefix`, async ($, on) => {
+    const w = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
+    await $.command.run({ command: 'kiss:kiss-mini', args } as never)
+    await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+    await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+    const command = `npm test -- ${'a'.repeat(300)}`
+    await asks($, 'Bash', { command: prefix + command })
+    expect(entry(w, ID).report).toBe(`asks permission for Bash: ${command.slice(0, 200)}`)
+    // The worker's own cd, to another folder or later in the command, stays in the question.
+    for (const own of ['cd /elsewhere && npm test', `npm ci; ${prefix}npm test`]) {
+      await asks($, 'Bash', { command: own })
+      expect(entry(w, ID).report).toBe(`asks permission for Bash: ${own}`)
+    }
+  })
+}
+
+// T-5 (D12): "ready" means committed and checked; what is missing goes back to the worker once.
+const toWorker = (w: ReturnType<typeof world>) => w.sent.filter(m => m.to === 'w1').map(m => m.text)
+const toSender = (w: ReturnType<typeof world>) => w.sent.filter(m => m.to === 's1' && !m.text.startsWith('KISS-MINI ')).map(m => m.text)
+
+test('a ready report with a changed file is not sent: the worker gets one message that names the file, and the task stays working', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.dirty = ' M calc.py\n?? notes.md\n'
+  await turnEnds($, READY)
+  expect(entry(w, ID).state).toBe('working')
+  expect(toSender(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toWorker(w)[0]?.split('\n')).toContain('Uncommitted: calc.py, notes.md')
+  expect(toWorker(w)[0]).toMatch(/commit.*report/i)
+  expect(w.toasts).toEqual([])
+
+  // Committed, its next report is ready.
+  w.dirty = ''
+  await turnEnds($, READY, 't2')
+  expect(entry(w, ID).state).toBe('ready')
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w).length).toBe(1)
+  expect(toSender(w)[0]).not.toContain('Uncommitted:')
+})
+
+test('a second ready report with a changed file ends failed and names it; the worktree and the branch stay', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, READY)
+  await turnEnds($, READY, 't2')
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', worktree: WT, branch: `mini/${ID}` })
+  expect(removes(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w).length).toBe(1)
+  expect(toSender(w)[0]?.split('\n')).toContain('State: failed')
+  expect(toSender(w)[0]?.split('\n')).toContain('Uncommitted: calc.py')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Uncommitted: calc\.py/ })).toBeDefined()
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+const CHECKS = ['Summary: add() subtracts.', 'Acceptance checks:', '- python3 -c "from calc import add; assert add(2, 3) == 5"', '- pytest -q `tests/a.py`', 'Out of scope: other functions.'].join('\n')
+const SHOWN = 'python3 -c "from calc import add; assert add(2, 3) == 5": ok'
+test('a hand-off whose Tests line lacks an acceptance check goes back once; the second time it is ready and the message names the check', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true, reported(`Tests: ${SHOWN}`), CHECKS)
+  expect(entry(w, ID).state).toBe('working')
+  expect(toSender(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toWorker(w)[0]?.split('\n')).toContain('Checks not shown: pytest -q `tests/a.py`')
+  await turnEnds($, reported(`Tests: ${SHOWN}`), 't2')
+  expect(entry(w, ID).state).toBe('ready')
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w)[0]?.split('\n')).toContain('State: ready')
+  expect(toSender(w)[0]?.split('\n')).toContain('Checks not shown: pytest -q `tests/a.py`')
+})
+
+for (const [name, tests] of [
+  ['other spaces and backticks', 'Tests: `python3  -c "from calc import add; assert add(2,3) == 5"`: ok; `pytest -q tests/a.py`: 1 passed'],
+  ['a list, one item wrapped', `Tests:\n- ${SHOWN}\n- pytest -q\n  tests/a.py: 1 passed`],
+  ['a place past the 600 characters the message shows', `Tests: ${'x'.repeat(700)}; ${SHOWN}; pytest -q tests/a.py: 1 passed`],
+] as const) {
+  test(`an acceptance check in the Tests field is shown: ${name}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true, reported(tests), CHECKS)
+    expect(entry(w, ID).state).toBe('ready')
+    expect(toWorker(w)).toEqual([])
+    expect(toSender(w)[0]).not.toContain('Checks not shown')
+  })
+}
+
+test('the seed\'s index folder alone is no change: the report is ready at once', async ($, on) => {
+  const w = world(on)
+  w.dirty = '?? .codegraph/\n'
+  await handoff($, w, true)
+  expect([entry(w, ID).state, toWorker(w)]).toEqual(['ready', []])
+})
+
+test('an owner\'s task, with no acceptance list, gets only the commit check', async ($, on) => {
+  const w = world(on)
+  await ready($, w, 'State: ready\nSummary: done.')
+  expect([entry(w, ID).state, toWorker(w)]).toEqual(['ready', []])
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, 'State: ready\nSummary: done.', 't2')
+  expect(entry(w, ID).state).toBe('working')
+  expect(toWorker(w)[0]).toContain('Uncommitted: calc.py')
+  expect(toWorker(w)[0]).not.toContain('Checks not shown')
+})
+
+for (const [how, opts] of [['throws', { hang: ['status'] }], ['exits 128', { fail: { status: { exitCode: 128 } } }]] as const) {
+  test(`a git status that ${how} is no clean worktree: the message says unknown`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await handoff($, w, true)
+    expect(entry(w, ID).state).toBe('working')
+    expect(toWorker(w)[0]?.split('\n')).toContain('Uncommitted: unknown')
+    await turnEnds($, READY, 't2')
+    expect(entry(w, ID).state).toBe('failed')
+    expect(toSender(w)[0]?.split('\n')).toContain('Uncommitted: unknown')
+  })
+}
+
+test('a worker the message cannot reach does not leave the task working: it ends as at a second report', async ($, on) => {
+  const w = world(on, { delivered: false })
+  await started($, w)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: `KISS-MINI task ${ID}` })
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed' })
+  expect(entry(w, ID).report.split('\n')).toContain('Uncommitted: calc.py')
+})
+
+test('a report sent back long after an earlier ready one starts its time limit new', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true)
+  entry(w, ID).claimed -= 100 * 60_000
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, READY, 't2')
+  await w.clock.advance(60_000)
+  expect(entry(w, ID).state).toBe('working')
+})
+
+test('a stop that lands during the check of a ready report stands: the worker gets no message', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.dirty = ' M calc.py\n'
+  w.onRevList = () => Object.assign(entry(w, ID), { state: 'failed', report: 'stopped', stopped: true })
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(toWorker(w)).toEqual([])
+})
+
+test('a ready report of a task that is already merged changes nothing, and its worker gets no message', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true)
+  w.merged = true
+  await w.clock.advance(60_000)
+  const [sent, was] = [w.sent.length, JSON.stringify(entry(w, ID))]
+  await turnEnds($, READY, 't2')
+  expect(JSON.stringify(entry(w, ID))).toBe(was)
+  expect(w.sent.length).toBe(sent)
+})
+
+// T-6 (D13): a task's folder is in the main checkout's git-ignored .kiss/, so a restart keeps its brief and report.
+for (const cwd of ['/repo', RUN]) {
+  for (const [kind, args] of [['code', 'fix --base main'], ['question', 'ask']] as const) {
+    test(`a ${kind} task from ${cwd} keeps its text, seed and report in <main checkout>/.kiss/mini/<id>, excluded before the first write`, async ($, on) => {
+      const w = world(on, { cwd, common: '/repo', indexed: true })
+      w.ignored = false
+      await $.session.start({ cwd, surface: 'terminal', isInteractive: true } as never)
+      await $.command.run({ command: 'kiss:kiss-mini', args: `${args} ${'the long bug text '.repeat(120)}` } as never)
+      await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+      await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+      await turnEnds($, READY)
+      const T = `/repo/.kiss/mini/${ID}`
+      expect(w.writes).toEqual([[`${T}/seed.md`, true], [`${T}/task.md`, true], [`${T}/report.md`, true]])
+      expect(entry(w, ID).log).toBe(`${T}/report.md`)
+    })
+  }
+}
+
+test('a question from a folder in no repository keeps the temporary folder', async ($, on) => {
+  const w = world(on, { cwd: '/plain' })
+  w.ignored = false
+  w.noRepo.push('/plain')
+  await $.session.start({ cwd: '/plain', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'kiss:kiss-mini', args: 'ask why?' } as never)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+  expect(w.spawned[0]?.prompt).toContain(`Task folder: /tmp/kiss-mini/${ID}\n`)
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  await turnEnds($, 'State: done\nSummary: so.')
+  expect(w.writes.map(([path]) => path)).toEqual([`/tmp/kiss-mini/${ID}/report.md`])
+})
+
+test('a task an older version started writes its report in the temporary folder its brief named', async ($, on) => {
+  const w = world(on, { store: { 'kiss-mini/task/a1': other('a1', 's1', { kind: 'question', agentId: 'w1' }) } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  await turnEnds($, 'State: done\nSummary: so.')
+  expect(entry(w, 'a1').log).toBe('/tmp/kiss-mini/a1/report.md')
+})
+
+test('prune: an ended task loses its folder in .kiss/mini, by its report or, with none, by its saved folder', async ($, on) => {
+  const w = world(on, { store: {
+    'kiss-mini/task/old': ended('old', { log: '/repo/.kiss/mini/old/report.md', folder: '/repo/.kiss/mini/old' }),
+    'kiss-mini/task/nolog': ended('nolog', { log: undefined, folder: '/repo/.kiss/mini/nolog' }),
+  } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(rmRuns(w).map(a => a.join(' ')).sort()).toEqual(['rm -rf -- /repo/.kiss/mini/nolog', 'rm -rf -- /repo/.kiss/mini/old'])
+  expect([entry(w, 'old'), entry(w, 'nolog')]).toEqual([undefined, undefined])
+})
+
+for (const [id, folder] of [['', '/repo/.kiss/mini/'], ['', '/tmp/kiss-mini/'], ['.', '/repo/.kiss/mini/.'], ['.', '/tmp/kiss-mini/.'], ['..', '/repo/.kiss/mini/..'],
+  ['bad', '/repo/.kiss/mini'], ['bad', '/repo/.kiss/mini/x/../bad'], ['bad', '/'], ['bad', '']] as const) {
+  test(`prune: the saved folder "${folder}" of the id "${id}" removes nothing`, async ($, on) => {
+    const w = world(on, { store: { [`kiss-mini/task/${id}`]: ended(id, { log: undefined, folder }) } })
+    await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+    expect(rmRuns(w)).toEqual([])
+  })
+}
+
+test('prune (interrupt): a remove in .kiss/mini that fails keeps the entry and toasts once; a later prune removes both', async ($, on) => {
+  const fail: Record<string, { stderr: string }> = { rm: { stderr: 'rm: Operation not permitted' } }
+  const w = world(on, { fail, store: { 'kiss-mini/task/old': ended('old', { log: undefined, folder: '/repo/.kiss/mini/old' }) } })
+  for (let i = 0; i < 2; i++) await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(rmRuns(w)).toHaveLength(2)
+  expect(entry(w, 'old')).toBeDefined()
+  expect(w.toasts.filter(t => t.includes('Operation not permitted'))).toHaveLength(1)
+  delete fail.rm
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(entry(w, 'old')).toBeUndefined()
+})
+
+// A stacked task: its base (another task's branch) is merged and deleted, so its own base answers no merged check.
+for (const own of ['still there', 'deleted too'] as const) {
+  test(`a ready task whose base branch is deleted, with its last commit in main, ends done and names main; its own branch is ${own}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true)
+    w.baseGone = true
+    w.branchGone = own === 'deleted too'
+    w.holders = `main\n${w.branchGone ? '' : `mini/${ID}\n`}`
+    await w.clock.advance(60_000)
+    expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
+    expect(git(w)).toContain(`git -C /repo for-each-ref --contains ${w.branchGone ? LAST : `mini/${ID}`} --format=%(refname:lstrip=2) refs/heads`)
+    const said = w.branchGone ? `branch mini/${ID} is deleted, its last commit ${LAST} is in main; its worktree is removed`
+      : `its worktree is removed; branch mini/${ID} at ${LAST}`
+    expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: merged into main; ${said}`)
+    expect(toSender(w).at(-1)).toBe(`kiss-mini ${ID}: merged into main; ${said}`)
+  })
+}
+
+for (const [why, holders, opts] of [
+  ['its commit is only in mini branches', `mini/other\nmini/${ID}\n`, {}],
+  ['git cannot list the branches that hold it', '', { fail: { 'for-each-ref': { stderr: 'error: no such commit\n', exitCode: 129 } } }],
+  ['git cannot say that the base is deleted', 'main\n', { fail: { 'branch --list': { stderr: 'fatal: not a git repository\n', exitCode: 128 } } }],
+] as const) {
+  test(`a ready task whose base branch is deleted stays ready when ${why}`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await handoff($, w, true)
+    w.baseGone = true
+    w.holders = holders
+    const [sent, toasts] = [w.sent.length, w.toasts.length]
+    await w.clock.advance(60_000)
+    expect(entry(w, ID)).toMatchObject({ state: 'ready', worktree: WT })
+    expect([w.sent.length, w.toasts.length, removes(w)]).toEqual([sent, toasts, []])
+  })
+}
+
+// A base that is a tag or a remote branch is in no `git branch --list`, but merge-base answers for it (exit 1).
+for (const [base, opts] of [['a local branch', {}], ['a tag or a remote branch', { fail: { 'branch --list': { exitCode: 0 } } }]] as const) {
+  test(`a ready task whose base, ${base}, is there and does not hold it stays ready, whatever other branch holds it`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await handoff($, w, true)
+    w.holders = 'main\n'
+    await w.clock.advance(60_000)
+    expect(entry(w, ID).state).toBe('ready')
+  })
+}
+
+// Fix round t6, F4: a "done" with changed files has work nobody would see.
+test('a done report with a changed file and no commit goes back to the worker once; the second time it ends failed, its worktree and branch kept', async ($, on) => {
+  const w = world(on)
+  w.ahead = 0
+  await started($, w)
+  w.dirty = ' M calc.py\n'
+  const DONE = READY.replace('State: ready', 'State: done')
+  await turnEnds($, DONE)
+  expect(entry(w, ID).state).toBe('working')
+  expect(toSender(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toWorker(w)[0]).toContain('Your report says done, but:\nUncommitted: calc.py\n')
+  await turnEnds($, DONE, 't2')
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', worktree: WT, branch: `mini/${ID}` })
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w)[0]?.split('\n')).toContain('Uncommitted: calc.py')
+  expect(removes(w)).toEqual([])
+})
+
+test('a done report with a clean worktree and no commit stays done, with no message to the worker and no check compared', async ($, on) => {
+  const w = world(on)
+  w.ahead = 0
+  await handoff($, w, true, 'State: done\nSummary: nothing to change.\nTests: none')
+  expect([entry(w, ID).state, toWorker(w)]).toEqual(['done', []])
+  expect(toSender(w)[0]).not.toContain('Checks not shown')
+})
+
+// Fix round t6, F1: with the base gone at the report, git counts no commits (exit 128): unknown, not 0.
+test('a task whose base branch is deleted before its worker reports ends done once main holds its last commit', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.baseGone = true
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'ready', diff: 'unknown' })
+  expect(entry(w, ID).ahead).toBeUndefined()
+  w.holders = `main\nmini/${ID}\n`
+  await w.clock.advance(60_000)
+  expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
+  expect(toSender(w).at(-1)).toContain('merged into main')
+})
+
+// Fix round t6-2, F5: the same unknown count behind a "done".
+test('a done report whose base branch is deleted is ready, as its commits cannot be counted; it ends done once main holds its last commit', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.baseGone = true
+  await turnEnds($, READY.replace('State: ready', 'State: done'))
+  expect(entry(w, ID).state).toBe('ready')
+  expect(entry(w, ID).ahead).toBeUndefined()
+  w.holders = `main\nmini/${ID}\n`
+  await w.clock.advance(60_000)
+  expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
+  expect(toSender(w).at(-1)).toContain('merged into main')
+})
+
+// Fix round t6, F2: a merge keeps the task's branch, so a stacked task's base is normally still there after both are merged.
+for (const [name, merged, holders, state, into] of [
+  ['holds it', true, 'main\n', 'done', 'mini/one'],
+  ['does not, and main does', false, `main\nmini/${ID}\n`, 'done', 'main'],
+  ['does not, and only mini branches do', false, `mini/${ID}\nmini/two\n`, 'ready', undefined],
+] as const) {
+  test(`a ready task stacked on another task's branch that is still there: the base ${name}: ${state}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true)
+    entry(w, ID).base = 'mini/one'
+    w.merged = merged
+    w.holders = holders
+    await w.clock.advance(60_000)
+    expect(git(w)).toContain(`git -C /repo merge-base --is-ancestor mini/${ID} mini/one`)
+    expect(entry(w, ID).state).toBe(state)
+    expect(toSender(w).filter(m => m.includes('merged into')).map(m => /merged into ([^;]*);/.exec(m)?.[1])).toEqual(into ? [into] : [])
+  })
+}

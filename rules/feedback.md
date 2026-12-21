@@ -3,7 +3,7 @@
 The feedback mode is off by default. When `KISS_FEEDBACK` is `1`, `rules/feedback.py` prints this rule, with the
 skill's name and the KISS version filled in, as the skill's last step; with any other value the step does not exist.
 
-- **End your final message with one block**, the last thing in the message, in this form:
+- **End your final message with one block**, the last thing in the message. When the message must end with an approval question, the block goes just before that question. Its form:
 
    ```
    ## KISS feedback

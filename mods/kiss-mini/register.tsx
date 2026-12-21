@@ -20,7 +20,7 @@ const KEEP_MS = 7 * 24 * 3600_000
 const WATCH_FIRST = 60_000
 const WATCH_IDLE = 600_000
 const WATCH_MAX = 24 * 3600_000
-const CODE_MAX = 30 * 60_000
+const CODE_MAX = 90 * 60_000
 const STATUS_EVERY = 30_000
 // Code workers at once: 3 from the harness (a hand-off), 1 for the owner's own /kiss-mini.
 const SLOTS = { harness: 3, owner: 1 }
@@ -39,9 +39,10 @@ async function tasks($: $): Promise<Task[]> {
   return (await Promise.all(keys.map(k => $.store.get(k)))) as Task[]
 }
 
-async function folder($: $, id: string) {
+/** A task's folder: the one saved at its start, else (a task from an older version, or in no repository) the temporary one. */
+async function folder($: $, t: Task) {
   const tmp = (await $.env.get('TMPDIR')) || '/tmp/'
-  return `${tmp.replace(/\/$/, '')}/kiss-mini/${id}`
+  return t.folder ?? `${tmp.replace(/\/$/, '')}/kiss-mini/${t.id}`
 }
 
 /** The main checkout of the repository `dir` is in: what its common git folder names as its work tree (a submodule's,
@@ -54,16 +55,16 @@ async function mainOf($: $, dir: string) {
   return top?.exitCode === 0 ? top.stdout.trim() : common.stdout.trim().replace(/\/\.git$/, '')
 }
 
-/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it (T stays in TMPDIR),
+/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it,
  * and that main checkout as its repository (run 15 D1), kept from its start; a folder git cannot answer is never kept. */
 const worktreeOf = async ($: $, cwd: string, id: string) => {
   const repo = await mainOf($, cwd)
   return { repo, worktree: `${repo ?? cwd}/.kiss/worktrees/mini-${id}` }
 }
 
-/** D1: `.kiss/` in the repo's exclude file once, so the worktree never shows in `git status`. Its caller ignores a failure (D14). */
+/** D1: `.kiss/` in the repo's exclude file once, so the worktree and the task's folder never show in `git status`. Its caller ignores a failure (D14). */
 async function exclude($: $, t: Task) {
-  // Asked in the main checkout, whose .kiss/ holds the worktree (a subfolder or another worktree may read other rules).
+  // Asked in the main checkout, whose .kiss/ holds both (a subfolder or another worktree may read other rules).
   const repo = (await mainOf($, t.cwd)) ?? t.cwd
   const git = (...args: string[]) => $.process.run(['git', '-C', repo, ...args], { timeoutMs: 120_000 })
   if ((await git('check-ignore', '-q', '.kiss/')).exitCode !== 1) return
@@ -74,10 +75,11 @@ async function exclude($: $, t: Task) {
   await $.process.run(['sh', '-c', 'mkdir -p "${1%/*}" && { [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ] && echo >> "$1"; echo .kiss/ >> "$1"; }', 'sh', path], { timeoutMs: 120_000 })
 }
 
+const STATE = /^State:\s*(ready|done|failed|waiting for you)\b/im
 /** The worker's report: its State line and its Summary (up to the next field), cut to 600 characters. */
 export function parseReport(answer: string, kind?: Task['kind']): { state: State; summary: string } {
   if (!answer.trim()) return { state: 'failed', summary: 'the worker returned no answer' }
-  const state = /^State:\s*(ready|done|failed|waiting for you)\b/im.exec(answer)?.[1]?.toLowerCase() as State | undefined
+  const state = STATE.exec(answer)?.[1]?.toLowerCase() as State | undefined
   const summary = /^Summary:\s*([\s\S]*?)(?=^\w[\w ]*:|\n\n|$(?![\s\S]))/im.exec(answer)?.[1]?.trim() ?? answer.trim()
   // A question answered with no State line is an answer: done. A change with none is not known to be done.
   return { state: state ?? (kind === 'question' ? 'done' : 'failed'), summary: summary.slice(0, SUMMARY_MAX) }
@@ -136,6 +138,8 @@ const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
 /** Whether `git worktree list --porcelain`'s output lists the worktree `wt`. */
 const lists = (porcelain: string, wt: string) => porcelain.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(wt))
+/** The changes in `git status --porcelain`'s output; the index the seed made (`?? .codegraph/`) is no change of the worker's. */
+const changed = (porcelain: string) => porcelain.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/')
 /** Whether a `git branch --list <branch>` that worked names nothing: the branch is deleted. */
 const branchDeleted = (list?: { exitCode: number; stdout: string }) => list?.exitCode === 0 && list.stdout.trim() === ''
 /** `p` from the folder `base`, with `.` and `..` resolved and `/private/var|tmp` read as `/var|tmp`; undefined when `~`
@@ -242,13 +246,15 @@ const isCode = (t: Task) => t.kind === 'code' || t.kind === 'bug'
 const bashPrefix = (t: Task, home = `'${(t.worktree ?? t.cwd).replace(/'/g, `'\\''`)}'`) =>
   `${t.kind === 'question' ? 'export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"; ' : ''}cd ${home} && `
 
+/** A path in the task's checkout, named from the brief's Checkout field: a long checkout path would cost the task text each time. */
+const fromCheckout = (t: Task, path: string) => (path.startsWith(`${t.cwd}/`) ? `<Checkout>${path.slice(t.cwd.length)}` : path)
+
 /** The brief; `text` is the part that may be cut: the owner's task text, or a hand-off's own brief. */
 function briefLines(t: Task, text: string, rules: string, dir: string, seed = false, short = false) {
   // Short: the lines that only say "not given" go first, before any of the task's own text.
   const given = (line: string) => !(short && line.endsWith(NOT_GIVEN))
   const where = [...(isCode(t)
-    // A worktree in the checkout is named from the Checkout field: a long checkout path would cost the task text twice.
-    ? [`Checkout: ${t.cwd}    Base: ${t.base}    Branch: ${t.branch}    Worktree: ${t.worktree?.startsWith(`${t.cwd}/`) ? `<Checkout>${t.worktree.slice(t.cwd.length)}` : t.worktree}`, `Task folder: ${dir}`]
+    ? [`Checkout: ${t.cwd}    Base: ${t.base}    Branch: ${t.branch}    Worktree: ${fromCheckout(t, t.worktree!)}`, `Task folder: ${dir}`]
     : [`Checkout: ${t.cwd} (read only)    Task folder: ${dir}`]),
   // The folder by its field's name: the path is on the line above, and a second copy would cost the task text its length.
   `Bash: ${bashPrefix(t, isCode(t) ? "'<Worktree>'" : "'<Checkout>'")}<command>`,
@@ -290,11 +296,12 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
 /** The brief in handoff.md's format, at most 1,500 characters: a text that does not fit is cut, its whole text is in the task folder. */
 function brief(t: Task, rules: string, dir: string, seed = false): { text: string; whole: string; isCut: boolean } {
   const whole = t.brief ?? t.title
+  dir = fromCheckout(t, dir)
   const full = briefLines(t, whole, rules, dir, seed)
   if (full.length <= BRIEF_MAX) return { text: full, whole, isCut: false }
   const short = briefLines(t, whole, rules, dir, seed, true)
   if (short.length <= BRIEF_MAX) return { text: short, whole, isCut: false }
-  const more = `... (whole text: ${dir}/task.md)`
+  const more = '... (whole text: task.md in the Task folder)'
   // At least the first 200 characters of the task's own text stay in the brief.
   // shortcut: a brief can pass 1,500 characters when the paths alone leave less than 200 characters for the task text;
   // upgrade: shorten the paths in the brief, for example to names relative to the task folder.
@@ -324,19 +331,28 @@ async function seedFile($: $, t: Task, dir: string): Promise<boolean> {
   return true
 }
 
-/** The report's Tests field: its own line plus a list right under it (also after one blank line), a wrapped item joined, on one line, cut to the summary limit. */
-function reportTests(answer: string) {
-  const lines = answer.split('\n')
-  const at = lines.findIndex(l => l.startsWith('Tests:'))
-  if (at < 0) return 'not reported'
-  const parts = [lines[at]!.slice('Tests:'.length).trim()]
+/** A field's text and items: its own line plus a list right under it (also after one blank line), a wrapped item joined. */
+function fieldItems(text: string, name: string): string[] {
+  const lines = text.split('\n')
+  const at = lines.findIndex(l => l.startsWith(`${name}:`))
+  if (at < 0) return []
+  const parts = [lines[at]!.slice(name.length + 1).trim()]
   const item = /^\s*[-*+]\s+/
   let i = at + 1 + (lines[at + 1]?.trim() === '' ? 1 : 0)
   for (; /^\s+\S|^[-*+]\s/.test(lines[i] ?? ''); i++) {
     if (item.test(lines[i]!)) parts.push(lines[i]!.replace(item, '').trim())
     else parts[parts.length - 1] = `${parts[parts.length - 1]} ${lines[i]!.trim()}`.trim()
   }
-  return parts.filter(Boolean).join('; ').slice(0, SUMMARY_MAX) || 'not reported'
+  return parts.filter(Boolean)
+}
+/** The report's Tests field on one line, cut to the summary limit. */
+const reportTests = (answer: string) => fieldItems(answer, 'Tests').join('; ').slice(0, SUMMARY_MAX) || 'not reported'
+
+/** The acceptance checks of a hand-off's brief that the report's Tests field does not hold; spaces and backticks do not count. */
+function notShown(t: Task, answer: string) {
+  const plain = (s: string) => s.replace(/[\s`]/g, '')
+  const shown = plain(fieldItems(answer, 'Tests').join(' '))
+  return fieldItems(t.brief ?? '', 'Acceptance checks').filter(check => !shown.includes(plain(check)))
 }
 
 /** The report as the sender reads it: the report format's lines, the summary cut to 600, the log in the task folder. */
@@ -346,10 +362,10 @@ function reportMessage(t: Task, answer: string) {
     `kiss-mini task ${t.id} (${t.kind}): ${t.title.slice(0, 120)}`,
     `State: ${t.state}`,
     // D12: only the owner's press answers a worker; the sender must not start a redo while it waits.
-    ...(t.state === 'waiting for you' ? ['Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.'] : []),
+    ...(t.state !== 'waiting for you' ? [] : [t.wait === 'permission' ? `Answer: the owner allows or refuses it in the host session: claude attach ${(t.host ?? '').slice(0, 8)}` : 'Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.']),
     `Summary: ${t.report ?? ''}`,
     // A worker that names no branch: the task's own, with the commits counted at its report.
-    line('Branch', isCode(t) && t.branch && t.ahead !== undefined ? `${t.branch} (${t.ahead} commits)` : 'none'),
+    line('Branch', isCode(t) && t.branch && t.diff !== undefined ? `${t.branch} (${t.ahead ?? 'unknown'} commits)` : 'none'),
     `Tests: ${reportTests(answer)}`,
     `Full log: ${t.log}`,
   ].join('\n')
@@ -374,10 +390,11 @@ async function refresh($: $) {
 
 /** Removes an ended task's folder; false when the removal failed and the entry must wait. A path not of the exact form removes nothing. */
 async function removeFolder($: $, t: Task) {
-  // shortcut: a task with no stored log is looked for under the current TMPDIR, so after a changed TMPDIR its folder stays; store the folder on the task when one is seen left behind.
-  const dir = t.log === undefined ? await folder($, t.id) : t.log.replace(/\/[^/]*$/, '')
+  const dir = t.folder === undefined && t.log !== undefined ? t.log.replace(/\/[^/]*$/, '') : await folder($, t)
   const parts = dir.split('/')
-  if (!dir.startsWith('/') || parts.includes('..') || parts.slice(-2).join('/') !== `kiss-mini/${t.id}`) return true
+  // <main>/.kiss/mini/<id>, or <a temporary folder>/kiss-mini/<id>; an empty id or "." would name the folder of every task.
+  const exact = !!t.id && [`/.kiss/mini/${t.id}`, `/kiss-mini/${t.id}`].some(end => dir.endsWith(end))
+  if (!exact || !dir.startsWith('/') || parts.includes('..') || parts.includes('.')) return true
   const r = await $.process.run(['rm', '-rf', '--', dir]).catch(() => undefined)
   if (r && r.exitCode !== 0 && !t.rmToasted) {
     await save($, { ...((await $.store.get(TASK + t.id)) as Task), rmToasted: true })
@@ -419,28 +436,161 @@ async function look($: $, t: Task): Promise<{ state: State; status: string }> {
   return end === 'success' ? { state: 'done', status: 'passed' } : { state: 'failed', status: end || 'failed' }
 }
 
-/** Host: ends a task's worker by denying its every tool call; its last report is ignored. A slot frees. */
+/** What a git command in `dir` prints; undefined when it fails or cannot run. */
+const gitOut = ($: $, dir: string, args: string[]) => $.process.run(['git', '-C', dir, ...args]).then(r => (r.exitCode === 0 ? r.stdout : undefined), () => undefined)
+
+/** The files changed and not committed in a code task's worktree: "none" when clean, "unknown" when git does not say. */
+async function uncommitted($: $, t: Task) {
+  const status = t.worktree && (await gitOut($, t.worktree, ['status', '--porcelain', '--untracked-files=normal']))
+  return status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
+}
+
+/** Host: how far a task came, as lines for its stop's message; "unknown" for what git does not give. */
+async function howFar($: $, t: Task) {
+  const stage = `Last stage: ${t.agentId ? 'worker started' : t.made ? 'worktree made' : 'claimed'}`
+  if (!isCode(t) || !t.branch || !t.worktree) return [stage, 'Branch: none']
+  const ahead = (await gitOut($, t.repo ?? t.cwd, ['rev-list', '--count', `${t.base}..${t.branch}`]))?.trim()
+  return [stage, `Branch: ${t.branch} (${ahead ?? 'unknown'} commits)`, `Uncommitted: ${await uncommitted($, t)}`,
+    // A waiting worker's worktree is named with what to do with it, under the summary.
+    ...(t.state === 'waiting for you' ? [] : [`Worktree: ${t.worktree}`])]
+}
+
+/** Host: ends a task's worker by denying its every tool call; a report after it is a late one. A slot frees. */
 async function stop($: $, t: Task, why: string) {
+  // The first stop stands: a start that fails after it changes nothing.
+  if (t.stopped) return
   const stopped: Task = { ...t, state: 'failed', report: why, stopped: true, finished: await $.clock.now() }
   await save($, stopped)
   // A stopped waiting worker's work stays in its worktree: point the sender there, not at a redo from the base.
   const kept = t.state === 'waiting for you' && t.worktree ? `\nWorktree: ${t.worktree} (branch ${t.branch}) holds the waiting worker's work: reuse it or Discard it in the pane.` : ''
-  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...stopped, log: t.log ?? 'none' }, '').replace(/^Summary:.*$/m, s => s + kept) }).catch(() => {})
+  if (t.return) {
+    const far = await howFar($, t)
+    const text = reportMessage({ ...stopped, log: t.log ?? 'none' }, '').replace(/^Summary:.*$/m, s => s + kept).replace(/^Branch:.*$/m, () => far.join('\n'))
+    await $.session.send({ to: { sessionId: t.sender }, text }).catch(() => {})
+  }
   for (const x of await tasks($)) if (!x.host) await run($, x.id)
   await refresh($)
 }
 
-/** Host: a worker the engine lists as waiting (a permission ask in the host session) waits for the owner. */
-async function waits($: $) {
-  const agents = await $.agent.list()
-  for (const t of await tasks($)) {
-    const status = agents.find(a => a.id === t.agentId)?.status
-    if (t.state === 'working' && status === 'waiting') await save($, { ...t, state: 'waiting for you', wait: 'permission', notified: false })
-    else if (t.wait === 'permission' && t.state === 'waiting for you' && status === 'running') {
-      // The wait does not count toward the 30 minutes.
-      await save($, { ...t, state: 'working', wait: undefined, notified: false, claimed: await $.clock.now() })
+/** Host: a stopped task's report that still came: saved and sent once, marked late. The task stays as its stop left it. */
+async function late($: $, t: Task, answer: string) {
+  if (t.late || !answer.trim()) return
+  const first = `late report, after its stop: ${t.report}`
+  const log = `${await folder($, t)}/report.md`
+  await $.fs.write(log, `${first}\n\n${answer}`)
+  await save($, { ...((await $.store.get(TASK + t.id)) as Task), late: true, log })
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: `${first}\n${reportMessage({ ...t, report: parseReport(answer).summary, log }, answer)}` }).catch(() => {})
+  await refresh($)
+}
+
+/** The part of a tool call's input that says what it does: a command, a path, a pattern. */
+const argOf = (input: Record<string, unknown>) => [input.command, input.file_path, input.pattern, input.description, input.url].find(v => typeof v === 'string') as string | undefined
+const ASKS = 'asks permission for'
+
+/** Host: a worker's permission question: only a person at the host session can answer it. */
+async function asked($: $, agentId: string, tool: string, input: Record<string, unknown>) {
+  const t = (await tasks($)).find(x => x.agentId === agentId)
+  if (!t || (t.state !== 'working' && t.wait !== 'permission') || t.stopped) return
+  // The mod's own cd before a Bash command is no part of the question.
+  const said = argOf(input) ?? JSON.stringify(input)
+  const what = said.startsWith(bashPrefix(t)) ? said.slice(bashPrefix(t).length) : said
+  const waiting: Task = { ...t, state: 'waiting for you', wait: 'permission', notified: false, report: `${ASKS} ${tool}: ${what.slice(0, 200)}` }
+  await save($, waiting)
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...waiting, log: t.log ?? 'none' }, '') }).catch(() => {})
+  await refresh($)
+}
+
+/** Host: the call the worker asked for ended, allowed or refused: it works again. The wait does not count toward the 90 minutes. */
+async function askEnded($: $, id: string, tool: string) {
+  const t = (await $.store.get(TASK + id)) as Task | undefined
+  if (t?.state !== 'waiting for you' || t.wait !== 'permission' || !t.report?.startsWith(`${ASKS} ${tool}: `)) return
+  await save($, { ...t, state: 'working', wait: undefined, report: undefined, notified: false, claimed: await $.clock.now() })
+  await refresh($)
+}
+
+/** Host: a worker's report ends its task in the ledger; the full text goes to the task folder. */
+async function report($: $, t: Task, answer: string) {
+  if (t.stopped) return late($, t, answer)
+  // Merged or discarded already: a last turn (a background test that ended) opens the task no more.
+  if (t.delivered) return
+  const { state, summary } = parseReport(answer, t.kind)
+  const log = `${await folder($, t)}/report.md`
+  await $.fs.write(log, answer)
+  // What a ready or done report lacks (D12), as lines for the worker, then for the sender.
+  const missing: string[] = []
+  const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
+  if (isCode(t)) {
+    // In the task's own repository: a harness task's sender folder (the run's worktree) may be gone before its worker ends.
+    const repo = await repoOf($, t)
+    const git = async (...args: string[]) => (repo ? (await gitOut($, repo, args))?.trim() : undefined)
+    fields.diff = (await git('diff', '--shortstat', `${t.base}...${t.branch}`) ?? 'unknown') || 'no change'
+    const ahead = await git('rev-list', '--count', `${t.base}..${t.branch}`)
+    fields.ahead = ahead === undefined ? undefined : Number(ahead)
+    // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
+    fields.head = await git('rev-parse', t.branch!)
+    fields.tests = reportTests(answer)
+    fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(answer)?.[1]?.trim() || summary
+    // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done. A count
+    // git did not give may be commits, as in `tick`.
+    if (state === 'done' && (fields.ahead ?? 1) > 0) fields.state = 'ready'
+    // A "done" with changed files has work that nobody would see: only its acceptance checks are not compared.
+    if (fields.state === 'ready' || fields.state === 'done') {
+      const files = await uncommitted($, t)
+      const checks = fields.state === 'ready' ? notShown(t, answer) : []
+      if (checks.length > 0) missing.push(`Checks not shown: ${checks.join('; ')}`)
+      if (files !== 'none') {
+        missing.push(`Uncommitted: ${files}`)
+        fields.state = 'failed'
+      }
+      fields.report = [summary, ...missing].join('\n')
     }
   }
+  // A stop may have landed while the report was written: it stands, and the report is a late one.
+  const fresh = (await $.store.get(TASK + t.id)) as Task
+  if (fresh.stopped) return late($, fresh, answer)
+  if (missing.length > 0 && !fresh.sentBack) {
+    // The first time it goes back to the worker. After an earlier ready report the time since then was no work.
+    await save($, { ...fresh, state: 'working', report: undefined, sentBack: true, ...(fresh.state === 'working' ? {} : { claimed: await $.clock.now() }) })
+    const text = `Your report says ${state}, but:\n${missing.join('\n')}\nCommit every change on your branch, run each check and write it with its result in the Tests line, then send the whole report again.`
+    const sent = await $.session.send({ to: { agentId: fresh.agentId! }, text }).catch(() => undefined)
+    if (sent?.isDelivered) return refresh($)
+  }
+  const done: Task = { ...fresh, ...fields }
+  await save($, done)
+  // A slot is free: start the tasks that wait for one.
+  for (const x of await tasks($)) if (!x.host) await run($, x.id)
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage(done, answer) })
+  await refresh($)
+}
+
+// Host: each worker's last turn end that had no State line, until its next turn ends or its work is over.
+const ends = new Map<string, string>()
+
+/** Host: a turn end with no State line is the report once the engine lists the worker as ended. While it has background
+ * work the status is `waiting` (`running` for up to a second after the turn end), and the work's end starts a new turn. */
+async function settle($: $) {
+  if (ends.size === 0) return
+  const agents = await $.agent.list()
+  for (const [agentId, answer] of [...ends]) {
+    const status = agents.find(a => a.id === agentId)?.status
+    if (status === 'running' || status === 'waiting') continue
+    ends.delete(agentId)
+    const t = (await tasks($)).find(x => x.agentId === agentId)
+    // Words after a report (a background test that ended later) do not change its state.
+    if (t && (t.state === 'working' || t.stopped)) await report($, t, answer)
+  }
+}
+
+/** Host: the branch that holds `ref`: the task's base, or, when that branch is deleted or is another task's (a stacked task: a
+ * merge keeps the branch it merged), each branch that is no mini branch; undefined when none does or git does not say. */
+async function mergedInto($: $, repo: string, ref: string, base: string) {
+  const git = (...args: string[]) => $.process.run(['git', '-C', repo, ...args])
+  const inBase = await git('merge-base', '--is-ancestor', ref, base)
+  if (inBase.exitCode === 0) return base
+  if (inBase.exitCode === 1 ? !base.startsWith('mini/') : !branchDeleted(await git('branch', '--list', base))) return undefined
+  const holders = await git('for-each-ref', '--contains', ref, '--format=%(refname:lstrip=2)', 'refs/heads')
+  // A git that fails prints no branch.
+  return holders.stdout.split('\n').filter(b => b && !b.startsWith('mini/')).join(', ') || undefined
 }
 
 /** Host: checks each watch that is due; a change checks again in a minute, no change waits twice as long, up to 10 minutes. */
@@ -450,20 +600,22 @@ async function tick($: $) {
   await orphans($)
   for (const t of await tasks($)) {
     // A ready task whose commits are already in its base was merged (by the harness, by hand): it is done. A branch
-    // with no commit of its own is in its base too, so it counts only with commits at its report. Its git runs in the
+    // with no commit of its own is in its base too, so it counts only with commits at its report (a count
+    // git did not give, as when the base was gone by then, may be commits). Its git runs in the
     // task's own repository: a harness task's sender folder (the run's worktree) is gone after the run's merge.
-    if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 0) > 0) {
+    if (isCode(t) && t.state === 'ready' && t.host === me && t.branch && t.worktree && !t.busy && (t.ahead ?? 1) > 0) {
       const repo = await repoOf($, t)
       const git = (...args: string[]) => $.process.run(['git', '-C', repo!, ...args])
       // D2: a deleted branch is checked by its last commit at the report; with none saved, the task waits for Discard.
       const listed = repo === undefined ? undefined : await git('branch', '--list', t.branch)
       const deleted = branchDeleted(listed)
       const ref = deleted ? t.head : t.branch
-      if (repo && ref && (await git('merge-base', '--is-ancestor', ref, t.base!)).exitCode === 0) {
+      const into = repo && ref ? await mergedInto($, repo, ref, t.base!) : undefined
+      if (into) {
         // A worktree with changes nobody committed is never forced away.
-        // The index the seed made (`?? .codegraph/`) is no change of the worker's; `normal` whatever status.showUntrackedFiles says.
+        // `normal` whatever status.showUntrackedFiles says.
         const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
-        const dirty = status.stdout.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
+        const dirty = changed(status.stdout).length > 0
         // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
         const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
         const gone = list?.exitCode === 0 && !lists(list.stdout, t.worktree!)
@@ -475,8 +627,8 @@ async function tick($: $) {
           removed = !gone && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
           // The owner and the sender learn who removed the worktree, and where the branch stands.
           const said = deleted
-            ? `kiss-mini ${t.id}: merged into ${t.base}; branch ${t.branch} is deleted, its last commit ${sha} is in ${t.base}${removed ? '; its worktree is removed' : ''}`
-            : `kiss-mini ${t.id}: merged into ${t.base}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
+            ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${removed ? '; its worktree is removed' : ''}`
+            : `kiss-mini ${t.id}: merged into ${into}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
           $.ui.toast(said)
           if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
         }
@@ -484,7 +636,7 @@ async function tick($: $) {
         continue
       }
     }
-    if (isCode(t) && t.state === 'working' && t.host === me && t.claimed && now - t.claimed > CODE_MAX) await stop($, t, 'timed out after 30 minutes')
+    if (isCode(t) && t.state === 'working' && t.host === me && t.claimed && now - t.claimed > CODE_MAX) await stop($, t, 'timed out after 90 minutes')
     if (t.kind !== 'watch' || t.state !== 'watching' || t.host !== me) continue
     if (now - t.started > WATCH_MAX) {
       await save($, { ...t, state: 'done', report: 'expired', finished: now })
@@ -495,13 +647,13 @@ async function tick($: $) {
     await save($, { ...t, next: now + WATCH_MAX })
     const { state, status } = await look($, t)
     const at = await $.clock.now()
-    const changed = t.status !== undefined && status !== t.status
+    const moved = t.status !== undefined && status !== t.status
     // A CI run that is queued or in progress is checked every minute; elsewhere no change doubles the gap.
     const busy = t.watch === 'run' && (status === 'queued' || status === 'in_progress')
-    const every = changed || busy ? WATCH_FIRST : Math.min(WATCH_IDLE, (t.every ?? WATCH_FIRST / 2) * 2)
+    const every = moved || busy ? WATCH_FIRST : Math.min(WATCH_IDLE, (t.every ?? WATCH_FIRST / 2) * 2)
     const ended = state !== 'watching' ? { report: status, finished: at } : {}
     // An end toasts by its state; only a change along the way counts as a change to toast.
-    const changes = (t.changes ?? 0) + (changed && state === 'watching' ? 1 : 0)
+    const changes = (t.changes ?? 0) + (moved && state === 'watching' ? 1 : 0)
     const cur = (await $.store.get(TASK + t.id)) as Task
     if (cur.state !== 'watching') continue
     await save($, { ...cur, state, status, every, next: at + every, changes, ...ended })
@@ -546,7 +698,8 @@ async function statusLine($: $, id: string, title: string, calls: string[]) {
   await refresh($)
 }
 
-/** Host: claims the task, then starts its worker (a watch: its first check); a task another host claimed is left alone. */
+/** Host: claims the task, then starts its worker (a watch: its first check); a task another host claimed is left alone. A
+ * step that throws or fails ends the task at once with its words. */
 async function run($: $, id: string) {
   const t = (await $.store.get(TASK + id)) as Task | undefined
   if (!t || t.host || t.state !== (t.kind === 'watch' ? 'watching' : 'working')) return
@@ -559,18 +712,34 @@ async function run($: $, id: string) {
   await save($, { ...t, host: await $.session.id(), claimed, ...(t.kind === 'watch' ? { next: claimed } : {}) })
   // The host's minute timer checks a watch: a check never runs inside the message that brought the task.
   if (t.kind === 'watch') return
+  try {
+    await startWorker($, t)
+  } catch (err) {
+    // The worktree and the branch stay on the task: a throw does not say whether they were made, and Discard clears both.
+    await stop($, (await $.store.get(TASK + id)) as Task, String((err as Error)?.message ?? err).slice(0, SUMMARY_MAX))
+  }
+}
+
+/** Host: a claimed task's worktree, seed and worker. */
+async function startWorker($: $, t: Task) {
+  const id = t.id
+  // Before the first write in .kiss/: the worktree's, or the task folder's.
+  await exclude($, t).catch(() => {})
+  const main = t.repo ?? (await mainOf($, t.cwd))
+  const dir = main ? `${main}/.kiss/mini/${id}` : await folder($, t)
+  await save($, { ...((await $.store.get(TASK + id)) as Task), folder: dir })
   if (isCode(t)) {
-    await exclude($, t).catch(() => {})
-    const made = await $.process.run(['git', '-C', t.cwd, 'worktree', 'add', '-b', t.branch!, t.worktree!, t.base!])
+    const made = await $.process.run(['git', '-C', t.cwd, 'worktree', 'add', '-b', t.branch!, t.worktree!, t.base!], { timeoutMs: 600_000 })
     // No worktree was made: nothing is left to Discard.
     if (made.exitCode !== 0) {
-      return save($, { ...t, state: 'failed', report: made.stderr.trim().slice(0, SUMMARY_MAX), worktree: undefined, branch: undefined, finished: await $.clock.now() })
+      const now = (await $.store.get(TASK + id)) as Task
+      return stop($, { ...now, worktree: undefined, branch: undefined }, made.stderr.trim().slice(0, SUMMARY_MAX))
     }
+    await save($, { ...((await $.store.get(TASK + id)) as Task), made: true })
   }
   const rules = `${$.plugin.root}/skills/kiss-mini/references/handoff.md`
-  const dir = await folder($, id)
   const b = brief(t, rules, dir, await seedFile($, t, dir))
-  // The 30 minutes start at the spawn: a slow seed is the host's time, not the worker's. A stop meanwhile stands.
+  // The 90 minutes start at the spawn: a slow seed is the host's time, not the worker's. A stop meanwhile stands.
   const seeded = (await $.store.get(TASK + id)) as Task
   if (seeded.stopped || seeded.state !== 'working') return
   await save($, { ...seeded, claimed: await $.clock.now() })
@@ -583,7 +752,7 @@ async function run($: $, id: string) {
   })
   // The worker's turn.start may have written the task meanwhile: build on the stored entry.
   const now = (await $.store.get(TASK + id)) as Task
-  if (r.deny !== undefined) await save($, { ...now, state: 'failed', report: r.deny, finished: await $.clock.now() })
+  if (r.deny !== undefined) await stop($, now, r.deny)
   else if (r.agentId) await save($, { ...now, agentId: r.agentId })
 }
 
@@ -613,7 +782,10 @@ async function wake($: $, text: string) {
   // --settings: a session started from a background session does not get the caller's environment.
   const settings = JSON.stringify({ env: { KISS_MINI_HOST: '1' } })
   const dir = (await installed($)) ? [] : ['--plugin-dir', $.plugin.root]
-  const r = await $.process.run(['claude', '--bg', '--name', HOST_NAME, '--model', 'haiku', ...dir, '--settings', settings])
+  // The host outlives this session's folder (a run's worktree): it starts in the main checkout.
+  const own = await $.session.cwd()
+  const cwd = (await mainOf($, own)) ?? own
+  const r = await $.process.run(['claude', '--bg', '--name', HOST_NAME, '--model', 'haiku', ...dir, '--settings', settings], { cwd })
   return r.exitCode === 0 ? 'started a new host' : `${NO_HOST}: ${`${r.stderr}\n${r.stdout}`.trim().replace(/\s*\n\s*/g, ' · ').slice(0, 300)}`
 }
 
@@ -755,12 +927,19 @@ async function deliverOnce($: $, id: string, how: Delivery) {
   }
 }
 
-/** Host: the shared key (for `wake`) and this session's own beat. */
+/** Host: the shared key (for `wake`) and this session's own beat; false, with both removed, once its own folder is gone. */
 async function beat($: $) {
   const me = await $.session.id()
+  // A run with no cwd starts in this session's folder: it rejects when that folder is deleted, and so would the host's work.
+  if (!(await $.process.run(['true']).catch(() => undefined))) {
+    await $.store.delete(BEAT + me)
+    if (((await $.store.get(HOST)) as { sessionId: string } | undefined)?.sessionId === me) await $.store.delete(HOST)
+    return false
+  }
   const b = { sessionId: me, beat: await $.clock.now() }
   await $.store.set(HOST, b)
   await $.store.set(BEAT + me, b)
+  return true
 }
 
 async function newId($: $) {
@@ -806,14 +985,14 @@ export const register: Register = on => {
       await prune($)
       await orphans($)
       $.clock.every(60_000, async () => {
-        await beat($)
+        if (!(await beat($))) return
         await prune($)
         await tick($)
       })
       for (const t of await tasks($)) if (!t.host) await run($, t.id)
     }
     $.clock.every(5_000, async () => {
-      if (await isHost($)) await waits($)
+      if (await isHost($)) await settle($)
       await refresh($)
     })
     await refresh($)
@@ -897,6 +1076,8 @@ export const register: Register = on => {
 
   // Host: each tool call of a worker is its last tool call; after a new one, at most every 30 s, a small model
   // writes the one-line status from the recent calls.
+  // The permission event names no call, only its tool: the question is over when no call of that tool is open any more.
+  const open = new Map<string, number>()
   on('tool.call', async ($, e, next) => {
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
@@ -916,11 +1097,16 @@ export const register: Register = on => {
     // the worker already started with the prefix stays as it is, as auto mode reviewed it.
     const prefix = t && String(e.tool) === 'Bash' ? bashPrefix(t) : undefined
     const command = String((e as { command?: string }).command ?? '')
-    const r = await next(prefix && !command.startsWith(prefix) ? { ...e, command: prefix + command } as typeof e : e)
+    const key = `${e.agentId} ${String(e.tool)}`
+    open.set(key, (open.get(key) ?? 0) + 1)
+    const r = await next(prefix && !command.startsWith(prefix) ? { ...e, command: prefix + command } as typeof e : e).finally(async () => {
+      const left = open.get(key)! - 1
+      if (left) open.set(key, left)
+      else open.delete(key)
+      if (t && !left) await askEnded($, t.id, String(e.tool))
+    })
     if (!t || String(e.tool) === 'mcp__kiss__progress') return r
-    const a = e as unknown as Record<string, unknown>
-    const arg = [a.command, a.file_path, a.pattern, a.description, a.url].find(v => typeof v === 'string') as string | undefined
-    const call = `${String(e.tool)} ${arg ?? ''}`.trim().slice(0, 100)
+    const call = `${String(e.tool)} ${argOf(e as unknown as Record<string, unknown>) ?? ''}`.trim().slice(0, 100)
     // The task may have changed while the tool ran (a stop, a timeout, an answer): build on the stored entry.
     const fresh = (await $.store.get(TASK + t.id)) as Task | undefined
     if (!fresh || fresh.stopped) return r
@@ -949,7 +1135,7 @@ export const register: Register = on => {
     else if (verb === 'stop' && owner && t && !ENDED.includes(t.state)) await stop($, t, 'stopped')
     else if (verb === 'answer' && owner && t?.agentId && t.state === 'waiting for you' && t.wait !== 'permission') {
       // The same worker takes the answer and goes on: a finished subagent is resumed with the message. The wait does
-      // not count toward the 30 minutes.
+      // not count toward the 90 minutes.
       await save($, { ...t, state: 'working', notified: false, report: undefined, claimed: await $.clock.now() })
       await $.session.send({ to: { agentId: t.agentId }, text: `The owner answers your question: ${text.trim()}` })
       await refresh($)
@@ -965,37 +1151,21 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Host: a worker's report ends its task in the ledger; the full text goes to the task folder.
+  // Host: a worker asks for a permission; its status stays `running`, so only this event tells.
+  on('classic.PermissionRequest', async ($, e, next) => {
+    if (e.agent_id && (await isHost($))) await asked($, e.agent_id, e.tool_name, (e.tool_input ?? {}) as Record<string, unknown>)
+    return next(e)
+  })
+
+  // Host: a turn end with a State line is the worker's report; one with none waits for settle().
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
     // An aborted turn with no answer is no report (its host stopped): orphans() ends the task.
-    if (!t || t.stopped || (e.isAborted && !e.answer.trim())) return next(e)
-    const { state, summary } = parseReport(e.answer, t.kind)
-    const log = `${await folder($, t.id)}/report.md`
-    await $.fs.write(log, e.answer)
-    const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
-    if (isCode(t)) {
-      const stat = await $.process.run(['git', '-C', t.cwd, 'diff', '--shortstat', `${t.base}...${t.branch}`])
-      fields.diff = stat.stdout.trim() || 'no change'
-      fields.ahead = Number((await $.process.run(['git', '-C', t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`])).stdout.trim()) || 0
-      // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
-      const head = await $.process.run(['git', '-C', t.cwd, 'rev-parse', t.branch!])
-      if (head.exitCode === 0) fields.head = head.stdout.trim()
-      fields.tests = reportTests(e.answer)
-      fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(e.answer)?.[1]?.trim() || summary
-      // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
-      if (state === 'done' && fields.ahead > 0) fields.state = 'ready'
-    }
-    // A stop may have landed while the report was written: it stands.
-    const fresh = (await $.store.get(TASK + t.id)) as Task
-    if (fresh.stopped) return next(e)
-    const done: Task = { ...fresh, ...fields }
-    await save($, done)
-    // A slot is free: start the tasks that wait for one.
-    for (const x of await tasks($)) if (!x.host) await run($, x.id)
-    if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage(done, e.answer) })
-    await refresh($)
+    if (!t || (e.isAborted && !e.answer.trim())) return next(e)
+    ends.delete(e.agentId)
+    if (STATE.test(e.answer)) await report($, t, e.answer)
+    else ends.set(e.agentId, e.answer)
     return next(e)
   })
 

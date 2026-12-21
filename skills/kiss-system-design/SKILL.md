@@ -51,7 +51,8 @@ when no decision is open.
    - `grilling`: `mattpocock-skills:grilling` and `mattpocock-skills:domain-modeling` with the owner. Only the owner
      answers; never answer your own question.
    - `task`: the work that must happen before a decision (an account, access, a data sample). Do it when you can,
-     else give the owner a checklist.
+     else give the owner a checklist. A task that only the owner can do and that only a later run needs closes with its
+     checklist in the decision file: it does not hold step 5, and step 6 names it in that run's brief.
    Write the answer and the rejected options with their reasons into the decision file, close it, and add one line
    to Decisions so far. Then add each new decision the answer made exact, and move each part of Not yet clear that
    is now exact into a decision file. A decision that turns out to lie beyond the destination goes to Out of scope.
@@ -66,11 +67,12 @@ when no decision is open.
    the project has a docs gate (`Docs gate:` in `.kiss/project.md`), add a row for each of the two pages (this one and
    step 6's run plan) to the design index (`docs/design/README.md`, kiss-housekeeping's standard, "Layout"), so the
    gate finds them linked. Name each decision by its title and copy its reason into the page; never link into `.kiss/design/`
-   (it is git-ignored: a clone and a docs gate cannot see it). Done when every section is filled and the owner says yes.
+   (it is git-ignored: a clone and a docs gate cannot see it). A new question the owner raises
+   at the draft becomes a decision file: settle it by step 4, update the page, and ask for the yes again. Done when every section is filled and the owner says yes.
 6. **The run plan.** Beside it, `docs/design/YYYY-MM-DD-<name>-run-plan.md` (the design document's date; or its
    docs-map place), with the design template's status line form as its first line under the title (`Status: draft |
    approved | built. Owner: <name>. Date: YYYY-MM-DD.`): an ordered list of run briefs. Each brief is one harness run: its name, its deliverable (what the owner can see working), the decisions
-   it builds on (by name, with the design document's section), the briefs it depends on, and the request to give
+   it builds on (by name, with the design document's section), the briefs it depends on, each owner task it waits for with its checklist, and the request to give
    kiss-harness, with no link into `.kiss/design/`. Harness step 1 starts from the brief and asks only what is still open. Done when every goal of the
    design document is in a brief and the owner says yes.
 7. **The loop back.** When a harness run finds that a design decision is wrong, open it again in `map.md` (Open

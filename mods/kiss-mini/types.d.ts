@@ -21,10 +21,16 @@ export type Task = {
   statusAt?: number
   /** The task's secret: an answer or a stop must carry it (only the mod reads the ledger). */
   key?: string
-  /** When the host gave it a worker; a worker past 30 minutes is stopped. */
+  /** When the host gave it a worker; a worker past 90 minutes is stopped. */
   claimed?: number
-  /** Stopped by the owner or the time limit: the worker's tool calls are denied, its last report ignored. */
+  /** Stopped by the owner, the time limit or a start that failed: the worker's tool calls are denied, a report after it is late. */
   stopped?: boolean
+  /** A ready report went back to the worker once, for uncommitted files or checks it did not show. */
+  sentBack?: boolean
+  /** The report that came after the stop is saved and sent. */
+  late?: boolean
+  /** A code task: its worktree is made (the last stage a stop's message names). */
+  made?: boolean
   /** Waiting for the owner because the worker waits for a permission in the host session (not a question). */
   wait?: 'permission'
   /** The changes the sender has toasted. */
@@ -46,6 +52,8 @@ export type Task = {
   host?: string
   agentId?: string
   report?: string
+  /** The folder of its brief's whole text, seed and report, kept from its start; absent on a task from an older version. */
+  folder?: string
   log?: string
   notified?: boolean
   /** Prune's rm failed and its error was toasted: the retries stay quiet. */
@@ -55,7 +63,7 @@ export type Task = {
   branch?: string
   worktree?: string
   diff?: string
-  /** Commits on the branch past its base at the report. */
+  /** Commits on the branch past its base at the report; absent when git did not say. */
   ahead?: number
   /** The branch's last commit at the report: the host sees a merge after the branch is deleted. */
   head?: string

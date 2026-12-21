@@ -12,18 +12,25 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   mod's tests), and the command for each.
 - Smoke check (one fast end-to-end test, run before any new work): `<command>`.
 - The full check (the controller runs it at the close, at the head that merges): `<command>`.
-- Full check time: <n> minutes (how long the full check runs; the run's time budget adds it once).
-- Flake check: `<command> x <n>` (the tests to run n times in a row in the background beside the final review, when
+- Full check time: <n> minutes (how long the full check runs; the run's time budget adds it three times: the close and two fix rounds).
+- Remote proof: `<command>` (optional: the full check of one commit on CI; the harness's `references/remote-proof.md` says
+  what the command must do), or `none (owner declined)`. With no line, nothing runs on CI.
+- Remote pushes: `ask` (one yes per run, at the tickets gate) or `standing yes for <host>/<owner/name> <branch pattern>` (only for
+  that repo, and only for a remote proof's test branches). With no line: `ask`.
+- Flake check: `<command> x <n>` (the tests to run n times in a row in the background at the final review, when
   the run's tests add a time value; a failure, or a time bound under 2 times the slowest time seen of the event it bounds, is a fix).
 - Shared test resources: what the tests and the full check start (a database, a server, the app), its memory or
   connection limit, and how many agents or sessions may use it at once.
+- Review copy: `worktree` (each review, recheck and mutant runs in a detached git worktree in the scratch folder, which
+  git removes after) or `clone (<why>)` (a project whose tests change git state in their own tree: they commit, switch
+  a branch or set the config). With no line: `worktree`.
 - Models: implementer <model>, reviewer <model>, effort <level> (optional; with no line, the rule in the harness's
   `references/agents.md` holds).
 - Build steps: which change needs which build, and what goes in the same commit (for example: a change under
   `web/` ends with `npm run build`, and the built files go in the same commit).
 - Commit trailer: the exact lines each commit message ends with, or "none".
 - Merge: `ask` (the merge gate asks the owner) or `after a green close` (a standing yes: merge when the full check
-  passes and no decision is open). A push always asks.
+  passes and no decision is open). A push always asks, except as `Remote pushes:` says.
 - After merge: `ask` (a commit after the owner's "merge" asks again) or `same go for tests and docs` (the owner's
   "merge" also covers a later commit that changes only tests, docs or built files).
 - Docs gate: `python3 -I tools/check_docs.py .` (a kiss-housekeeping First run installs it; the close runs its

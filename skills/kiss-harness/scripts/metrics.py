@@ -4,12 +4,14 @@
   python3 -I metrics.py R              one line: the token part of the metrics line; with the transcripts gone, the
                                        CodeGraph share (v2) from R/calls.jsonl; with neither, a refusal that names R
   python3 -I metrics.py R --context    one line per subagent: its role, its id and its context now (the last
-                                       request's input, cache-write and cache-read tokens), marked past the bound
+                                       request's input, cache-write and cache-read tokens), marked from 90% of
+                                       the bound
   python3 -I metrics.py R --record "<the controller's Metrics line>"   print the full line (the controller's part,
                                        then the token part) and write it as `- <run>: <line>` into metrics.md in
                                        the folder that holds R (a second record of a run replaces its line);
                                        refused unless the last `Full check at <sha>: <result>` line of
-                                       R/decisions.md is a pass at the HEAD of R/run.json's W; it also writes
+                                       R/decisions.md is a pass at the HEAD of R/run.json's W, and while a
+                                       `Remote proof at <sha>:` line is open, or failed at that HEAD; it also writes
                                        R/calls.jsonl, one line per subagent tool call (role, tool, its command or
                                        path, blocked), replaced whole like metrics.md, before metrics.md. It fills
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
@@ -39,6 +41,7 @@ import glob, json, os, re, shlex, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import briefs  # noqa: E402  (the index lookup is the seed's own: briefs.exists)
 import prompt  # noqa: E402  (the run's budget is prompt.py's own)
+import proof  # noqa: E402  (the remote proofs' lines)
 
 CG_READ = {"query", "explore", "context", "node", "files", "callers", "callees", "impact", "affected", "search"}
 SEEDS = {"briefs.py", "callcheck.py"}
@@ -62,7 +65,7 @@ ARITH = re.compile(r"\$?\(\(.*?\)\)")
 LEAD = {"rtk", "do", "then", "else", "time", "xargs", "env", "sudo", "command", "nice", "exec"}   # words before the command itself
 NA = "tokens: not available on this agent"
 RUN = re.compile(r"/runs/([\w.-]+)")   # a run folder's name in a path
-BOUND = 350_000   # context tokens; past it, the controller starts a new agent at the next round boundary
+BOUND = 350_000   # context tokens; from 90% of it (D17), the controller starts a new agent at the next round boundary
 
 
 def config():
@@ -613,14 +616,15 @@ def context(R):
             u = m.get("usage") or {}
         n = u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0)
         agent = os.path.basename(f)[len("agent-"):-len(".jsonl")]
-        lines.append(f"{r.rstrip('s')} {agent}: context {n}" + (f"; past {BOUND // 1000}k: start a new one at this boundary"
-                                                                    if n > BOUND else ""))
+        lines.append(f"{r.rstrip('s')} {agent}: context {n}" + (f"; near or past {BOUND // 1000}k: start a new one at this boundary"
+                                                                    if n * 10 >= BOUND * 9 else ""))
     return "\n".join(lines)
 
 
 def refusal(R):
     """Why --record must not write (D9), or "": the last `Full check at <sha>: <result>` line of R/decisions.md must
-    be a pass, at W's HEAD (its full sha or a prefix of 7 or more characters); W comes from R/run.json."""
+    be a pass, at W's HEAD (its full sha or a prefix of 7 or more characters), and no remote proof may be open, or failed
+    at that HEAD; W comes from R/run.json."""
     try:
         with open(os.path.join(R, "run.json")) as f:
             W = json.load(f)["W"]
@@ -628,17 +632,31 @@ def refusal(R):
         return f"no W in {R}/run.json"
     try:
         with open(os.path.join(R, "decisions.md")) as f:
-            checks = re.findall(r"^\W*Full check at `?([0-9a-fA-F]+)`?: *(.*)$", f.read(), re.M)
+            text = f.read()
     except OSError:
-        checks = []
+        text = ""
+    checks = list(re.finditer(r"^\W*Full check at `?([0-9a-fA-F]+)`?: *(.*)$", text, re.M))
     if not checks:
         return f"no `Full check at <sha>: <result>` line in {R}/decisions.md: run the full check at HEAD first"
-    sha, result = checks[-1]
+    sha, result = checks[-1].groups()
     if not re.match(r"pass(ed)?\b", result, re.I):
         return f"the last full check in {R}/decisions.md did not pass: {result}"
     head = subprocess.run(["git", "-C", W, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if len(sha) < 7 or not head or not head.startswith(sha.lower()):
         return f"the last full check in {R}/decisions.md ran at {sha}, not at W's HEAD {head or '(none)'}: run it at HEAD"
+    if re.match(r"pass(ed)? \(remote proof\)", result, re.I) and (head, "pass") not in proof.LINE.findall(text):
+        return f"the last full check in {R}/decisions.md names a remote proof, and it has no `Remote proof at {head}: pass` line"
+    proofs = list(proof.LINE.finditer(text))
+    # after a "could not run" no proof runs again, so a local pass written below a failure at HEAD clears it
+    unran = any(p.group(2).startswith("could not run") for p in proofs)
+    for p in proofs:                              # a failure at an older commit does not hold the close; an open proof does
+        at, result = p.groups()
+        line = f"`Remote proof at {at}: {result}` in {R}/decisions.md"
+        if result.startswith("fail"):
+            if at == head and not (unran and checks[-1].start() > p.start()):
+                return f"{line}: fix the failed test; the new commit gets its own proof or full check"
+        elif not result.startswith(("pass", "could not run")):
+            return f"{line}: wait for its result, or run it again (proof.py)"
     return ""
 
 
@@ -847,17 +865,21 @@ def selftest():
             user(f"You are the implementer. R = {R}"), said("m6", 1, 1, 0, 399_999), said("m7", 1, 1, 1000, 349_999)],
             "kiss:kiss-implementer", "c-3")
         put(os.path.join(S, "subagents", "agent-a6.jsonl"), [
-            user(f"You are the reviewer of {R}"), said("m8", 1, 1, 0, 500_000), said("m9", 1, 2, 998, 348_000)],
+            user(f"You are the reviewer of {R}"), said("m8", 1, 1, 0, 500_000), said("m9", 1, 2, 998, 313_999)],
             "kiss:kiss-reviewer", "c-4")
-        # a1's last request 5 + 0 + 3000; a2's 100 + 1000 + 2000; a5's 351,000 is past the bound; a6's 349,000 is
-        # not, though its earlier request was larger
+        # a1's last request 5 + 0 + 3000; a2's 100 + 1000 + 2000; a5's 351,000 is past the bound; a6's 314,999 is
+        # under 90% of it (D17), though its earlier request was larger
         assert context(R).splitlines() == [
             "implementer a1: context 3005", "reviewer a2: context 3100",
-            "implementer a5: context 351000; past 350k: start a new one at this boundary",
-            "reviewer a6: context 349000"], context(R)
+            "implementer a5: context 351000; near or past 350k: start a new one at this boundary",
+            "reviewer a6: context 314999"], context(R)
+        for n in (315_000, 349_784):                                        # D17: marked from 90% of the bound
+            put(os.path.join(S, "subagents", "agent-a6.jsonl"), [user(f"You are the reviewer of {R}"), said("m9", 1, 2, 998, n - 1000)],
+                "kiss:kiss-reviewer", "c-4")
+            assert context(R).splitlines()[-1] == f"reviewer a6: context {n}; near or past 350k: start a new one at this boundary", context(R)
         global BOUND
         BOUND, keep = 3_000, BOUND                                          # the mark's number is the bound's
-        assert context(R).splitlines()[1] == "reviewer a2: context 3100; past 3k: start a new one at this boundary", context(R)
+        assert context(R).splitlines()[1] == "reviewer a2: context 3100; near or past 3k: start a new one at this boundary", context(R)
         BOUND = keep
         S4 = os.path.join(C, "projects", "-x", "s4")                       # the run resumed in a second session (D16)
         put(S4 + ".jsonl", [said("f", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py fix "{R}" ROUND=1 ELAPSED=9'), agent])])
@@ -986,6 +1008,34 @@ def selftest():
         for decisions in (f"Full check at {old}: fail\nFull check at {head[:7]}: pass\n", f"Full check at `{head}`: passed\n"):
             run_folder(d, decisions)
             assert record(d, "Metrics: subagents 1").startswith("Metrics: subagents 1;"), decisions
+        by_ci = f"Full check at {head[:9]}: pass (remote proof)\n"               # F11: a pass by a remote proof needs that proof
+        for text, why in ((by_ci, f"no `Remote proof at {head}: pass` line"), (f"Remote proof at {old}: pass\n" + by_ci, f"no `Remote proof at {head}: pass` line"),
+                          (f"Remote proof at {head}: could not run: exit 2\n" + by_ci, f"no `Remote proof at {head}: pass` line"),
+                          (f"Remote proof at {head}: pass\n" + by_ci, ""),
+                          (by_ci.replace("pass", "passed"), f"no `Remote proof at {head}: pass` line"),
+                          # F13: the local check of the fallback names the remote proof in its note
+                          (f"Remote proof at {head}: could not run: exit 2\nFull check at {head}: pass (local: the remote proof could not run)\n", "")):
+            run_folder(d, text)
+            assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
+        fails, unran = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
+        local = f"Full check at {head}: pass\n"                                 # F3: a local pass clears a failure that no proof can run again
+        for text, why in ((fails + local, "fix the failed test"), (unran + fails + local, ""), (fails + unran + local, ""),
+                          (unran + local + fails, "fix the failed test"), (unran + fails + f"Full check at {head}: pass (remote proof)\n", "Remote proof at"),
+                          (unran + fails + f"Full check at {old}: pass\n", "HEAD")):
+            run_folder(d, text)
+            assert why in refusal(d) and bool(why) == bool(refusal(d)) and "wait for" not in refusal(d), (text, refusal(d))
+        for proofs, why in ((f"Remote proof at {head}: open\n", f"Remote proof at {head}: open"),            # D5: a remote proof
+                            (f"Remote proof at {old}: open\nRemote proof at {head}: pass\n", f"Remote proof at {old}: open"),
+                            (f"Remote proof at {head}: fail\n", f"Remote proof at {head}: fail"),
+                            (f"Remote proof at {old}: fail\nRemote proof at {head}: pass\n", ""), (f"Remote proof at {old}: fail\n", ""),
+                            (f"Remote proof at {old}: could not run: exit 2\n", ""), (f"Remote proof at {head}: could not run: exit 2\n", ""), ("", "")):
+            run_folder(d, f"Full check at {head}: pass\n" + proofs)
+            kept = open(book).read()
+            try:
+                record(d, "Metrics: subagents 1")
+                assert not why, f"must refuse: {proofs}"
+            except SystemExit as x:
+                assert why and why in str(x.code) and open(book).read() == kept, (proofs, x.code)
         assert open(book).read().splitlines()[3].startswith("- 2026-01-04-d: Metrics: subagents 1;"), open(book).read()
         assert not glob.glob(os.path.join(t, "repo", ".kiss", "runs", "*", "calls.jsonl")), "no transcripts: no calls.jsonl"
         C2 = os.path.join(t, "config")                                      # D8: --record saves each subagent tool call

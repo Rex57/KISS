@@ -66,7 +66,7 @@ What KISS adds:
 
 | Skill | What it does |
 |---|---|
-| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, 20 for a heavy UI ticket, plus 2 hours for reviews and fixes, plus the full check time from the facts file). |
+| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, 20 for a heavy UI ticket, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
 | `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
 | `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
 | `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
@@ -156,7 +156,11 @@ the first line of the run's `progress.md` records which skills the run used.
    answer the test seams once, as a decision, and approve the tickets.
 3. **Build:** one implementer, one ticket at a time, with ponytail and `tdd`, in a worktree under the git-ignored
    `.kiss/worktrees/`. Each ticket ends with what it skipped
-   and any risk.
+   and any risk. When your full check is slow and your repo has CI, a `Remote proof:` line in `.kiss/project.md` names
+   your own command that tests one commit there: the controller starts it at each stop, beside the work, and the run
+   cannot close while one is open or failed. It pushes only to a test branch, on your yes for the run or a standing yes
+   for that one repo on that one host; when CI cannot run, the close uses the local full check
+   ([remote-proof.md](skills/kiss-harness/references/remote-proof.md)).
 4. **Review:** one reviewer uses the running product, with rubric A to G (`ponytail-review` for risk, load and
    speed). The controller sorts the findings: a wrong result, a broken command or link, data, security, a guard or
    a rule of yours is always fixed; a low finding with no effect on a user, data or a rule goes to the log, which
@@ -164,7 +168,7 @@ the first line of the run's `progress.md` records which skills the run used.
    now; the controller checks those, and the same reviewer rechecks in the product only critical, high or
    reproduced findings, and work from a decision of yours. At most 2 fix rounds per review and 3 per run, then a gate (none when only low or medium
    findings that touch no guard, data or rule of yours are left: the merge gate offers them as one `/kiss-mini`
-   task). A risky ticket gets its own review (with its own 2 fix rounds, outside the 3) only when it guards real data or later tickets build on its guard;
+   task). An item you ask to fix at the merge gate has its own 2 rounds. A risky ticket gets its own review (with its own 2 fix rounds, outside the 3) only when it guards real data, later tickets build on its guard, or it changes styles that several pages share;
    meanwhile the implementer builds the tickets that do not depend on it.
 5. **Close**, after the last fix round: the docs Upkeep (`kiss-housekeeping`) when `.kiss/project.md` names a docs
    gate (with no `Docs gate:` line it asks you once whether to do a docs First run, and records a no); when the repo
@@ -179,7 +183,10 @@ the first line of the run's `progress.md` records which skills the run used.
    line per run in `.kiss/runs/metrics.md` and refused unless that full check passed at the head; and the merge gate,
    which names each commit made after the full check with the checks it got: one yes, or none when
    `.kiss/project.md` says `Merge: after a green close`. The merge is built and checked in a temporary worktree
-   beside your main checkout, and main moves to that tested commit by a fast-forward. A push always asks.
+   beside your main checkout, and main moves to that tested commit by a fast-forward. Then the run's worktree
+   and its merged branch are removed, never by force: one with uncommitted files stays, and you are asked,
+   also about a git-ignored file that no build made (a local database, an `.env`). A push, a tag
+   or a release always asks (only a remote proof's test branch can have a standing yes).
 
 The controller asks you two kinds of thing. A **decision** (`D<n>`) is a choice about the product, its data, its
 interfaces or its tests, and goes into `decisions.md`. A **gate** (the tickets, more rounds, the budget, the
@@ -267,7 +274,9 @@ the next heading of the same or a higher level, at least the next `#` or `##`, o
 4. Ask your agent: "build <feature> with the KISS harness". The skill takes you through the spec and the tickets,
    asks you each decision, and waits for your yes at each gate: the tickets, the merge and any push.
 
-The whole flow is in [`skills/kiss-harness/SKILL.md`](skills/kiss-harness/SKILL.md). How each agent starts and
+The whole flow is in [`skills/kiss-harness/SKILL.md`](skills/kiss-harness/SKILL.md), with its close in
+[`references/close.md`](skills/kiss-harness/references/close.md) and its pause and clock in
+[`references/clock.md`](skills/kiss-harness/references/clock.md). How each agent starts and
 continues a subagent is in [`references/agents.md`](skills/kiss-harness/references/agents.md).
 
 ## Feedback mode
@@ -327,7 +336,7 @@ mods/kiss-mini/              the Claude Code mod: /kiss-mini, the background hos
 claude-agents/               kiss-implementer, kiss-reviewer and kiss-worker, the named subagents (Claude Code)
 ```
 
-Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`,
+Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`, `proof.py`,
 `cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py`, `skills/kiss-docs/scripts/cite.py`, `skills/kiss-code-clean/scripts/rank.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
 
 A new version changes `version` in the four manifests that carry one (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `gemini-extension.json`, `.antigravity-plugin/plugin.json`), and gets a tag `v<version>`.

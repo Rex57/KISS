@@ -135,6 +135,8 @@ It ends with "How we keep docs", which states these rules in a few lines for the
 
 `docs/reference/glossary.md` has a table with the columns `Name | Means | Old names`. The gate reads the `Old names` column. A term written `/like this/` is a regex (it can hold no comma); any other term is a whole word. A living page or an agent file fails when a line of its prose uses an old name, unless the same line also holds the current name. That exception allows "Quillo (called Fernweb until 16 Oct)". Code spans and fenced blocks are identifiers, so the gate skips them. Logs, records and history keep the words of their day.
 
+A repo whose own glossary has another path or form keeps it there: set `glossary` in the gate's `CONFIG` to its path, and add a table with these columns to it.
+
 Keep each pattern narrow. An old name that also means something else (`v2` for any version 2, `the V2 framework`) gets a pattern with its exceptions, and the text gets the unambiguous form ("version 2"). To mention an old name as a term ("old pages say `V1`"), put it in a code span. In a table cell, write a pipe inside a pattern as `\|`.
 
 ## File names

@@ -76,12 +76,14 @@ its row in the report says so in one line (not met, the call and its error), and
    `WRITTEN`.
 3. **Loss check, before anything old is deleted:** draft the step 4 revisions first. Per old note and old
    agentmemory entry, list each fact that neither the new notes, the drafted revisions nor the repo hold; a
-   second agent (the skeptic), run in the foreground (not in the background), checks each listed fact: is it really missing, and is it still true. Put back each
+   second agent (the skeptic), run in the foreground, or, when your agent starts one only in the background, waited for before any
+   other step, checks each listed fact: is it really missing, and is it still true. Put back each
    fact that is both, except a secret (one merge lost 13 of 2,161 facts before this check existed), with `guard.py write`.
-   Only after the skeptic's answer is in, move each replaced old note to the Trash with `guard.py move`. Done when a second agent checked
+   Only after the skeptic's answer is in, move each replaced old note to the Trash with `guard.py move`.
+   A new note with the old note's name needs no move: `guard.py write` replaced the old one, and its copy is in `first/`. Done when a second agent checked
    the list, also for a few notes, no fact is still missing, and no old note was moved before the skeptic's answer.
    Then, after the old notes are moved, the **recall test** (kiss-housekeeping's routing test, for memory): start
-   fresh readers (subagents, in the foreground) that read only the new `MEMORY.md` and notes from `M` on disk, and
+   fresh readers (subagents, run or waited for like the skeptic) that read only the new `MEMORY.md` and notes from `M` on disk, and
    tell each one to ignore any memory index already in its context (a subagent may get the index as it was when
    the session started). Give them the questions of `recall.md` without the truths. Score each answer against its truth: found, wrong or not found. Fix each wrong or
    not-found answer at its note (with `guard.py write`) and ask that question again with a fresh reader. Then run
@@ -98,10 +100,12 @@ its row in the report says so in one line (not met, the call and its error), and
 5. **Disk:** first run `guard.py unrecorded "<repo>"`, before you move anything. Each run folder it lists has no
    recorded metrics yet, and its transcripts are their only source: ask the owner, and move nothing of that repo
    until the owner says yes. A check that fails or is refused (`cannot read`) counts as a listed run: ask first.
-   Then move every session's subagent transcripts (all but `journal.jsonl`),
-   the tool results and the marked removed-worktree folders (whole) to the Trash. In the other folders, keep the
+   Then leave out each session used in the last 24 hours, because another open session can still read its files:
+   `find "<project folder>/<session>" "<project folder>/<session>.jsonl" -type f -mmin -1440` prints a file for it. A
+   marked removed-worktree folder that holds such a session stays whole. Move every other session's subagent transcripts
+   (all but `journal.jsonl`), its tool results and the other marked removed-worktree folders (whole) to the Trash. In the other folders, keep the
    journals (each agent's result), the session transcripts (for resume) and the meta files; remove only folders
-   left empty, with `rmdir`. Done when the moved items are in the Trash folder.
+   left empty, with `rmdir`. Done when the moved items are in the Trash folder, and the report names each session left out.
 6. **Report:** its first line is the header of a table with one row per step (1 to 5): `| Step | Met | Reason |`
    (a skipped step is not met, with why); no sentence comes before it, also in a run that stopped early; the summary comes after the table. Then before
    and after (counts, sizes), what moved where, what was kept, the recall totals (found, wrong, not found, each out of the

@@ -12,7 +12,8 @@
                                                              prompt, the continue text and a line that asks for both
                                                              reports, the fix round's first. reviewer: its standing
                                                              prompt, "Read R/progress.md first", the path of
-                                                             review-<n>.md, then round n's recheck prompt (FIX_BASE,
+                                                             review-<n>.md (fix-<n>.md in a round with no review,
+                                                             an owner decision only), then round n's recheck prompt (FIX_BASE,
                                                              FIX_HEAD; HEAD defaults to FIX_HEAD)
   python3 -I prompt.py wait R <seconds>                      record one owner wait (a gate, a decision, a pause)
   python3 -I prompt.py budget R <seconds>                    record the owner's budget for the run (a budget gate)
@@ -23,11 +24,12 @@ project facts file), TITLE, BASE, SMOKE, APP, BUDGET (the owner's budget in seco
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
 implementer's answer); the sort writes sort-<ROUND>.json. Filled here: HB (the skill folder) and CLOCK (ELAPSED and
-BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget."). With no ELAPSED in the call, ELAPSED is now minus the
+BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget.", then what an agent past it does), COPY and DROP (how an agent makes and removes its own copy of W: a git worktree, or a
+clone by the facts file's `Review copy:` line). With no ELAPSED in the call, ELAPSED is now minus the
 START that `start` wrote in run.json minus each recorded wait (no START: no clock). The budget is the call's BUDGET,
 else run.json's (from `start` or `budget`), else 10 minutes x the sum of the ticket weights in R/tickets.json (1 to
-3, default 1) plus 2 hours for the reviews and fix rounds, plus the facts
-file's `Full check time:` minutes when it has that line. A value the template
+3, default 1) plus 2 hours for the reviews and fix rounds, plus three times the
+facts file's `Full check time:` minutes when it has that line. A value the template
 needs that neither run.json nor the call gives is an error that names it. Every call prints a line on stderr when
 a KISS version folder beside the running one holds a higher version (in its manifest).
 """
@@ -60,7 +62,8 @@ FILES = {"severity": ("FINDINGS", "review-{}.md"), "fix": ("FINDINGS", "fix-{}.m
 
 def budget(run):
     """Seconds for a run: run/run.json's BUDGET when the owner set one (D16); else 10 min x the sum of the ticket
-    weights in run/tickets.json (a ticket without one counts 1; D17), plus 2 h, plus the facts file's full check time."""
+    weights in run/tickets.json (a ticket without one counts 1; D17), plus 2 h, plus three times the facts file's full check time
+    (the close and two fix rounds; D18)."""
     try:
         with open(os.path.join(run, "run.json")) as f:
             r = json.load(f)
@@ -75,12 +78,29 @@ def budget(run):
             m = re.search(r"^\W*Full check time:\s*(\d+)", p.read(), re.M)
     except (OSError, KeyError, TypeError):
         m = None
-    return s + 60 * int(m.group(1)) if m else s
+    return s + 3 * 60 * int(m.group(1)) if m else s
 
 
 def elapsed(run, now=time.time):
     """The run's clock (D4): seconds since run["START"], less the owner waits."""
     return max(0, int(now() - run["START"] - sum(run.get("WAITS", []))))
+
+
+def copy_keys(keys):
+    """COPY, the command that makes an agent's own copy of W (the commit follows it), and DROP, the sentence that removes it: a
+    detached git worktree, or a clone when the facts file says `Review copy: clone (<why>)` (its tests change git state; D2)."""
+    W, new = keys.get("W"), f"{keys.get('SCR')}/<name>"
+    try:
+        with open(keys["PROJECT"]) as p:
+            clone = re.search(r"^\W*Review copy:[ \t*`]*clone\b", p.read(), re.M)
+    except (OSError, KeyError):
+        clone = None
+    if clone:
+        return {"COPY": f'git clone -q "{W}" "{new}"; git -C "{new}" checkout -q --detach', "DROP": ""}
+    return {"COPY": f'git -C "{W}" worktree add -q --detach "{new}"',
+            "DROP": f'Before you stop, remove each copy: first `find "{new}" -type d ! -perm -200 -exec chmod u+w {{}} +` (a '
+                    f'read-only folder stops the remove half-way), then `git -C "{W}" worktree remove --force "{new}"` '
+                    "(`--force`, because a test may leave files in it; only on a copy you made)."}
 
 
 def fill(step, keys, text=None):
@@ -90,7 +110,9 @@ def fill(step, keys, text=None):
     e, b = keys.pop("ELAPSED", None), keys.pop("BUDGET", None)
     if e is not None and b is None and "R" in keys:
         b = budget(keys["R"])
-    keys["CLOCK"] = f"Time: elapsed {e}s of a {b}s budget." if e is not None and b is not None else ""
+    keys["CLOCK"] = (f"Time: elapsed {e}s of a {b}s budget. Past the budget, finish this step and report: the controller holds "
+                     "the budget gate.") if e is not None and b is not None else ""
+    keys.update(copy_keys(keys))
     names = set(re.findall(r"\$([A-Z_]+)", text))
     missing = sorted(names - set(keys))
     if missing:
@@ -228,17 +250,18 @@ def handoff_text():
 def handoff(R, keys, call, now=time.time):
     """A new agent's prompt for fix round ROUND. ROLE=implementer (the default): the implementer's standing rules, then
     the round's fix prompt; while tickets are open, its whole prompt instead of the standing rules, and after the fix
-    prompt the continue text and BOTH. ROLE=reviewer: its standing prompt, the progress line, its last findings file and
-    the round's recheck prompt (HEAD defaults to FIX_HEAD)."""
+    prompt the continue text and BOTH. ROLE=reviewer: its standing prompt, the progress line, its last findings file (the
+    fix list in a round of owner decisions only) and the round's recheck prompt (HEAD defaults to FIX_HEAD)."""
     role = keys.pop("ROLE", "implementer")
     if role not in ROLES:
         sys.exit(__doc__)
     if "ROUND" not in keys:
         sys.exit("handoff: missing ROUND")
     if role == "reviewer":
-        p = os.path.join(R, f"review-{keys['ROUND']}.md")
-        if not os.path.isfile(p):
-            sys.exit(f"handoff: missing {p}")
+        files = [os.path.join(R, f"{name}-{keys['ROUND']}.md") for name in ("review", "fix")]
+        p = next((f for f in files if os.path.isfile(f)), None)
+        if p is None:
+            sys.exit(f"handoff: missing {' and '.join(files)}")
         call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
         return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
                           f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
@@ -335,6 +358,10 @@ def selftest():
             assert "Run 9" in text or step == "recheck", (step, "the title from run.json")
         assert "Time: elapsed 340s of a 1200s budget." in out and "/w/.kiss/project.md" in out
         assert "of a 13800s budget" in loop["fix"], "the budget from R/tickets.json"
+        for step in ("implementer", "reviewer", "fix", "recheck"):          # T-8: past the budget, the agent's part is to finish
+            text = run(step, R, "HEAD=def", "ROUND=1", "FIX_BASE=a1", "FIX_HEAD=b2", "ELAPSED=9999", "BUDGET=1200")
+            assert text.count("Time: elapsed 9999s of a 1200s budget. Past the budget, finish this step and report: the "
+                              "controller holds the budget gate.") == 1, (step, text[:600])
         assert "REVIEW-ONE" in loop["severity"] and "FIX-LIST-ONE" in loop["fix"] and "ANSWER-ONE" in loop["recheck"]
         assert "a1..b2" in loop["recheck"] and "abc..def" in rv and "start it on port 1" in rv
         assert "HEAD" in stops("reviewer", R), "a value missing from both stops with its name"
@@ -374,13 +401,16 @@ def selftest():
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
         start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
         facts = os.path.join(R, "project.md")
-        for body, want in (("- Full check time: 12 minutes\n", 13800 + 720), ("- The full check: make all\n", 13800)):
+        for body, want in (("- Full check time: 12 minutes\n", 13800 + 3 * 720), ("- The full check: make all\n", 13800)):
             with open(facts, "w") as f:
                 f.write(body)
             run("start", R, "PROJECT=" + facts, *start_keys)
             assert f"of a {want}s budget" in run("implementer", R, "ELAPSED=0"), ("the facts file's full check time adds to the budget", body)
         run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)
         assert os.path.exists(os.path.join(HB, "references", "traps.md"))
+        skill = open(os.path.join(HB, "SKILL.md")).read()
+        for page in ("references/close.md", "references/clock.md"):
+            assert f"({page})" in skill and os.path.exists(os.path.join(HB, page)), ("SKILL.md names the page", page)
         for text in (out, rv):   # every agent of a run reads the same traps
             assert HB + "/references/traps.md" in text
     assert "mattpocock-skills:tdd" in out and "Skipped:" in out and "Risk:" in out
@@ -388,12 +418,15 @@ def selftest():
     for rule in ("at least three kinds of bad input", "sweeps every file type", "Never relax the limit or the expected value"):
         assert out.count(rule) == 1, ("each test rule appears once", rule)
     assert "write a `Risk:` line instead" in out, "the never-relax rule names its Risk line"
+    assert out.count("run the smoke check before any new work: python3 tests/x.py (when it holds a placeholder in angle brackets, such as "
+                     "a commit sha, fill it first: never run it as written)") == 1, "a SMOKE placeholder is filled"
     for rule in ("list in its test the forms it must still accept and refuse", "Skip tdd's refactor step and its `code-review` pointer",
                  "cannot see a script's own `--selftest`"):
         assert out.count(rule) == 1, ("the parser, refactor and affected rules each appear once", rule)
     assert "stays out of the loop" not in out and "a mod's tests" in out, "one reading of refactoring; affected's blind spot named"
     assert loop["fix"].splitlines()[0] == ("Round 1 of Run 9: these items (review findings or an owner decision), to do now. "
-                                           "Time: elapsed 5s of a 13800s budget."), "an owner's decision is not read as a review finding"
+                                           "Time: elapsed 5s of a 13800s budget. Past the budget, finish this step and "
+                                           "report: the controller holds the budget gate."), "an owner's decision is not read as a review finding"
     assert "cannot see a script's own `--selftest`" in loop["fix"] and "a mod's tests" in loop["fix"], "the fix round runs what affected misses"
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
     assert 'codegraph node -p "/w" <name>` for each function the ticket changes' in out and "Never `grep" in out, "one function is read with codegraph node, never grep plus sed"
@@ -488,6 +521,9 @@ def selftest():
     assert "merge gate" in sv and "2 fix rounds per review and 3 per run" in sv, "the merge gate log and the round caps"
     assert ("only low or medium findings that touch no guard, data or owner rule are left, there is no gate" in sv
             and "offers them as one kiss-mini task" in sv and "any other finding left asks a gate" in sv), "low leftovers go to one kiss-mini task, the rest to a gate"
+    rule = "After a recheck, a low finding that touches no guard, data or owner rule opens no fix round"      # T-10: one rule, two texts
+    assert sv.count(rule) == 1 and " ".join(skill.split()).count(rule) == 1, "the sort and step 9 say the same"
+    assert "an owner's ask at the merge gate have their own 2" in sv, "D14: the owner's ask, as in step 9"
     assert 'A finding of medium or higher severity that fits none of these is a "fix"' in sv, "every finding has a bucket"
     assert "Start no subagent of your own" in rv, "the reviewer starts no subagent"
     assert "Leave a page's `Reviewed` date as it is" in out, "the date is the close's (D25)"
@@ -499,10 +535,40 @@ def selftest():
     assert sv.count("touches an owner rule only when it breaks that ruling or its acceptance line") == 1, "one definition (D2)"
     assert re.search(r"Never touch the main checkout /m, a live system \(except the exact read-only commands a ruling in \S+/decisions\.md names\), ssh or a git remote\.", rv), "D7"
     assert "with no ruling, report that line in cannot_check and do not run it" in rv and "names its `D<n>`" in rv, "a live read, with a ruling and with none"
-    assert rv.count("Read and run the code at def from your own clone under /s, because the implementer may still build in W; CodeGraph on W may then show newer code, so check a line against your clone.") == 1, rv
-    assert "so check a line against your clone. Where the start command names W, use your clone in its place." in rv, rv
-    assert "Read and run the code at b2 from a fresh clone under /s, because a clone at an older head reports a fixed item as not fixed." in loop["recheck"], loop["recheck"]
-    assert 'git clone -q "/w" "/s/<name>"' in rv and 'git -C "/s/<name>" checkout -q --detach def' in rv, "the reviewer's copy is a clone (D24)"
+    assert rv.count("Read and run the code at def from your own copy under /s, because the implementer may still build in W") == 1, rv
+    assert "so check a line against your copy. Where the start command names W, use your copy in its place." in rv, rv
+    assert "from a new copy under /s, because a copy at an older head reports a fixed item as not fixed" in loop["recheck"], loop["recheck"]
+    assert "its start moved the container" in rv, "a shared app container: the reviewer says so"
+    # D2: the copies are detached worktrees that git removes; clones only by the facts line
+    with tempfile.TemporaryDirectory() as R:
+        for name in ("review-1.md", "fix-1.md", "answer-1.md"):
+            open(os.path.join(R, name), "w").close()
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1", "title": "a ticket", "passes": True}], f)
+        facts = os.path.join(R, "project.md")
+
+        def three():                                                         # the prompts, each with the head of its copy
+            values = ("HEAD=def", "ROUND=1", "FIX_BASE=a1", "FIX_HEAD=b2")
+            return [(run("implementer", R), "HEAD"), (run("handoff", R, "ROUND=1"), "HEAD"), (run("reviewer", R, "HEAD=def"), "def"),
+                    (run("recheck", R, *values), "b2"), (run("handoff", R, "ROLE=reviewer", *values), "b2")]
+        run("start", R, "PROJECT=" + facts, *start_keys[:2], "SCR=/s p", *start_keys[3:])
+        for body in (None, "- Merge: ask\n", "- Review copy: worktree\n", "- Tests: they clone a repo\n",
+                     "- Review copy: `worktree` or `clone (<why>)`\n", template):
+            if body is not None:
+                with open(facts, "w") as f:
+                    f.write(body)
+            for text, head in three():
+                assert f'`git -C "/w" worktree add -q --detach "/s p/<name>" {head}`' in text, (body, text)
+                assert '`git -C "/w" worktree remove --force "/s p/<name>"`' in text and "clone" not in text, (body, text)
+                assert text.index('`find "/s p/<name>" -type d ! -perm -200 -exec chmod u+w {} +`') < text.index("worktree remove --force"), (body, text)
+                assert "rm -rf" not in text, (body, text)               # an agent that may not delete folders cannot run it
+        for body in ("- Review copy: clone (tests commit)\n", "- Merge: ask\nReview copy: `clone (tests commit)`\n", "* **Review copy:** clone\n"):
+            with open(facts, "w") as f:
+                f.write(body)
+            for text, head in three():
+                assert f'`git clone -q "/w" "/s p/<name>"; git -C "/s p/<name>" checkout -q --detach {head}`' in text, (body, text)
+                assert "worktree add" not in text and "worktree remove" not in text, (body, text)
+    assert re.search(r"^- Review copy: .*[Ww]ith no line", template, re.M | re.S), "the facts template says what no line means"
     for name in sorted(os.listdir(T)) + ["../SKILL.md"]:
         assert "archive" not in open(os.path.join(T, name)).read(), name       # no template or step tells a reviewer to use git archive
     assert 'codegraph sync -q "/w"' in fx and fx.index("Fix each one") < fx.index("codegraph sync -q") < fx.index("Run the acceptance"), "the fix prompt syncs CodeGraph after its edits"
@@ -569,7 +635,8 @@ def selftest():
         assert ho.startswith(f"Read `{R}/progress.md` first"), ho[:200]
         assert ho.rstrip().endswith(fix2.rstrip()) and "FIX-LIST-TWO" in ho, "it ends with the fix step's prompt"
         for rule in ("ponytail:ponytail", "mattpocock-skills:tdd", 'codegraph node -p "/w" <name>', 'codegraph callers -p "/w" --limit 100',
-                     "cgcallers.py", "Never relax the limit", "Never touch the main checkout /m", "Never the full check"):
+                     "cgcallers.py", "Never relax the limit", "Never touch the main checkout /m", "Never the full check",
+                     "names, also when your agent's own reminder names others"):
             assert ho.count(rule) == 1, ("a standing rule, once", rule)
         for step in ("You build the open tickets", "1. Seed it", "Stage the ticket's files", 'set this ticket\'s "passes"',
                      "When no ticket is open", 'After a ticket marked "risky"'):
@@ -605,10 +672,17 @@ def selftest():
                                         "The implementer answered round 2 of your findings")]
         assert parts == sorted(parts) and "ANSWER-TWO" in rh and "a2..b3" in rh, rh[:300]
         assert not re.search(r"\$[A-Z_]+", rh), "no $NAME left"
-        for name in ("review-2.md", "answer-2.md"):                         # each missing file is named
-            os.rename(os.path.join(R, name), os.path.join(R, name + "-kept"))
-            assert os.path.join(R, name) in refused("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3"), name
-            os.rename(os.path.join(R, name + "-kept"), os.path.join(R, name))
+        os.rename(os.path.join(R, "answer-2.md"), os.path.join(R, "answer-2.md-kept"))
+        assert os.path.join(R, "answer-2.md") in refused("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
+        os.rename(os.path.join(R, "answer-2.md-kept"), os.path.join(R, "answer-2.md"))
+        os.remove(os.path.join(R, "review-2.md"))                           # a round of owner decisions only: no review file
+        rd = at("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
+        assert rd == rh.replace("/review-2.md", "/fix-2.md") and f"Your last findings: {R}/fix-2.md" in rd, rd[:300]
+        os.remove(os.path.join(R, "fix-2.md"))
+        why = refused("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
+        assert os.path.join(R, "review-2.md") in why and os.path.join(R, "fix-2.md") in why, why
+        with open(os.path.join(R, "fix-2.md"), "w") as f:
+            f.write("FIX-LIST-TWO")
         assert "missing ROUND" in refused("handoff", R, "ROLE=reviewer")
         with open(os.path.join(R, "tickets.json"), "w") as f:
             json.dump([{"id": "T-1"}], f)
@@ -647,6 +721,19 @@ def selftest():
             json.dump([{"id": "T-1", "weight": 2}, {"id": "T-2"}], f)
         assert budget(R) == 9000, "weight 2 is 20 min, no weight 10 min, plus 2 h: 150 min"
         path = os.path.join(R, "run.json")
+        facts = os.path.join(R, "project.md")                                # D18: the full check three times
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": f"T-{i}"} for i in range(14)], f)
+        for line, values, want in (("- Full check time: 34 minutes\n", {}, 21720), ("- Merge: ask\n", {}, 15600),
+                                   ("- Full check time: 34 minutes\n", {"BUDGET": 9000}, 9000)):
+            with open(facts, "w") as f:
+                f.write(line)
+            with open(path, "w") as f:
+                json.dump({"PROJECT": facts, **values}, f)
+            assert budget(R) == want, (line, values, budget(R))
+        os.remove(path)
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1", "weight": 2}, {"id": "T-2"}], f)
         for bad in (["22800"], ["x"]):                                       # before a start: the usage line
             assert "usage: budget R <seconds>" in stops("budget", R, *bad), bad
         assert not os.path.exists(path)
