@@ -1,0 +1,226 @@
+# The decision log
+
+> Status: draft · Owner: Rex57 · Reviewed: 2026-12-21
+
+Commit: 0b0c4b0c964c.
+
+## For the owner: confirm each entry
+
+This page is a proposal. Each entry was read out of the git history, the releases and the README, so each one is marked
+inferred. The owner confirms, corrects or drops each entry. After that the page is a log: a new decision goes on top
+with the next number, and an old entry keeps its words.
+
+- The date is the date of the first commit that holds the decision. The release is the first one that ships it.
+- "The history gives no reason" and "shows no other option" are gaps for the owner to fill.
+- The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
+  [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
+
+## DEC-30 (2026-12-21): The full test can run on CI, as a remote proof
+
+- **Decided:** A project can name its own command that tests one commit on CI. The controller starts it at each stop, beside the work. It pushes only to a test branch, on the owner's yes for the run or a standing yes for one repo on one host.
+- **Why:** A full check can take long, and with the proof nobody waits for it. A repo can move to a new owner, so a yes names the host and the repo.
+- **Rejected:** KISS writes no CI workflow: the project owns the command. A yes with no host is refused.
+- **Evidence:** (inferred: commits 914f10b and 1fcbe0c, release v3.1.0, skills/kiss-harness/references/remote-proof.md:3-14, skills/kiss-harness/scripts/proof.py:136-159)
+
+## DEC-29 (2026-12-21): Review copies are git worktrees
+
+- **Decided:** The reviewer, the recheck and each mutant work in a detached git worktree in the scratch folder, and git removes it after.
+- **Why:** A copy that git knows is a copy that git can remove.
+- **Rejected:** A clone for every project (the form since v2.3.0). It stays as an option for a project whose tests change git state.
+- **Evidence:** (inferred: commits ec2ee22 and 8d3a811, release v3.1.0, skills/kiss-harness/scripts/prompt.py:89-100, skills/kiss-harness/templates/project.md:24-26)
+
+## DEC-28 (2026-12-21): "Ready" means committed and checked
+
+- **Decided:** The host of kiss-mini reads the worktree's git status and compares the report with the acceptance checks before it accepts "ready". What is missing goes back to the worker once.
+- **Why:** A report that says ready can hide work that nobody would see.
+- **Rejected:** To pass on the worker's word as it is.
+- **Evidence:** (inferred: commit 618d7e1, release v3.1.0, mods/kiss-mini/register.tsx:533-557)
+
+## DEC-27 (2026-12-21): The close and the clock have their own pages
+
+- **Decided:** Step 10 of a run moved to close.md, and the pause and the clock moved to clock.md, word for word. The skill keeps one line for each.
+- **Why:** The message of the release asks for a shorter harness skill. The controller opens the close page only when it gets there.
+- **Rejected:** One long skill file.
+- **Evidence:** (inferred: commits ca976a3 and 18d7dfe, release v3.1.0, skills/kiss-harness/SKILL.md:194, 199)
+
+## DEC-26 (2026-12-07): Documents are Markdown in the repo, and a PDF is a copy
+
+- **Decided:** The new skill kiss-docs writes the brief, the functional specification and the design doc as Markdown. A PDF is made only on request. A page that describes an existing product cites its evidence, and a script checks each cited line.
+- **Why:** People and AI agents read the same page. A fact with a citation can be checked again after the code changes.
+- **Rejected:** The history shows no other option.
+- **Evidence:** (inferred: commits 27fdf95, d5579da and 7286c73, release v3.0.0, skills/kiss-docs/SKILL.md:10-13, skills/kiss-docs/scripts/cite.py:2-3)
+
+## DEC-25 (2026-12-01): Claude Code installs ponytail and Matt Pocock's skills with KISS
+
+- **Decided:** Both plugins are optional dependencies of the Claude Code plugin.
+- **Why:** One install brings all three. KISS still installs when their marketplaces are not known.
+- **Rejected:** A list of required tools that each user installs (the form since v1.0.0-Release-Candidate).
+- **Evidence:** (inferred: commits e34418c and 9d02d18, release v2.5.0, .claude-plugin/plugin.json:28-31, .claude-plugin/marketplace.json:14-17, README.md:209-211)
+
+## DEC-24 (2026-12-01): The full check starts after every agent stopped
+
+- **Decided:** The controller runs the full check at the close, after every agent stopped and the last recheck has nothing to fix. The scripts warn about a ticket or a fix list that orders it from the implementer, who builds at most 3 tickets per turn.
+- **Why:** On a shared test container a reviewer's work makes timing tests fail, and a later fix makes the check run again.
+- **Rejected:** A full check beside a review or a recheck. That only the controller runs it is older: it holds since v1.0.0-alpha.1.
+- **Evidence:** (inferred: commits 3efb587 and d408885, releases v2.4.0 and v2.5.0, skills/kiss-harness/references/close.md:12-15, skills/kiss-harness/templates/implementer.md:18)
+
+## DEC-23 (2026-11-23): Side tasks live in the repo's .kiss folder
+
+- **Decided:** A worker's worktree goes to `<repo>/.kiss/worktrees/`. Since v3.1.0 its task folder goes to `<repo>/.kiss/mini/`.
+- **Why:** A restart keeps them.
+- **Rejected:** The system's temporary folder. It stays only for a task in no repository.
+- **Evidence:** (inferred: commits 6d0e62b and 383165c, releases v2.4.0 and v3.1.0, skills/kiss-mini/references/handoff.md:3-7)
+
+## DEC-22 (2026-11-08): Claude Code gets the CodeGraph rule in its own file
+
+- **Decided:** Setup writes the rule to `~/.claude/rules/kiss.md` and leaves the user's CLAUDE.md alone. The other three agents keep a section in their instructions file.
+- **Why:** A later update changes only that one file, and the user's own lines stay out of it.
+- **Rejected:** A section in CLAUDE.md (the form since v1.0.0-alpha.1). An old section is moved, after a backup.
+- **Evidence:** (inferred: commit df42c17, release v2.3.0, skills/kiss-doctor/scripts/doctor.py:579-592, README.md:255-258)
+
+## DEC-21 (2026-11-06): A run merges beside the main checkout, on evidence at HEAD
+
+- **Decided:** The merge is built in a temporary worktree, and main moves to it by a fast-forward only. The metrics line is refused with no passed full check at HEAD.
+- **Why:** Another session can use the main checkout. A failure leaves main on a tested commit.
+- **Rejected:** A full check before the docs step, and a merge with no rule for where it is built.
+- **Evidence:** (inferred: commit 67ce6cc, release v2.2.0, skills/kiss-harness/references/close.md:47-57, 71-73, skills/kiss-harness/scripts/metrics.py:624-646)
+
+## DEC-20 (2026-11-04): The mod keeps a worker inside its worktree
+
+- **Decided:** The mod denies a code worker's file write, and its git command that writes, outside its own worktree. When the guard fails, it denies.
+- **Why:** A rule in the brief alone does not stop a wrong command.
+- **Rejected:** The rule only as text in the hand-off page.
+- **Evidence:** (inferred: commit 40cf967, release v2.1.1, mods/kiss-mini/register.tsx:1172-1191)
+
+## DEC-19 (2026-11-04): A script checks the callers of each changed function
+
+- **Decided:** `cgcallers` puts CodeGraph's callers beside a word search. `callcheck.py` runs it on each function that a diff removes, renames or re-signs.
+- **Why:** CodeGraph's caller list misses some calls, so "0 callers" proves nothing.
+- **Rejected:** To trust the caller list alone.
+- **Evidence:** (inferred: commits 0b7b364 and 5d20c24, release v2.1.0, rules/codegraph.md:26-29, skills/kiss-harness/scripts/callcheck.py:2-13)
+
+## DEC-18 (2026-11-04): A short CodeGraph rule, and a seed file for each subagent
+
+- **Decided:** The rule for all agents became a short one. Each ticket and each side task starts with a seed file of CodeGraph output, and its brief only points to it.
+- **Why:** A subagent ignores a line that only says "use CodeGraph".
+- **Rejected:** The first long form of the rule, and briefs that held the seed's text.
+- **Evidence:** (inferred: commits 38bc3f8 and 0074afd, releases v2.0.2 and v2.1.0, rules/codegraph.md:18-34, skills/kiss-harness/scripts/briefs.py:7-10)
+
+## DEC-17 (2026-11-04): A smaller review loop
+
+- **Decided:** At most 2 fix rounds per review and 3 per run. The controller sorts the findings itself. The reviewer rechecks in the product only critical, high or reproduced findings.
+- **Why:** The commit says that the loop "leans by evidence": a fix names the test that failed before and passes now.
+- **Rejected:** 3 rounds for one review, a subagent that sorts, and a recheck of every finding.
+- **Evidence:** (inferred: commits 053415d and 1b2beea, releases v2.0.2 and v2.1.0, skills/kiss-harness/SKILL.md:165-168, 176-193)
+
+## DEC-16 (2026-11-03): KISS installs only from a plan the owner approved
+
+- **Decided:** `kiss-doctor setup` prints a numbered plan with each command and its source. It runs only the items the owner picks, one at a time.
+- **Why:** The owner sees each command before it runs.
+- **Rejected:** To install nothing and only report (the form in v1.0.1).
+- **Evidence:** (inferred: commits 399adb0, fc3a173 and 30d2047, release v2.0.2, skills/kiss-doctor/scripts/doctor.py:748-786, skills/kiss-doctor/SKILL.md:10-11)
+
+## DEC-15 (2026-11-03): kiss-mini-agent becomes kiss-mini
+
+- **Decided:** The skill, the mod and the command have one name, `/kiss-mini`.
+- **Why:** One name for one feature. Claude Code refuses a mod command with the name of the plugin's own skill, so the mod answers the skill's command.
+- **Rejected:** An alias for the old `/mini`.
+- **Evidence:** (inferred: commit 599688f, release v2.0.0, mods/kiss-mini/register.tsx:1002-1003)
+
+## DEC-14 (2026-11-03): The feedback mode is a switch in code
+
+- **Decided:** With `KISS_FEEDBACK=1` a script prints the feedback step. With any other value the step does not exist.
+- **Why:** The run makes no feedback call when the mode is off.
+- **Rejected:** A step in each skill that told the agent to read the variable itself.
+- **Evidence:** (inferred: commits cc036a5 and e8d0e87, release v2.0.0, rules/feedback.py:20-28, rules/feedback.md:3-4)
+
+## DEC-13 (2026-11-03): The check of upstream sources is the owner's tool
+
+- **Decided:** `kiss-check-update` compares each source that KISS calls or copies with its latest release. It lives outside the plugin.
+- **Why:** KISS must follow its sources, but a user does not need the tool.
+- **Rejected:** To ship it with the other skills.
+- **Evidence:** (inferred: commit 0376c77, release v2.0.0, .claude/skills/kiss-check-update/SKILL.md:8-13, README.md:37-38)
+
+## DEC-12 (2026-11-03): The license is Apache-2.0
+
+- **Decided:** From v2.0.0 KISS has the Apache License 2.0 with a NOTICE file. Releases up to v1.0.1 stay under the MIT License.
+- **Why:** Every copy and every derivative must keep the author's credit.
+- **Rejected:** The MIT License.
+- **Evidence:** (inferred: commit 783cfb0, release v2.0.0, NOTICE:5-8, README.md:346-347)
+
+## DEC-11 (2026-11-03): A guard that protects data is a script
+
+- **Decided:** The checks before a write to an agent's memory moved from the skill text into `guard.py`, with a selftest.
+- **Why:** The model never has to type or remember the check.
+- **Rejected:** Check steps that the model follows by hand.
+- **Evidence:** (inferred: commit 898543b, release v2.0.0, skills/kiss-dream/scripts/guard.py:98-107, README.md:59-60)
+
+## DEC-10 (2026-11-03): kiss-tidy-up-memory becomes kiss-dream
+
+- **Decided:** The skill has a new name, a done line for each step and a guard against a second writer. "Tidy up memory" still starts it.
+- **Why:** The history gives no reason for the name. The skill text sets it apart from Claude Code's own auto-dream.
+- **Rejected:** The old name.
+- **Evidence:** (inferred: commit eeaa212, release v2.0.0, skills/kiss-dream/SKILL.md:9-13)
+
+## DEC-9 (2026-11-02): Each project owns a copy of its docs gate
+
+- **Decided:** kiss-housekeeping cleans a repo's docs and installs its check as `tools/check_docs.py` in that repo.
+- **Why:** The path into the plugin changes with each version.
+- **Rejected:** A test that calls the check inside the plugin.
+- **Evidence:** (inferred: commit 5c4d80f, release v2.0.0, skills/kiss-housekeeping/SKILL.md:84-86)
+
+## DEC-8 (2026-11-02): Only the owner's press delivers a side task
+
+- **Decided:** Merge, Push, Draft PR and Discard are buttons in the `/kiss-mini` pane.
+- **Why:** The act that changes a branch or a remote stays with a person.
+- **Rejected:** A command, a message or a tool that delivers.
+- **Evidence:** (inferred: commit e91982a, release v2.0.0, mods/kiss-mini/register.tsx:818, 1191)
+
+## DEC-7 (2026-11-02): Side tasks run in a background host
+
+- **Decided:** On Claude Code a mod sends a side task to one background session, the host, which starts a worker for it. The host's own model stays idle. Other agents start the worker from the skill.
+- **Why:** A side task takes no context from the controller or the implementer.
+- **Rejected:** The history shows no other option.
+- **Evidence:** (inferred: commits b784c88, c694b77 and ea4b5a3, release v2.0.0, skills/kiss-harness/references/side-tasks.md:3-9, mods/kiss-mini/register.tsx:776-789, 1124-1134)
+
+## DEC-6 (2026-11-02): Decisions have a number, gates have a name
+
+- **Decided:** Only a choice that is costly to undo is a numbered question. A gate asks for a go with its evidence. Routine steps are done, not asked.
+- **Why:** The cost to undo sorts each question.
+- **Rejected:** The question label of the `grilling` skill (`Q<n>`), and a question for a choice that is cheap to undo.
+- **Evidence:** (inferred: commit 0b31c5f, release v1.0.1, skills/kiss-harness/SKILL.md:205-222)
+
+## DEC-5 (2026-10-30): Call a skill, and copy only the rules of one the model cannot call
+
+- **Decided:** KISS calls Matt Pocock's skills and ponytail at the step where they fit. It adapts the rules of the skills that only a user can start, with their license.
+- **Why:** A run works the same when such a skill is not installed.
+- **Rejected:** His `code-review` in a run: the reviewer and `ponytail-review` cover it.
+- **Evidence:** (inferred: commits b96d850 and 69efca6, release v1.0.0-alpha.3, skills/kiss-harness/references/spec-and-tickets.md:3-5, THIRD_PARTY_NOTICES.md:3-12, README.md:32-34)
+
+## DEC-4 (2026-10-30): CodeGraph first, by one rule for every agent
+
+- **Decided:** KISS ships one CodeGraph rule. An agent asks CodeGraph for every code question and before every edit, and searches the text only for a literal, a count or a file that CodeGraph does not index.
+- **Why:** The history gives no reason. The README names the aim: no missed caller.
+- **Rejected:** A text search for a definition.
+- **Evidence:** (inferred: commit a662db6, release v1.0.0-alpha.1, rules/codegraph.md:18-24, README.md:46-49)
+
+## DEC-3 (2026-10-30): One plugin for four agents
+
+- **Decided:** Claude Code, Codex, Gemini CLI and Antigravity read the same `skills/` folder. Each has its own manifest.
+- **Why:** The history gives no reason.
+- **Rejected:** A plugin for Codex only (the April version).
+- **Evidence:** (inferred: commit a662db6, release v1.0.0-alpha.1, skills/kiss-harness/references/agents.md:3-12, .codex-plugin/plugin.json:19)
+
+## DEC-2 (2026-10-30): One implementer and one reviewer
+
+- **Decided:** One subagent builds all tickets, one at a time. One reviewer uses the running product. Each fix goes back to the same implementer.
+- **Why:** Fewer tokens, and a fix goes to the agent that has the context.
+- **Rejected:** One agent per ticket.
+- **Evidence:** (inferred: commit a662db6, release v1.0.0-alpha.1, README.md:42-45, skills/kiss-harness/SKILL.md:9-11, 226-228)
+
+## DEC-1 (2026-10-30): KISS becomes a workflow harness
+
+- **Decided:** The harness and the memory tidy-up replace the first plugin.
+- **Why:** The history gives no reason.
+- **Rejected:** The April plugin: one read-only skill for Codex that explained a project with graphs and tables.
+- **Evidence:** (inferred: commits eca35b2 and a662db6, release v1.0.0-alpha.1)

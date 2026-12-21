@@ -2,6 +2,10 @@
 
 # KISS: Keep It Simple Stupid Workflow harness
 
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+
+All the docs: [the map](docs/README.md).
+
 A plugin for **Claude Code, Codex, Gemini CLI and Antigravity** that builds a feature with as few agents as the
 work needs:
 
@@ -31,20 +35,21 @@ How KISS uses them:
 
 - **Call, do not copy.** KISS calls each skill at the step where it fits. From a skill that only you can start,
   KISS copies the rules alone, with the license notice ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)), so a
-  run works the same when that skill is not installed.
+  run still works when that skill is not installed.
 - **The step knows the skill.** Each step names the skill it uses, so you do not have to remember which one comes
   next.
-- **In step with upstream.** The owner's `kiss-check-update` (in this repo only, not in the plugin) compares every
-  source with its latest release, so each KISS release matches the newest versions.
+- **In step with upstream.** The owner's `kiss-check-update` (in this repo only, not in the plugin) compares Matt
+  Pocock's skills, ponytail, CodeGraph and the Claude Code mods API with their latest releases.
 
 What KISS adds:
 
-- **Few agents.** One implementer and one reviewer per run, not one agent per ticket: fewer tokens, and each fix
-  goes back to the agent that has the context.
+- **Few agents.** One implementer and one reviewer, not one agent per ticket: fewer tokens, and each fix goes back
+  to the agent that has the context. A long run gets a fresh implementer every few tickets, and a risky ticket gets a
+  review of its own.
 - **Proof in the running product.** The reviewer uses the product (its UI, API or CLI), not only the diff, and
   each ticket has acceptance tests that name their seam.
-- **No missed caller.** Every agent reads the code through CodeGraph first, and each subagent gets CodeGraph's
-  output in its seed file. CodeGraph's `callers` misses some calls: the measured blind spots are in the
+- **No missed caller.** Every agent reads the code through CodeGraph first, and each ticket gets CodeGraph's
+  output in a seed file. CodeGraph's `callers` misses some calls: the measured blind spots are in the
   [CodeGraph rule](rules/codegraph.md) ("`callers` is incomplete"). So before a delete, rename or signature change,
   the implementer and the reviewer run `cgcallers`, and `callcheck.py` runs it on each function the staged diff (or
   a range of commits) removes, renames or re-signs. `cgcallers` syncs the index, shows each definition of the name
@@ -66,7 +71,7 @@ What KISS adds:
 
 | Skill | What it does |
 |---|---|
-| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, 20 for a heavy UI ticket, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
+| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
 | `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
 | `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
 | `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
@@ -77,12 +82,14 @@ What KISS adds:
 
 How to call a skill:
 
-| Agent | `kiss-harness` | `kiss-doctor` | `kiss-dream` | `kiss-housekeeping` | `kiss-code-clean` | `kiss-system-design` | `kiss-docs` | `kiss-mini` |
-|---|---|---|---|---|---|---|---|---|
-| Claude Code | `/kiss:kiss-harness` | `/kiss:kiss-doctor` | `/kiss:kiss-dream` | `/kiss:kiss-housekeeping` | `/kiss:kiss-code-clean` | `/kiss:kiss-system-design [<name>]` | `/kiss:kiss-docs [<word>] [<name>]` | `/kiss-mini <task>` (or `/kiss:kiss-mini <task>`; the mod answers it) |
-| Codex | `$kiss:kiss-harness`, or pick it in `/skills` | `$kiss:kiss-doctor` | `$kiss:kiss-dream` | `$kiss:kiss-housekeeping` | `$kiss:kiss-code-clean` | `$kiss:kiss-system-design [<name>]` | `$kiss:kiss-docs [<word>] [<name>]` | `$kiss:kiss-mini <task>` |
-| Gemini CLI | say "build … with the KISS harness" (the model activates it; `/skills list` shows it) | say "kiss doctor" | say "tidy up memory" | say "clean up the docs" | say "kiss code clean" | say "kiss system design" | say "kiss docs <word> <name>" | say "mini task: <task>" |
-| Antigravity | `/kiss-harness` | `/kiss-doctor` | `/kiss-dream` | `/kiss-housekeeping` | `/kiss-code-clean` | `/kiss-system-design [<name>]` | `/kiss-docs [<word>] [<name>]` | `/kiss-mini <task>` |
+| Agent | Form |
+|---|---|
+| Claude Code | `/kiss:<skill>`, for example `/kiss:kiss-harness`; for a side task `/kiss-mini <task>` |
+| Codex | `$kiss:<skill>`, or pick it in `/skills` |
+| Gemini CLI | say it, for example "build … with the KISS harness" (`/skills list` shows the skills) |
+| Antigravity | `/<skill>`, for example `/kiss-harness` |
+
+Each skill's words and options are in [docs/reference/commands.md](docs/reference/commands.md).
 
 On every agent you can also just say it: "build <feature> with the KISS harness", "clean up the docs", or "tidy up memory".
 `kiss-doctor`, `kiss-code-clean`, `kiss-system-design` and `kiss-docs` start only when you call them. `kiss-docs` takes a word: `brief`, `fsd`, `design`, `all`, `back-fill` or `pdf <name>`; with no word it finds the document from your request, else does `all`.
@@ -98,7 +105,7 @@ it shows those lines for you to run. Name agents to set up those instead (`kiss-
 offers two optional kinds of item: the language servers for `cgcallers`' LSP pass (only for a language your repo has
 files of), and CodeGraph's MCP server for each agent, added through the agent's own command (Claude Code also gets the
 permission `mcp__codegraph__*`; Antigravity: a step by hand). It never runs `codegraph install`. Or install each tool
-yourself from its link, once per device, then run `kiss-doctor`: it checks each one.
+yourself from its link, once per device, then run `kiss-doctor`: it checks the ones that a run needs.
 
 | Tool | Why | Install |
 |---|---|---|
@@ -125,11 +132,11 @@ start a new thread; Antigravity: by hand). Upstream steps: [INSTALL.md](https://
 
 ### Install Matt Pocock's skills
 
-KISS uses eight of them: `grilling`, `domain-modeling`, `tdd`, `codebase-design`, `prototype`, `diagnosing-bugs`,
-`pr` and `research`. Install them once per agent, in one way only: two installs give you every skill twice. KISS
+KISS uses nine of them: `grilling`, `domain-modeling`, `tdd`, `codebase-design`, `prototype`, `diagnosing-bugs`,
+`pr`, `research` and `writing-for-agents`. Install them once per agent, in one way only: two installs give you every skill twice. KISS
 needs no `/setup-matt-pocock-skills`, because it does not use his issue-tracker skills.
 
-`kiss-doctor setup` installs them for the agent you run it from, or each agent you name (Antigravity: copy the eight skill folders from a
+`kiss-doctor setup` installs them for the agent you run it from, or each agent you name (Antigravity: copy the nine skill folders from a
 clone into `~/.gemini/config/skills/`, by hand). Upstream steps: [mattpocock/skills](https://github.com/mattpocock/skills).
 
 ### User-only skills
@@ -270,7 +277,8 @@ the next heading of the same or a higher level, at least the next `#` or `##`, o
    [`templates/project.md`](skills/kiss-harness/templates/project.md)) and asks you only about the gaps: how to run
    and test the project, how to start it for a reviewer, the rules a reviewer checks, the traps, and whether
    domain docs (a glossary and ADRs) are on.
-3. Add `.kiss/runs/` to the repo's `.gitignore` (or `.git/info/exclude`).
+3. Add `.kiss/` and `.playwright-mcp/` to the repo's `.gitignore` (or `.git/info/exclude`). To track a part of `.kiss/`,
+   add only `.kiss/runs/`, `.kiss/worktrees/` and `.kiss/scratch/`.
 4. Ask your agent: "build <feature> with the KISS harness". The skill takes you through the spec and the tickets,
    asks you each decision, and waits for your yes at each gate: the tickets, the merge and any push.
 
@@ -295,11 +303,11 @@ Turn it on with the environment variable `KISS_FEEDBACK=1`, in one of these plac
 `kiss-doctor` reports the mode and where it is set in every run. Ask your agent for `kiss-doctor feedback on` or
 `kiss-doctor feedback off`; the skill runs `doctor.py feedback on|off <claude|codex|gemini|antigravity>` with its own
 agent's name. `claude` sets the mode in Claude Code's user settings (`"1"` or `"0"`, so off wins over a shell profile),
-with a timestamped backup beside the file at each switch. The others change no file: `codex` prints the
+with a timestamped backup beside the file when it exists. The others change no file: `codex` prints the
 `shell_environment_policy` lines for `config.toml`, and `gemini` and `antigravity` print the export line for your shell
 profile. Start a new session after it. A run that turns the mode on gives no block, because the mode was off at its start.
 
-Unset it, or set any other value, to turn it off. Each skill's last line runs `rules/feedback.py` when the skill
+Unset it, or set any other value, to turn it off. A line in each skill runs `rules/feedback.py` when the skill
 loads (a Claude Code inline command): with the mode off it prints nothing, so the skill has no feedback step and the
 run makes no feedback call; with it on it prints the step with the rule and the KISS version, so the run reads no
 file outside your project. The other agents run the same command at the end of the run. A policy that disables
@@ -309,37 +317,12 @@ Post the block as an issue on the KISS repo with the
 [KISS feedback template](https://github.com/Rex57/KISS/issues/new?template=kiss-feedback.md), or paste it into an
 agent session in a KISS checkout to apply it. Read it before you post: the repo is public.
 
-## Layout
+## Work on KISS
 
-```
-.claude-plugin/              Claude Code manifest and marketplace
-.codex-plugin/               Codex manifest
-.agents/plugins/             Codex marketplace
-.antigravity-plugin/         Antigravity manifest
-gemini-extension.json        Gemini CLI manifest
-rules/codegraph.md           the CodeGraph rule: copied to ~/.claude/rules/kiss.md for Claude Code, a section of the global instructions file for the others
-LICENSE, NOTICE              Apache-2.0 and the author credit; THIRD_PARTY_NOTICES.md: Matt Pocock's MIT license
-rules/feedback.md            the feedback mode: the block each skill ends with when KISS_FEEDBACK=1
-rules/feedback.py            prints a skill's feedback step, only when KISS_FEEDBACK=1
-.github/ISSUE_TEMPLATE/      the issue template for a KISS feedback block
-skills/kiss-harness/         SKILL.md, scripts/, templates/, references/
-skills/kiss-doctor/          SKILL.md, scripts/doctor.py
-skills/kiss-dream/           SKILL.md, scripts/guard.py (the guarded write), scripts/check_memory.py (the memory gate)
-skills/kiss-code-clean/      SKILL.md, references/architecture.md, scripts/rank.py (the ranked list)
-skills/kiss-system-design/   SKILL.md, references/map.md (the map and decision file formats)
-skills/kiss-docs/            SKILL.md, templates/ (one per document), references/ (back-fill, pdf, the kami look), scripts/ (the citation check)
-skills/kiss-housekeeping/    SKILL.md, standard.md, moves.md, routing.md, scripts/ (the docs gate, inventory, mover)
-skills/kiss-mini/            SKILL.md, references/handoff.md (the brief, the report, the worker's rules)
-.claude/skills/kiss-check-update/  the KISS owner's tool, not part of the plugin: checks each upstream source
-                             (Matt Pocock's skills, ponytail, CodeGraph, the mods API) against its record, upstream.json
-mods/kiss-mini/              the Claude Code mod: /kiss-mini, the background host, the band and the pane (Claude Code only)
-claude-agents/               kiss-implementer, kiss-reviewer and kiss-worker, the named subagents (Claude Code)
-```
-
-Selftests: `python3 -I skills/kiss-harness/scripts/tickets.py --selftest`, the same for `prompt.py`, `briefs.py`, `callcheck.py`, `metrics.py`, `proof.py`,
-`cgcallers.py`, `skills/kiss-doctor/scripts/doctor.py`, `skills/kiss-dream/scripts/guard.py`, `check_memory.py`, `.claude/skills/kiss-check-update/scripts/check_update.py`, `rules/feedback.py`, `skills/kiss-docs/scripts/cite.py`, `skills/kiss-code-clean/scripts/rank.py` and the three scripts in `skills/kiss-housekeeping/scripts/`. The mod's tests: `claude plugin test .`.
-
-A new version changes `version` in the four manifests that carry one (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `gemini-extension.json`, `.antigravity-plugin/plugin.json`), and gets a tag `v<version>`.
+- Where the code lives: the code map in [ARCHITECTURE.md](ARCHITECTURE.md).
+- How to test a change: [docs/operations/run-the-tests.md](docs/operations/run-the-tests.md).
+- How to release: [docs/operations/release.md](docs/operations/release.md).
+- The rules for an agent: [AGENTS.md](AGENTS.md).
 
 ## License
 
