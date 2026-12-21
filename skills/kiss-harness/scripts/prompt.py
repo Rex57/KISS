@@ -30,7 +30,8 @@ START that `start` wrote in run.json minus each recorded wait (no START: no cloc
 else run.json's (from `start` or `budget`), else 10 minutes x the sum of the ticket weights in R/tickets.json (1 to
 3, default 1) plus 2 hours for the reviews and fix rounds, plus three times the
 facts file's `Full check time:` minutes when it has that line. A value the template
-needs that neither run.json nor the call gives is an error that names it. Every call prints a line on stderr when
+needs that neither run.json nor the call gives is an error that names it. A damaged run.json stops every command, which
+names it and leaves it as it is. Every call prints a line on stderr when
 a KISS version folder beside the running one holds a higher version (in its manifest).
 """
 import json, os, re, string, sys, time
@@ -60,16 +61,30 @@ FULL_CHECK_ORDER = re.compile(r"(?:^|[:;,]|\bthen\b|\band\b|\bplease\b)\s*(?:[-*
 FILES = {"severity": ("FINDINGS", "review-{}.md"), "fix": ("FINDINGS", "fix-{}.md"), "recheck": ("ANSWER", "answer-{}.md")}
 
 
+def read_run(R):
+    """R/run.json, or None with no file; a damaged one (no JSON object, or no readable file) stops the command and stays as it is."""
+    path = os.path.join(R, "run.json")
+    try:
+        with open(path) as f:
+            run = json.load(f)
+        why = "" if isinstance(run, dict) else "no JSON object"
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        why = e.strerror or str(e)
+    except ValueError as e:
+        why = str(e)
+    if why:
+        sys.exit(f"{path} is damaged ({why}); it is unchanged: move it away and run `prompt.py start {R} KEY=VALUE ...` again")
+    return run
+
+
 def budget(run):
     """Seconds for a run: run/run.json's BUDGET when the owner set one (D16); else 10 min x the sum of the ticket
     weights in run/tickets.json (a ticket without one counts 1; D17), plus 2 h, plus three times the facts file's full check time
     (the close and two fix rounds; D18)."""
-    try:
-        with open(os.path.join(run, "run.json")) as f:
-            r = json.load(f)
-    except (OSError, ValueError):
-        r = {}
-    if isinstance(r, dict) and "BUDGET" in r:
+    r = read_run(run) or {}
+    if "BUDGET" in r:
         return int(r["BUDGET"])
     with open(os.path.join(run, "tickets.json")) as f:
         s = PER_TICKET_S * sum(t.get("weight", 1) for t in json.load(f)) + REVIEW_S
@@ -181,11 +196,7 @@ def start(R, values, root=ROOT, now=time.time):
             sys.exit(f"start: BUDGET is a positive whole number of seconds, not {values['BUDGET']!r}")
         values = dict(values, BUDGET=int(values["BUDGET"]))
     v = version(root) or "unknown"
-    try:
-        with open(os.path.join(R, "run.json")) as f:
-            old = json.load(f)
-    except (OSError, ValueError):
-        old = {}
+    old = read_run(R) or {}
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
     kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
@@ -205,11 +216,7 @@ def wait(R, args):
     if len(args) != 1 or not re.fullmatch(r"\d+", args[0]):
         sys.exit(f"usage: {WAIT_FORM}")
     path = os.path.join(R, "run.json")
-    try:
-        with open(path) as f:
-            run = json.load(f)
-    except (OSError, ValueError):
-        run = {}
+    run = read_run(R) or {}
     key = "WAITS" if "START" in run else "PRE_WAITS"     # D10: a wait before START is already outside the clock
     run[key] = run.get(key, []) + [int(args[0])]
     save(R, run)
@@ -222,11 +229,7 @@ def set_budget(R, args):
     if len(args) != 1 or not re.fullmatch(r"[1-9]\d*", args[0]):
         sys.exit(f"usage: {BUDGET_FORM}")
     path = os.path.join(R, "run.json")
-    try:
-        with open(path) as f:
-            run = json.load(f)
-    except (OSError, ValueError):
-        run = {}
+    run = read_run(R) or {}
     if "START" not in run:
         sys.exit(f"no start time in {path}: run `prompt.py start` first; usage: {BUDGET_FORM}")
     run["BUDGET"] = int(args[0])
@@ -280,11 +283,10 @@ def handoff(R, keys, call, now=time.time):
 
 def prompt(step, R, call, now=time.time):
     """The step's template filled from R/run.json, the call's values and the step's fixed-name file."""
-    path = os.path.join(R, "run.json")
-    if not os.path.isfile(path):
-        sys.exit(f"no {path}: run `prompt.py start {R} KEY=VALUE ...` first")
-    with open(path) as f:
-        keys = dict(json.load(f), **call, R=R)
+    run = read_run(R)
+    if run is None:
+        sys.exit(f"no {os.path.join(R, 'run.json')}: run `prompt.py start {R} KEY=VALUE ...` first")
+    keys = dict(run, **call, R=R)
     if "ELAPSED" not in call and "START" in keys:           # D4: no ELAPSED typed by hand
         keys["ELAPSED"] = elapsed(keys, now)
     if step == "handoff":
@@ -320,7 +322,7 @@ def main(argv, root=ROOT, now=time.time):
 
 
 def selftest():
-    import contextlib, io, tempfile
+    import contextlib, io, subprocess, tempfile
 
     def run(*argv):
         buf = io.StringIO()
@@ -760,8 +762,38 @@ def selftest():
         os.mkdir(path)
         why = stops("budget", R, "100")
         os.rmdir(path)
-        os.rename(path + "-kept", path)
-        assert "no start time" in why and "usage: budget R <seconds>" in why, why
+        assert "is damaged" in why, why
+        # run 17 D1: a damaged run.json stops each command that reads it, in one line, and stays byte for byte
+        fixes = os.path.join(R, "fix-1.md")
+        with open(fixes, "w") as f:
+            f.write("FIX-LIST-ONE")
+        steps = (["start", R, "PROJECT=" + facts, *start_keys], ["wait", R, "60"], ["budget", R, "100"], ["implementer", R],
+                 ["reviewer", R, "HEAD=h"], ["fix", R, "ROUND=1"], ["handoff", R, "ROUND=1"])
+        for body in (kept.encode()[:len(kept) // 2], b'["START", 1]', b"", b"\xff\xfe{}", None):   # None: a folder in its place
+            for step in steps:
+                if body is None:
+                    os.mkdir(path)
+                else:
+                    with open(path, "wb") as f:
+                        f.write(body)
+                p = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), *step], capture_output=True, text=True)
+                assert p.returncode == 1 and p.stdout == "" and len(p.stderr.splitlines()) == 1, (body, step, p)
+                assert p.stderr.startswith(path + " is damaged") and "it is unchanged" in p.stderr, (body, step, p.stderr)
+                assert f"move it away and run `prompt.py start {R} KEY=VALUE ...` again" in p.stderr, (body, step, p.stderr)
+                assert not os.path.exists(path + ".tmp")
+                if body is None:
+                    os.rmdir(path)                                           # still an empty folder
+                else:
+                    assert open(path, "rb").read() == body, (body, step)
+                    os.remove(path)
+        why = stops("budget", R, "100")                                      # no record: the messages of before
+        assert why == f"no start time in {path}: run `prompt.py start` first; usage: {BUDGET_FORM}", why
+        assert stops("implementer", R) == f"no {path}: run `prompt.py start {R} KEY=VALUE ...` first"
+        run("wait", R, "60")
+        assert json.load(open(path)) == {"PRE_WAITS": [60]}, "a wait with no record"
+        os.remove(path)
+        run("start", R, "PROJECT=" + facts, *start_keys)
+        assert json.load(open(path))["WAITS"] == [], "a start with no record"
     assert ("You build the open tickets in" in out and "at most 3 open tickets per turn" in out
             and "end your turn with one line that names the tickets you built and the next open one" in out), "D2: batches of 3"
     print("prompt selftest ok")
