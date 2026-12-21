@@ -20,7 +20,7 @@ const KEEP_MS = 7 * 24 * 3600_000
 const WATCH_FIRST = 60_000
 const WATCH_IDLE = 600_000
 const WATCH_MAX = 24 * 3600_000
-const CODE_MAX = 30 * 60_000
+const CODE_MAX = 90 * 60_000
 const STATUS_EVERY = 30_000
 // Code workers at once: 3 from the harness (a hand-off), 1 for the owner's own /kiss-mini.
 const SLOTS = { harness: 3, owner: 1 }
@@ -136,6 +136,8 @@ const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
 /** Whether `git worktree list --porcelain`'s output lists the worktree `wt`. */
 const lists = (porcelain: string, wt: string) => porcelain.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(wt))
+/** The changes in `git status --porcelain`'s output; the index the seed made (`?? .codegraph/`) is no change of the worker's. */
+const changed = (porcelain: string) => porcelain.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/')
 /** Whether a `git branch --list <branch>` that worked names nothing: the branch is deleted. */
 const branchDeleted = (list?: { exitCode: number; stdout: string }) => list?.exitCode === 0 && list.stdout.trim() === ''
 /** `p` from the folder `base`, with `.` and `..` resolved and `/private/var|tmp` read as `/var|tmp`; undefined when `~`
@@ -419,7 +421,20 @@ async function look($: $, t: Task): Promise<{ state: State; status: string }> {
   return end === 'success' ? { state: 'done', status: 'passed' } : { state: 'failed', status: end || 'failed' }
 }
 
-/** Host: ends a task's worker by denying its every tool call; its last report is ignored. A slot frees. */
+/** Host: how far a task came, as lines for its stop's message; "unknown" for what git does not give. */
+async function howFar($: $, t: Task) {
+  const git = (dir: string, ...args: string[]) => $.process.run(['git', '-C', dir, ...args]).then(r => (r.exitCode === 0 ? r.stdout : undefined), () => undefined)
+  const stage = `Last stage: ${t.agentId ? 'worker started' : t.made ? 'worktree made' : 'claimed'}`
+  if (!isCode(t) || !t.branch || !t.worktree) return [stage, 'Branch: none']
+  const ahead = (await git(t.repo ?? t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`))?.trim()
+  const status = await git(t.worktree, 'status', '--porcelain', '--untracked-files=normal')
+  const files = status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
+  return [stage, `Branch: ${t.branch} (${ahead ?? 'unknown'} commits)`, `Uncommitted: ${files}`,
+    // A waiting worker's worktree is named with what to do with it, under the summary.
+    ...(t.state === 'waiting for you' ? [] : [`Worktree: ${t.worktree}`])]
+}
+
+/** Host: ends a task's worker by denying its every tool call; a report after it is a late one. A slot frees. */
 async function stop($: $, t: Task, why: string) {
   // The first stop stands: a start that fails after it changes nothing.
   if (t.stopped) return
@@ -427,8 +442,23 @@ async function stop($: $, t: Task, why: string) {
   await save($, stopped)
   // A stopped waiting worker's work stays in its worktree: point the sender there, not at a redo from the base.
   const kept = t.state === 'waiting for you' && t.worktree ? `\nWorktree: ${t.worktree} (branch ${t.branch}) holds the waiting worker's work: reuse it or Discard it in the pane.` : ''
-  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...stopped, log: t.log ?? 'none' }, '').replace(/^Summary:.*$/m, s => s + kept) }).catch(() => {})
+  if (t.return) {
+    const far = await howFar($, t)
+    const text = reportMessage({ ...stopped, log: t.log ?? 'none' }, '').replace(/^Summary:.*$/m, s => s + kept).replace(/^Branch:.*$/m, () => far.join('\n'))
+    await $.session.send({ to: { sessionId: t.sender }, text }).catch(() => {})
+  }
   for (const x of await tasks($)) if (!x.host) await run($, x.id)
+  await refresh($)
+}
+
+/** Host: a stopped task's report that still came: saved and sent once, marked late. The task stays as its stop left it. */
+async function late($: $, t: Task, answer: string) {
+  if (t.late || !answer.trim()) return
+  const first = `late report, after its stop: ${t.report}`
+  const log = `${await folder($, t.id)}/report.md`
+  await $.fs.write(log, `${first}\n\n${answer}`)
+  await save($, { ...((await $.store.get(TASK + t.id)) as Task), late: true, log })
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: `${first}\n${reportMessage({ ...t, report: parseReport(answer).summary, log }, answer)}` }).catch(() => {})
   await refresh($)
 }
 
@@ -439,7 +469,7 @@ async function waits($: $) {
     const status = agents.find(a => a.id === t.agentId)?.status
     if (t.state === 'working' && status === 'waiting') await save($, { ...t, state: 'waiting for you', wait: 'permission', notified: false })
     else if (t.wait === 'permission' && t.state === 'waiting for you' && status === 'running') {
-      // The wait does not count toward the 30 minutes.
+      // The wait does not count toward the 90 minutes.
       await save($, { ...t, state: 'working', wait: undefined, notified: false, claimed: await $.clock.now() })
     }
   }
@@ -463,9 +493,9 @@ async function tick($: $) {
       const ref = deleted ? t.head : t.branch
       if (repo && ref && (await git('merge-base', '--is-ancestor', ref, t.base!)).exitCode === 0) {
         // A worktree with changes nobody committed is never forced away.
-        // The index the seed made (`?? .codegraph/`) is no change of the worker's; `normal` whatever status.showUntrackedFiles says.
+        // `normal` whatever status.showUntrackedFiles says.
         const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
-        const dirty = status.stdout.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/').join('\n')
+        const dirty = changed(status.stdout).length > 0
         // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
         const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
         const gone = list?.exitCode === 0 && !lists(list.stdout, t.worktree!)
@@ -486,7 +516,7 @@ async function tick($: $) {
         continue
       }
     }
-    if (isCode(t) && t.state === 'working' && t.host === me && t.claimed && now - t.claimed > CODE_MAX) await stop($, t, 'timed out after 30 minutes')
+    if (isCode(t) && t.state === 'working' && t.host === me && t.claimed && now - t.claimed > CODE_MAX) await stop($, t, 'timed out after 90 minutes')
     if (t.kind !== 'watch' || t.state !== 'watching' || t.host !== me) continue
     if (now - t.started > WATCH_MAX) {
       await save($, { ...t, state: 'done', report: 'expired', finished: now })
@@ -497,13 +527,13 @@ async function tick($: $) {
     await save($, { ...t, next: now + WATCH_MAX })
     const { state, status } = await look($, t)
     const at = await $.clock.now()
-    const changed = t.status !== undefined && status !== t.status
+    const moved = t.status !== undefined && status !== t.status
     // A CI run that is queued or in progress is checked every minute; elsewhere no change doubles the gap.
     const busy = t.watch === 'run' && (status === 'queued' || status === 'in_progress')
-    const every = changed || busy ? WATCH_FIRST : Math.min(WATCH_IDLE, (t.every ?? WATCH_FIRST / 2) * 2)
+    const every = moved || busy ? WATCH_FIRST : Math.min(WATCH_IDLE, (t.every ?? WATCH_FIRST / 2) * 2)
     const ended = state !== 'watching' ? { report: status, finished: at } : {}
     // An end toasts by its state; only a change along the way counts as a change to toast.
-    const changes = (t.changes ?? 0) + (changed && state === 'watching' ? 1 : 0)
+    const changes = (t.changes ?? 0) + (moved && state === 'watching' ? 1 : 0)
     const cur = (await $.store.get(TASK + t.id)) as Task
     if (cur.state !== 'watching') continue
     await save($, { ...cur, state, status, every, next: at + every, changes, ...ended })
@@ -581,11 +611,12 @@ async function startWorker($: $, t: Task) {
       const now = (await $.store.get(TASK + id)) as Task
       return stop($, { ...now, worktree: undefined, branch: undefined }, made.stderr.trim().slice(0, SUMMARY_MAX))
     }
+    await save($, { ...((await $.store.get(TASK + id)) as Task), made: true })
   }
   const rules = `${$.plugin.root}/skills/kiss-mini/references/handoff.md`
   const dir = await folder($, id)
   const b = brief(t, rules, dir, await seedFile($, t, dir))
-  // The 30 minutes start at the spawn: a slow seed is the host's time, not the worker's. A stop meanwhile stands.
+  // The 90 minutes start at the spawn: a slow seed is the host's time, not the worker's. A stop meanwhile stands.
   const seeded = (await $.store.get(TASK + id)) as Task
   if (seeded.stopped || seeded.state !== 'working') return
   await save($, { ...seeded, claimed: await $.clock.now() })
@@ -974,7 +1005,7 @@ export const register: Register = on => {
     else if (verb === 'stop' && owner && t && !ENDED.includes(t.state)) await stop($, t, 'stopped')
     else if (verb === 'answer' && owner && t?.agentId && t.state === 'waiting for you' && t.wait !== 'permission') {
       // The same worker takes the answer and goes on: a finished subagent is resumed with the message. The wait does
-      // not count toward the 30 minutes.
+      // not count toward the 90 minutes.
       await save($, { ...t, state: 'working', notified: false, report: undefined, claimed: await $.clock.now() })
       await $.session.send({ to: { agentId: t.agentId }, text: `The owner answers your question: ${text.trim()}` })
       await refresh($)
@@ -995,7 +1026,11 @@ export const register: Register = on => {
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
     // An aborted turn with no answer is no report (its host stopped): orphans() ends the task.
-    if (!t || t.stopped || (e.isAborted && !e.answer.trim())) return next(e)
+    if (!t || (e.isAborted && !e.answer.trim())) return next(e)
+    if (t.stopped) {
+      await late($, t, e.answer)
+      return next(e)
+    }
     const { state, summary } = parseReport(e.answer, t.kind)
     const log = `${await folder($, t.id)}/report.md`
     await $.fs.write(log, e.answer)
@@ -1012,9 +1047,12 @@ export const register: Register = on => {
       // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
       if (state === 'done' && fields.ahead > 0) fields.state = 'ready'
     }
-    // A stop may have landed while the report was written: it stands.
+    // A stop may have landed while the report was written: it stands, and the report is a late one.
     const fresh = (await $.store.get(TASK + t.id)) as Task
-    if (fresh.stopped) return next(e)
+    if (fresh.stopped) {
+      await late($, fresh, e.answer)
+      return next(e)
+    }
     const done: Task = { ...fresh, ...fields }
     await save($, done)
     // A slot is free: start the tasks that wait for one.

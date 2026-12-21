@@ -93,6 +93,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     excludeFolder: false,
     /** This session's own folder is deleted: a run with no cwd rejects, as the engine does (a live spike, 21 Dec). */
     ownGone: false,
+    /** Runs inside the next `git rev-list`: what lands while a report is written. */
+    onRevList: undefined as (() => void) | undefined,
     /** The time limit each `git worktree add` got. */
     addLimits: [] as (number | undefined)[],
     /** The folder each `claude --bg` started in. */
@@ -198,6 +200,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     }
     // `git rev-parse mini/x` prints the branch's whole 40-character commit id, as a real run printed it.
     if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: '2eb2a3bec534f111af6b4a868fbfe2143848cac5\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv.includes('rev-list')) w.onRevList?.()
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -1482,6 +1485,18 @@ test('a worker the engine lists as waiting shows as waiting for you, with a way 
   expect(await status($)).toContain(`${ID} code working`)
 })
 
+/** A returned hand-off whose worker has started its first turn. */
+async function started($: any, w: ReturnType<typeof world>) {
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true })
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' })
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+}
+async function ownerStop($: any, w: ReturnType<typeof world>) {
+  await $.command.run({ command: 'kiss:kiss-mini', args: `stop ${ID}` })
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent.at(-1)?.text ?? '' })
+}
+
 test('/kiss-mini stop on a working task stops its worker and marks it failed as stopped', async ($, on) => {
   const w = world(on)
   const ran: string[] = []
@@ -1501,14 +1516,98 @@ test('/kiss-mini stop on a working task stops its worker and marks it failed as 
   expect(await status($)).toContain(`${ID} code failed`)
 })
 
-test('a code task past 30 minutes is stopped as timed out', async ($, on) => {
+test('a code task past 90 minutes is stopped as timed out', async ($, on) => {
   const w = world(on)
   tools(on)
   await working($, w)
-  await w.clock.advance(29 * 60_000)
+  await w.clock.advance(89 * 60_000)
   expect(await status($)).toContain(`${ID} code working`)
   await w.clock.advance(2 * 60_000)
-  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 30 minutes`)
+  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 90 minutes`)
+})
+
+test('a stop by the limit tells the sender how far the task came: stage, branch with its commits, uncommitted files, worktree', async ($, on) => {
+  const w = world(on)
+  tools(on)
+  await started($, w)
+  w.ahead = 2
+  w.dirty = ' M calc.py\n?? notes.md\n?? .codegraph/\n'
+  await w.clock.advance(91 * 60_000)
+  const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+  expect(lines).toContain('Summary: timed out after 90 minutes')
+  const at = lines.indexOf('Last stage: worker started')
+  expect(lines.slice(at, at + 4)).toEqual(['Last stage: worker started', `Branch: mini/${ID} (2 commits)`, 'Uncommitted: calc.py, notes.md', `Worktree: ${WT}`])
+})
+
+for (const [stage, opts, broken] of [['claimed', { hang: ['worktree add'] }, false], ['worktree made', {}, true]] as const) {
+  test(`a start that throws tells the sender its last stage: ${stage}`, async ($, on) => {
+    const w = world(on, { hang: [...((opts as { hang?: string[] }).hang ?? [])] })
+    if (broken) w.spawnThrows = () => {}
+    await handoff($, w, true)
+    expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain(`Last stage: ${stage}`)
+  })
+}
+
+test('an owner\'s stop of a clean worktree says Uncommitted: none', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  await ownerStop($, w)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain('Uncommitted: none')
+})
+
+for (const [how, opts] of [['throw', { hang: ['rev-list', 'status'] }], ['exit 128', { fail: { 'rev-list': { exitCode: 128 }, status: { exitCode: 128 } } }]] as const) {
+  test(`a stop whose git calls ${how} still ends the task and says unknown for what git did not give`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await started($, w)
+    await ownerStop($, w)
+    expect(entry(w, ID)).toMatchObject({ state: 'failed', stopped: true })
+    const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+    expect(lines).toContain(`Branch: mini/${ID} (unknown commits)`)
+    expect(lines).toContain('Uncommitted: unknown')
+  })
+}
+
+test('a report after the stop is saved and sent once, marked late; the task stays failed and Discard is offered', async ($, on) => {
+  const w = world(on)
+  tools(on)
+  await started($, w)
+  await w.clock.advance(91 * 60_000)
+  const sent = w.sent.length
+  for (const turnId of ['t2', 't3']) {
+    await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: READY, durationMs: 1, isAborted: false, turnId } as never)
+  }
+  expect(w.sent.length).toBe(sent + 1)
+  const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+  expect(lines[0]).toBe('late report, after its stop: timed out after 90 minutes')
+  expect(lines).toContain('State: failed')
+  expect(lines).toContain(`Full log: /tmp/kiss-mini/${ID}/report.md`)
+  const file = w.files[`/tmp/kiss-mini/${ID}/report.md`] ?? ''
+  expect(file.split('\n')[0]).toBe('late report, after its stop: timed out after 90 minutes')
+  expect(file).toContain(READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'timed out after 90 minutes', worktree: WT, branch: `mini/${ID}` })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a stop that lands while the report is written: the report is sent as a late one', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.onRevList = () => Object.assign(entry(w, ID), { state: 'failed', report: 'stopped', stopped: true })
+  await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: READY, durationMs: 1, isAborted: false, turnId: 't2' } as never)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(w.sent.filter(s => s.text.startsWith('late report, after its stop: stopped\n')).length).toBe(1)
+})
+
+test('a stopped worker that ends with no words sends no late report', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  await ownerStop($, w)
+  const sent = w.sent.length
+  await $.turn.complete({ agentId: 'w1', reason: 'aborted', answer: ' \n', durationMs: 1, isAborted: true, turnId: 't2' } as never)
+  await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't3' } as never)
+  expect(w.sent.length).toBe(sent)
 })
 
 test('RACE: a stop that arrives while a worker tool call runs stays a stop', async ($, on) => {
@@ -1533,7 +1632,8 @@ test('RACE: an answer to a permission wait is not lost when the task changes dur
   await working($, w)
   const call = $.tool.call({ tool: 'Bash', command: 'python3 long.py', agentId: 'w1' } as never)
   await w.clock.settle()
-  await w.clock.advance(31 * 60_000)
+  w.store[`kiss-mini/task/${ID}`].claimed -= 90 * 60_000                 // a real advance of 91 minutes with a call open is slow
+  await w.clock.advance(60_000)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('failed')
   release()
   await call
@@ -1681,17 +1781,17 @@ test('ORPHAN: a host with no beat for HOST_GONE loses its worker, ready task and
 test('a stopped task with return set sends its report to the sender; a refused send is no error', async ($, on) => {
   const w = world(on, { store: { 'kiss-mini/task/a1': other('a1', 's1', { return: true, sender: 'c9', log: '/tmp/kiss-mini/a1/report.md' }) } })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.store['kiss-mini/task/a1'].state).toBe('failed')
   expect(JSON.stringify(w.sent.at(-1))).toContain('c9')
   expect(w.sent.at(-1)?.text).toContain('State: failed')
-  expect(w.sent.at(-1)?.text).toContain('timed out after 30 minutes')
+  expect(w.sent.at(-1)?.text).toContain('timed out after 90 minutes')
 })
 
 test('a stopped task with no log sends Full log: none and saves no log', async ($, on) => {
   const w = world(on, { store: { 'kiss-mini/task/a3': other('a3', 's1', { return: true, sender: 'c9' }) } })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.sent.at(-1)?.text).toContain('Full log: none')
   expect(w.store['kiss-mini/task/a3'].log).toBeUndefined()
 })
@@ -1699,16 +1799,16 @@ test('a stopped task with no log sends Full log: none and saves no log', async (
 test('a stopped task whose report send is refused still ends failed', async ($, on) => {
   const w = world(on, { delivered: false, store: { 'kiss-mini/task/a2': other('a2', 's1', { return: true, sender: 'c9' }) } })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.store['kiss-mini/task/a2'].state).toBe('failed')
 })
 
-test('TIMEOUT: an owner answer after 31 minutes of waiting does not stop the worker at once', async ($, on) => {
+test('TIMEOUT: an owner answer after 91 minutes of waiting does not stop the worker at once', async ($, on) => {
   const w = world(on)
   tools(on)
   await working($, w)
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: 'State: waiting for you\nSummary: floats too?\nBranch: none', durationMs: 1, isAborted: false, turnId: 't1' } as never)
-  await w.clock.advance(31 * 60_000)
+  await w.clock.advance(91 * 60_000)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('waiting for you')
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: `KISS-MINI answer ${ID} ${w.store[`kiss-mini/task/${ID}`].key}\nyes` } as never)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('working')
@@ -1999,14 +2099,15 @@ test('a question whose worker returns no answer ends failed: the worker returned
   expect([w.store[`kiss-mini/task/${ID}`].state, w.store[`kiss-mini/task/${ID}`].report]).toEqual(['failed', 'the worker returned no answer'])
 })
 
-test('a slow seed does not count toward the 30 minutes of a code task', async ($, on) => {
+test('a slow seed does not count toward the 90 minutes of a code task', async ($, on) => {
   const w = world(on, { indexed: true, seedMs: 20 * 60_000 })
   tools(on)
   await working($, w)
+  w.store[`kiss-mini/task/${ID}`].claimed -= 60 * 60_000                 // an hour of work, with no real advance (slow here)
   await w.clock.advance(15 * 60_000)
   expect(await status($)).toContain(`${ID} code working`)
   await w.clock.advance(16 * 60_000)
-  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 30 minutes`)
+  expect(await status($)).toContain(`${ID} code failed: fix add so it returns the sum - timed out after 90 minutes`)
 })
 
 test('a merged task whose worktree holds only the new .codegraph/ index ends done, its worktree goes and its sender gets the merged message', async ($, on) => {
@@ -2293,7 +2394,7 @@ test('WAITING (interrupt): its host session ends, orphans stops it, and its work
   await ui.unmount()
 })
 
-test('WAITING (interrupt): a working task stopped the same way sends no Worktree line', async ($, on) => {
+test('WAITING (interrupt): a working task stopped the same way names its worktree, with no line of a waiting worker', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true })
@@ -2306,7 +2407,8 @@ test('WAITING (interrupt): a working task stopped the same way sends no Worktree
   const msg = w.sent.at(-1)?.text ?? ''
   expect(entry(w, ID).state).toBe('failed')
   expect(msg).toContain('Summary: its host session ended')
-  expect(msg).not.toContain('Worktree:')
+  expect(msg.split('\n')).toContain(`Worktree: ${WT}`)
+  expect(msg).not.toContain("waiting worker's work")
 })
 
 test('WAITING (failure after the first write): a report message the sender cannot take still leaves the worktree and branch', async ($, on) => {
