@@ -122,7 +122,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    W <the HEAD at the last stop, or BASE at the first>..HEAD`, read its caller lines, and send the implementer the lines that
    are not namesakes, with the path of the whole output (never the whole list). For each file it names as not covered
    (its language), read the diff's removed and re-signed functions in that file by hand, and list them in the Triage part. Open tickets and no
-   BLOCKED: `tickets.py continue R` (it names at most 3 open tickets, 2 in a run of more than 8; its clock is prompt.py's) → send it to the SAME implementer (after a risky ticket,
+   BLOCKED: `tickets.py continue R` (it names at most 3 open tickets, up to the first risky one, 2 in a run of more than 8; its clock is prompt.py's) → send it to the SAME implementer (after a risky ticket,
    step 6's `--review` message goes instead). When it stopped on a held check and the solo reviewer still runs, send
    nothing; when that reviewer stops, send "product free" with the next continue. Before each continue, fix
    round and recheck, run `metrics.py R --context` (Claude Code): an agent it marks gets the handoff of

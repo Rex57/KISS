@@ -4,7 +4,8 @@
   python3 -I metrics.py R              one line: the token part of the metrics line; with the transcripts gone, the
                                        CodeGraph share (v2) from R/calls.jsonl; with neither, a refusal that names R
   python3 -I metrics.py R --context    one line per subagent: its role, its id and its context now (the last
-                                       request's input, cache-write and cache-read tokens), marked past the bound
+                                       request's input, cache-write and cache-read tokens), marked from 90% of
+                                       the bound
   python3 -I metrics.py R --record "<the controller's Metrics line>"   print the full line (the controller's part,
                                        then the token part) and write it as `- <run>: <line>` into metrics.md in
                                        the folder that holds R (a second record of a run replaces its line);
@@ -62,7 +63,7 @@ ARITH = re.compile(r"\$?\(\(.*?\)\)")
 LEAD = {"rtk", "do", "then", "else", "time", "xargs", "env", "sudo", "command", "nice", "exec"}   # words before the command itself
 NA = "tokens: not available on this agent"
 RUN = re.compile(r"/runs/([\w.-]+)")   # a run folder's name in a path
-BOUND = 350_000   # context tokens; past it, the controller starts a new agent at the next round boundary
+BOUND = 350_000   # context tokens; from 90% of it (D17), the controller starts a new agent at the next round boundary
 
 
 def config():
@@ -613,8 +614,8 @@ def context(R):
             u = m.get("usage") or {}
         n = u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0)
         agent = os.path.basename(f)[len("agent-"):-len(".jsonl")]
-        lines.append(f"{r.rstrip('s')} {agent}: context {n}" + (f"; past {BOUND // 1000}k: start a new one at this boundary"
-                                                                    if n > BOUND else ""))
+        lines.append(f"{r.rstrip('s')} {agent}: context {n}" + (f"; near or past {BOUND // 1000}k: start a new one at this boundary"
+                                                                    if n * 10 >= BOUND * 9 else ""))
     return "\n".join(lines)
 
 
@@ -847,17 +848,21 @@ def selftest():
             user(f"You are the implementer. R = {R}"), said("m6", 1, 1, 0, 399_999), said("m7", 1, 1, 1000, 349_999)],
             "kiss:kiss-implementer", "c-3")
         put(os.path.join(S, "subagents", "agent-a6.jsonl"), [
-            user(f"You are the reviewer of {R}"), said("m8", 1, 1, 0, 500_000), said("m9", 1, 2, 998, 348_000)],
+            user(f"You are the reviewer of {R}"), said("m8", 1, 1, 0, 500_000), said("m9", 1, 2, 998, 313_999)],
             "kiss:kiss-reviewer", "c-4")
-        # a1's last request 5 + 0 + 3000; a2's 100 + 1000 + 2000; a5's 351,000 is past the bound; a6's 349,000 is
-        # not, though its earlier request was larger
+        # a1's last request 5 + 0 + 3000; a2's 100 + 1000 + 2000; a5's 351,000 is past the bound; a6's 314,999 is
+        # under 90% of it (D17), though its earlier request was larger
         assert context(R).splitlines() == [
             "implementer a1: context 3005", "reviewer a2: context 3100",
-            "implementer a5: context 351000; past 350k: start a new one at this boundary",
-            "reviewer a6: context 349000"], context(R)
+            "implementer a5: context 351000; near or past 350k: start a new one at this boundary",
+            "reviewer a6: context 314999"], context(R)
+        for n in (315_000, 349_784):                                        # D17: marked from 90% of the bound
+            put(os.path.join(S, "subagents", "agent-a6.jsonl"), [user(f"You are the reviewer of {R}"), said("m9", 1, 2, 998, n - 1000)],
+                "kiss:kiss-reviewer", "c-4")
+            assert context(R).splitlines()[-1] == f"reviewer a6: context {n}; near or past 350k: start a new one at this boundary", context(R)
         global BOUND
         BOUND, keep = 3_000, BOUND                                          # the mark's number is the bound's
-        assert context(R).splitlines()[1] == "reviewer a2: context 3100; past 3k: start a new one at this boundary", context(R)
+        assert context(R).splitlines()[1] == "reviewer a2: context 3100; near or past 3k: start a new one at this boundary", context(R)
         BOUND = keep
         S4 = os.path.join(C, "projects", "-x", "s4")                       # the run resumed in a second session (D16)
         put(S4 + ".jsonl", [said("f", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py fix "{R}" ROUND=1 ELAPSED=9'), agent])])

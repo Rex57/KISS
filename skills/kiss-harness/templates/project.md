@@ -12,7 +12,7 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   mod's tests), and the command for each.
 - Smoke check (one fast end-to-end test, run before any new work): `<command>`.
 - The full check (the controller runs it at the close, at the head that merges): `<command>`.
-- Full check time: <n> minutes (how long the full check runs; the run's time budget adds it once).
+- Full check time: <n> minutes (how long the full check runs; the run's time budget adds it three times: the close and two fix rounds).
 - Flake check: `<command> x <n>` (the tests to run n times in a row in the background beside the final review, when
   the run's tests add a time value; a failure, or a time bound under 2 times the slowest time seen of the event it bounds, is a fix).
 - Shared test resources: what the tests and the full check start (a database, a server, the app), its memory or
