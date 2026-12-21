@@ -10,7 +10,7 @@ Run lines; with no `Remote proof:` line, nothing on this page holds.
 - `Remote pushes: ask` (or no line): one yes of the owner per run, at the tickets gate. `standing yes for
   <host>/<owner/name> <branch pattern>` (for example `github.com/me/app kiss-ci/*`; `local` is the host of a path): no ask while
   origin is that repo; a repo that moved to another host, owner or name asks again, and so does one on github.com while `gh`
-  gives no answer (GitHub sends a push on to a new owner). The main branch, a tag
+  gives no answer (GitHub sends a push on to a new owner). An ssh alias counts as its real host (`ssh -G`): name that one. The main branch, a tag
   and a release always ask, whatever this line says.
 
 ## The offer (once, before the first run)
