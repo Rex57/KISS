@@ -580,13 +580,13 @@ async function settle($: $) {
   }
 }
 
-/** Host: the branch that holds `ref`: the task's base, or, when that branch is deleted (a stacked task's), each branch that is
- * no mini branch; undefined when none does or git does not say. */
+/** Host: the branch that holds `ref`: the task's base, or, when that branch is deleted or is another task's (a stacked task: a
+ * merge keeps the branch it merged), each branch that is no mini branch; undefined when none does or git does not say. */
 async function mergedInto($: $, repo: string, ref: string, base: string) {
   const git = (...args: string[]) => $.process.run(['git', '-C', repo, ...args])
   const inBase = await git('merge-base', '--is-ancestor', ref, base)
   if (inBase.exitCode === 0) return base
-  if (inBase.exitCode === 1 || !branchDeleted(await git('branch', '--list', base))) return undefined
+  if (inBase.exitCode === 1 ? !base.startsWith('mini/') : !branchDeleted(await git('branch', '--list', base))) return undefined
   const holders = await git('for-each-ref', '--contains', ref, '--format=%(refname:lstrip=2)', 'refs/heads')
   // A git that fails prints no branch.
   return holders.stdout.split('\n').filter(b => b && !b.startsWith('mini/')).join(', ') || undefined

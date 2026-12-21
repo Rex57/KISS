@@ -3106,3 +3106,22 @@ test('a task whose base branch is deleted before its worker reports ends done on
   expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
   expect(toSender(w).at(-1)).toContain('merged into main')
 })
+
+// Fix round t6, F2: a merge keeps the task's branch, so a stacked task's base is normally still there after both are merged.
+for (const [name, merged, holders, state, into] of [
+  ['holds it', true, 'main\n', 'done', 'mini/one'],
+  ['does not, and main does', false, `main\nmini/${ID}\n`, 'done', 'main'],
+  ['does not, and only mini branches do', false, `mini/${ID}\nmini/two\n`, 'ready', undefined],
+] as const) {
+  test(`a ready task stacked on another task's branch that is still there: the base ${name}: ${state}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true)
+    entry(w, ID).base = 'mini/one'
+    w.merged = merged
+    w.holders = holders
+    await w.clock.advance(60_000)
+    expect(git(w)).toContain(`git -C /repo merge-base --is-ancestor mini/${ID} mini/one`)
+    expect(entry(w, ID).state).toBe(state)
+    expect(toSender(w).filter(m => m.includes('merged into')).map(m => /merged into ([^;]*);/.exec(m)?.[1])).toEqual(into ? [into] : [])
+  })
+}
