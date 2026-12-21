@@ -100,6 +100,7 @@ python3 -I skills/kiss-docs/scripts/cite.py . docs/reference/settings.md
 ## What "all" means before a release
 
 The update skill's test step lists: every `--selftest`, `claude plugin validate .`, `claude plugin test .`, and the leak scan, `python3 -I tools/leak_scan.py` (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37). Add the type check and the docs gate to that list (inferred: the type check guards the mod, and the housekeeping skill says to add the gate to the suite, skills/kiss-housekeeping/SKILL.md:85). The version in the four manifests and the tag belong to [release.md](release.md).
+
 ## What no test covers
 
 | Gap | Mark |
