@@ -796,6 +796,11 @@ def selftest():
         assert json.load(open(path))["WAITS"] == [], "a start with no record"
     assert ("You build the open tickets in" in out and "at most 3 open tickets per turn" in out
             and "end your turn with one line that names the tickets you built and the next open one" in out), "D2: batches of 3"
+    # run 17 D4: the mod's rule on a question's git (register.tsx) stands in the worker's rules page in the same words
+    with open(os.path.join(ROOT, "mods", "kiss-mini", "register.tsx")) as f:
+        reads = ", ".join(re.findall(r"'([^']+)'", re.search(r"^const GIT_READS = \[(.*)\]$", f.read(), re.M).group(1)))
+    with open(os.path.join(ROOT, "skills", "kiss-mini", "references", "handoff.md")) as f:
+        assert f.read().count(f"a question runs only these git commands: {reads}\n") == 1, reads
     print("prompt selftest ok")
 
 

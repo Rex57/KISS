@@ -133,6 +133,10 @@ function delivers(raw: string) {
 // D1, D2: a code or bug worker writes only in its worktree; outside it, git only reads.
 const ONLY_WORKTREE = 'kiss-mini: a worker writes only in its worktree'
 const GIT_READS = ['status', 'log', 'diff', 'show', 'rev-parse', 'rev-list', 'ls-files', 'cat-file', 'blame', 'grep', 'merge-base', 'describe']
+/** The rule on a question's git, in the same words in its brief, its denial and handoff.md. */
+const QUESTION_GIT = `a question runs only these git commands: ${GIT_READS.join(', ')}`
+// A command whose words are text or names: `git` among them runs nothing (grep -rn git src).
+const TAKES_WORDS = /(?:^|\/)(?:[ef]?grep|rg|ag|ack|echo|printf|ls|cat|head|tail|wc|which|type|man|codegraph)$/
 const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 /** macOS's `/private/var|tmp` spelling (git's) read as `/var|tmp`. */
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
@@ -196,7 +200,7 @@ function gitOutside(command: string, dir: string | undefined, wt: string | undef
         const c = seg.findIndex((a, k) => k > i && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a))
         if (c > 0 && gitOutside(seg[c + 1] ?? '', dir, wt, { ...env })) return true
       } else if (w === 'eval' && gitOutside(seg.slice(i + 1).join(' '), dir, wt, { ...env })) return true
-      else if (w === 'git' || w.endsWith('/git')) {
+      else if ((w === 'git' || w.endsWith('/git')) && !seg.slice(0, i).some(a => TAKES_WORDS.test(a))) {
         const folders = Object.keys(env).map(k => env[k])
         let here = dir
         let sub: string | undefined
@@ -228,12 +232,12 @@ function gitOutside(command: string, dir: string | undefined, wt: string | undef
   }
   return false
 }
-/** Whether a worker's tool call writes outside its worktree `wt`; with no `wt` known, every write does. A Bash command
+/** Whether a worker's tool call writes outside its worktree `wt`; with no `wt` known, every write does. A Bash or Monitor command
  * starts in the host's folder, unknown here: only the mod's cd before it puts it in the worktree. */
 function writesOutside(e: Record<string, unknown>, worktree?: string): boolean {
   const wt = worktree === undefined ? undefined : resolve('/', worktree)
   if (FILE_TOOLS.includes(String(e.tool))) return !inside(resolve(wt, String(e.file_path ?? e.notebook_path ?? '')), wt)
-  return String(e.tool) === 'Bash' && gitOutside(String(e.command ?? ''), undefined, wt)
+  return ['Bash', 'Monitor'].includes(String(e.tool)) && gitOutside(String(e.command ?? ''), undefined, wt)
 }
 // A GitHub tool of an MCP server that writes (a pull request, a merge, a push).
 const GITHUB_WRITES = /^mcp__.*github.*__.*(?:create|merge|update|push|delete)/i
@@ -258,6 +262,7 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
     : [`Checkout: ${t.cwd} (read only)    Task folder: ${dir}`]),
   // The folder by its field's name: the path is on the line above, and a second copy would cost the task text its length.
   `Bash: ${bashPrefix(t, isCode(t) ? "'<Worktree>'" : "'<Checkout>'")}<command>`,
+  ...(isCode(t) ? [] : [`Git: ${QUESTION_GIT}`]),
   // $PWD is W: the worker starts in its worktree (a question: its checkout); after a cd into the Checkout, -p "$PWD"
   // would query the base branch's index. Two full paths here would cost the task text 150 characters.
   ...(seed ? ['CodeGraph (never cd first): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder'] : [])]
@@ -445,6 +450,18 @@ async function uncommitted($: $, t: Task) {
   return status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
 }
 
+/** What a delivered task's worktree holds, asked right before its remove: `git worktree remove --force` deletes any file in it.
+ * Uncommitted and unknown keep it; gone: a list that worked, in `repo`, no longer names it. */
+async function heldBy($: $, repo: string, wt: string): Promise<'clean' | 'uncommitted' | 'unknown' | 'gone'> {
+  // `normal` whatever status.showUntrackedFiles says.
+  const status = await gitOut($, wt, ['status', '--porcelain', '--untracked-files=normal'])
+  if (status !== undefined) return changed(status).length > 0 ? 'uncommitted' : 'clean'
+  const list = await gitOut($, repo, ['worktree', 'list', '--porcelain'])
+  return list !== undefined && !lists(list, wt) ? 'gone' : 'unknown'
+}
+/** Why and where a delivered task's worktree stays. */
+const keptWords = (held: 'uncommitted' | 'unknown', wt: string) => `worktree kept, ${held === 'unknown' ? 'git could not read it' : 'it has uncommitted changes'}: ${wt}`
+
 /** Host: how far a task came, as lines for its stop's message; "unknown" for what git does not give. */
 async function howFar($: $, t: Task) {
   const stage = `Last stage: ${t.agentId ? 'worker started' : t.made ? 'worktree made' : 'claimed'}`
@@ -612,27 +629,19 @@ async function tick($: $) {
       const ref = deleted ? t.head : t.branch
       const into = repo && ref ? await mergedInto($, repo, ref, t.base!) : undefined
       if (into) {
-        // A worktree with changes nobody committed is never forced away.
-        // `normal` whatever status.showUntrackedFiles says.
-        const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
-        const dirty = changed(status.stdout).length > 0
-        // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
-        const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
-        const gone = list?.exitCode === 0 && !lists(list.stdout, t.worktree!)
-        // A remove that fails keeps the worktree's path on the task, so Discard still offers it.
-        let removed = false
-        if (dirty) $.ui.toast(`kiss-mini ${t.id}: merged; worktree kept, it has uncommitted changes: ${t.worktree}`)
-        else {
-          const sha = deleted ? t.head : (await git('rev-parse', t.branch)).stdout.trim()
-          removed = !gone && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
-          // The owner and the sender learn who removed the worktree, and where the branch stands.
-          const said = deleted
-            ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${removed ? '; its worktree is removed' : ''}`
-            : `kiss-mini ${t.id}: merged into ${into}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
-          $.ui.toast(said)
-          if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
-        }
-        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(removed || gone ? { worktree: undefined } : {}) })
+        const sha = deleted ? t.head : (await git('rev-parse', t.branch)).stdout.trim()
+        // A worktree with changes nobody committed, or that git cannot read, is never forced away; one whose remove fails
+        // keeps its path on the task too, so Discard still offers it.
+        const held = await heldBy($, repo!, t.worktree)
+        const removed = held === 'clean' && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
+        // The owner and the sender learn what became of the worktree, and where the branch stands.
+        const end = removed ? '; its worktree is removed' : held === 'uncommitted' || held === 'unknown' ? `; ${keptWords(held, t.worktree)}` : ''
+        const said = deleted
+          ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${end}`
+          : `kiss-mini ${t.id}: merged into ${into}${end}; branch ${t.branch} at ${sha}`
+        $.ui.toast(said)
+        if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
+        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(removed || held === 'gone' ? { worktree: undefined } : {}) })
         continue
       }
     }
@@ -903,9 +912,12 @@ async function deliverOnce($: $, id: string, how: Delivery) {
       }
     }
     if (r.exitCode !== 0) return failed(`${how === 'pr' && pushed ? 'pushed; draft PR failed: ' : ''}${[r.stdout, r.stderr].map(x => x.trim()).filter(Boolean).join('\n')}`)
-    // The delivered work is the branch (or, for a discard, nothing): the worktree goes, whatever it holds. A worktree
-    // git no longer lists (its folder deleted, then pruned) is gone too; only a list that worked says so.
-    if (t.worktree) {
+    // A discard's worktree goes, whatever it holds; a delivered branch's goes only when nothing in it is lost.
+    const held = t.worktree && how !== 'discard' ? await heldBy($, t.cwd, t.worktree) : 'clean'
+    if (held === 'uncommitted' || held === 'unknown') $.ui.toast(`kiss-mini ${id}: ${how} done; ${keptWords(held, t.worktree!)}`)
+    else if (held === 'gone') left = { ...left, worktree: undefined }
+    else if (t.worktree) {
+      // A worktree git no longer lists (its folder deleted, then pruned) is gone too; only a list that worked says so.
       const removed = await git('worktree', 'remove', '--force', t.worktree)
       const list = removed.exitCode === 0 ? removed : await git('worktree', 'list', '--porcelain')
       const listed = lists(list.stdout, t.worktree)
@@ -1086,9 +1098,9 @@ export const register: Register = on => {
     // Monitor's shell command would start in the host's folder, past the cd below and the worktree guard.
     if (t && isCode(t) && String(e.tool) === 'Monitor') return { deny: 'kiss-mini: a code worker runs shell commands only with Bash, in its worktree. Use Bash.' }
     // A question reads the owner's own working tree: it writes no file there, and its commands leave no caches.
-    // shortcut: read-only by rule; only Edit, Write and NotebookEdit are denied and the Python and pytest caches are
-    // off, so a Bash command (cargo test, pytest --cov, sed -i, git stash) can still write in the checkout; upgrade:
-    // deny write verbs in Bash, or run the question in a copy of the working tree.
+    // shortcut: read-only by rule; only Edit, Write, NotebookEdit and git writes (the guard below) are denied and the
+    // Python and pytest caches are off, so a Bash command (cargo test, pytest --cov, sed -i) can still write in the
+    // checkout; upgrade: deny write verbs in Bash, or run the question in a copy of the working tree.
     if (t?.kind === 'question' && FILE_TOOLS.includes(String(e.tool))) {
       return { deny: 'kiss-mini: a question changes no file. Answer from what you read.' }
     }
@@ -1169,16 +1181,18 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Host: a code or bug worker's git writes and file writes stay in its worktree; its git reads may look outside. It
+  // Host: a code or bug worker's git writes and file writes stay in its worktree; its git reads may look outside. A
+  // question has no worktree, so each git write is outside, in Bash and in Monitor's shell command. It
   // runs before the push guard, so a command that does both gets one deny that names both rules.
   // shortcut: symlinks are not followed; Bash writes other than git (sed -i, >), git run by a script, xargs or env -C,
   // and a git output path other than --output (format-patch -o) are not caught; a cd in eval text does not carry to
   // the commands after it, and one in a subshell does; upgrade: run the worker in a sandbox that allows writes only in
   // its worktree.
-  on('tool.call', { tool: ['Bash', 'Edit', 'Write', 'NotebookEdit'] }, async ($, e, next) => {
+  on('tool.call', { tool: ['Bash', 'Monitor', 'Edit', 'Write', 'NotebookEdit'] }, async ($, e, next) => {
     const a = e as unknown as Record<string, unknown>
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
+    if (t?.kind === 'question' && gitOutside(String(a.command ?? ''), undefined, undefined)) return { deny: `kiss-mini: ${QUESTION_GIT}. Answer from what you read.` }
     if (!t || !isCode(t) || !writesOutside(a, t.worktree)) return next(e)
     const alsoDelivers = String(e.tool) === 'Bash' && delivers(String(a.command))
     return { deny: `${ONLY_WORKTREE}${alsoDelivers ? ", and only the owner's press in the /kiss-mini pane pushes, merges or opens a pull request" : ''}. Commit on your branch and report.` }

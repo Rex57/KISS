@@ -2088,13 +2088,72 @@ test('a question may not write a file, and its commands leave no Python or pytes
   expect(JSON.stringify(r)).toContain('changes no file')
   expect(JSON.stringify(r)).not.toContain('only in its worktree')
   await $.tool.call({ tool: 'Bash', command: 'pytest -q', agentId: 'w1' } as never)
-  // The worktree guard leaves a question alone: its command runs in its checkout.
-  await $.tool.call({ tool: 'Bash', command: 'git -C /repo commit -m x', agentId: 'w1' } as never)
+  // A git read in its checkout runs (its git writes: the tests on ONLY_READS).
+  await $.tool.call({ tool: 'Bash', command: 'git -C /repo log', agentId: 'w1' } as never)
   const quiet = `export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"; cd '/repo' && `
   // The brief names the whole prefix; a command that holds it is left as it is.
   expect(w.spawned[0]?.prompt).toContain(`\nBash: ${quiet.replace("'/repo'", "'<Checkout>'")}<command>\n`)
   await $.tool.call({ tool: 'Bash', command: `${quiet}ls`, agentId: 'w1' } as never)
-  expect(ran).toEqual([`${quiet}pytest -q`, `${quiet}git -C /repo commit -m x`, `${quiet}ls`])
+  expect(ran).toEqual([`${quiet}pytest -q`, `${quiet}git -C /repo log`, `${quiet}ls`])
+})
+
+// D4, D12: a question's git only reads. The words are in its brief, its denial and the worker's rules page.
+const ONLY_READS = 'a question runs only these git commands: status, log, diff, show, rev-parse, rev-list, ls-files, cat-file, blame, grep, merge-base, describe'
+/** A working question whose worker is w1, and each command that reached beneath the mod without the mod's prefix. */
+async function asking($: any, on: On) {
+  const w = world(on)
+  const ran: string[] = []
+  const quiet = `export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"; cd '/repo' && `
+  on('tool.call', ($, e) => (ran.push(String((e as { command?: string }).command).replace(quiet, '')), { result: {}, text: 'ok' }) as never)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'kiss:kiss-mini', args: 'ask does it hold?' } as never)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  return { w, ran }
+}
+
+test('a question worker\'s git command that is no read is denied, also behind a cd, in bash -c and with -C; the denial names what it may run', async ($, on) => {
+  const { ran } = await asking($, on)
+  for (const verb of ['stash', 'checkout main', 'commit -m x', 'reset --hard', 'branch -D x']) {
+    for (const command of [`git ${verb}`, `cd /repo/sub && git ${verb}`, `bash -c "git ${verb}"`, `git -C /repo ${verb}`, `grep -q x a || git ${verb}`, `ls | xargs git ${verb}`]) {
+      expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY_READS)
+    }
+  }
+  for (const command of ['git push origin x', 'git worktree remove /repo/x', 'git diff --output=/repo/x', 'git add a.py']) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY_READS)
+  }
+  // Monitor runs a shell command too.
+  expect(JSON.stringify(await call($, 'Monitor', { description: 'watch', command: 'git stash' }))).toContain(ONLY_READS)
+  expect(ran).toEqual([])
+})
+
+test('a question worker\'s git reads, its commands with no git and those that only name git run as before', async ($, on) => {
+  const { ran } = await asking($, on)
+  const allowed = ['git status', 'git log -3', 'git diff main', 'git show HEAD', 'git blame a.py', 'git -C /repo log', 'cd /repo/sub && git log', 'bash -c "git log"',
+    'pytest -q', 'ls -la', 'git --version', 'rg -n "git stash" src', 'grep -rn git src', 'if rg git docs; then ls .git hooks; fi', 'echo git stash', 'codegraph explore -p "$PWD" git stash']
+  for (const command of allowed) await call($, 'Bash', { command })
+  await call($, 'Monitor', { description: 'watch', command: 'tail -f build.log' })
+  expect(ran).toEqual([...allowed, 'tail -f build.log'])
+})
+
+test('an error inside the guard denies a question worker\'s git write; its git read still runs', async ($, on) => {
+  const { w, ran } = await asking($, on)
+  w.storeDown = true
+  for (const command of ['git stash', 'git -C /repo commit -m x', 'cd /repo && git checkout main']) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain('its guard failed')
+  }
+  expect(JSON.stringify(await call($, 'Monitor', { description: 'watch', command: 'git stash' }))).toContain('its guard failed')
+  await call($, 'Bash', { command: 'git log' })
+  expect(ran).toEqual(['git log'])
+})
+
+// A mod test can read no file: prompt.py's selftest compares these words with the worker's rules page (handoff.md).
+test('a question\'s brief, asked by the owner or handed off, names the git commands it may run', async ($, on) => {
+  const { w } = await asking($, on)
+  expect(w.spawned[0]?.prompt).toContain(`\nGit: ${ONLY_READS}\n`)
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'question', title: 'why', brief: 'Summary: why?' } as never)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent.at(-1)?.text ?? '' } as never)
+  expect(w.spawned[1]?.prompt).toContain(`\nGit: ${ONLY_READS}\n`)
 })
 
 test('a ready task with no commit is not taken as merged', async ($, on) => {
@@ -2118,6 +2177,86 @@ test('a merged task whose worktree has uncommitted changes ends done and keeps t
   expect(git(w).some(line => line.includes('worktree remove'))).toBe(false)
   expect(w.toasts.at(-1)).toContain(`uncommitted changes: ${WT}`)
 })
+
+// D2, D3: a delivered task's worktree goes only when git says it is clean. `git -C <wt> status --porcelain --untracked-files=normal` with
+// a damaged index, and `git worktree list --porcelain` beside it, as real git 2 answers them: exit 128, no output, and still listed.
+const BAD_INDEX = { stderr: `fatal: /repo/.git/worktrees/mini-${ID}/index: index file smaller than expected\n`, exitCode: 128 }
+const LISTED = `worktree /repo\nHEAD daa948e4769c15cc7c625e7959849608dc2b90b9\nbranch refs/heads/main\n\nworktree ${WT}\nHEAD daa948e4769c15cc7c625e7959849608dc2b90b9\nbranch refs/heads/mini/${ID}\n\n`
+const removed = (w: ReturnType<typeof world>) => git(w).some(l => l.includes('worktree remove'))
+
+for (const [name, fails, hangs] of [
+  ['fails while git still lists it', { 'status --porcelain': BAD_INDEX }, []],
+  ['fails, and so does the worktree list', { 'status --porcelain': BAD_INDEX, 'worktree list': { stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 } }, []],
+  ['times out while git still lists it', {}, ['status --porcelain']],
+] as [string, NonNullable<Opts['fail']>, string[]][]) {
+  test(`a merged task whose git status ${name} ends done and keeps its worktree; the toast and the message say why and where`, async ($, on) => {
+    const fail: NonNullable<Opts['fail']> = {}
+    const hang: string[] = []
+    const w = world(on, { fail, hang })
+    await handoff($, w, true)
+    const before = w.sent.length
+    w.worktrees = LISTED
+    Object.assign(fail, fails)
+    hang.push(...hangs)
+    w.merged = true
+    await w.clock.advance(60_000)
+    expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', WT])
+    expect(removed(w)).toBe(false)
+    const said = `kiss-mini ${ID}: merged into kiss-run; worktree kept, git could not read it: ${WT}; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5`
+    expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([said])
+    expect(w.sent.slice(before)).toEqual([{ to: 's1', text: said }])
+  })
+}
+
+test('a merged task whose git status fails and that a working worktree list no longer names forgets its worktree', async ($, on) => {
+  const fail: NonNullable<Opts['fail']> = {}
+  const w = world(on, { fail })
+  await handoff($, w, false)
+  fail['status --porcelain'] = BAD_INDEX
+  w.merged = true
+  await w.clock.advance(60_000)
+  expect([entry(w, ID).state, entry(w, ID).worktree, removed(w)]).toEqual(['done', undefined, false])
+})
+
+const PRESS = { merge: `merge --no-edit mini/${ID}`, push: `push -u origin mini/${ID}`, pr: `push -u origin mini/${ID}` }
+for (const how of ['merge', 'push', 'pr'] as const) {
+  for (const [name, dirty, why] of [['an uncommitted file', '?? notes.txt\n', 'it has uncommitted changes'], ['a git status that fails', '', 'git could not read it']] as const) {
+    test(`a press on ${how} with ${name} in the worktree delivers and keeps the worktree; Discard then removes it`, async ($, on) => {
+      const fail: NonNullable<Opts['fail']> = {}
+      const w = world(on, { fail })
+      await ready($, w)
+      w.dirty = dirty
+      w.worktrees = LISTED
+      if (!dirty) fail['status --porcelain'] = BAD_INDEX
+      const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+      await ui.press({ key: `${how}-${ID}` })
+      expect(git(w)).toContain(`git -C /repo ${PRESS[how]}`)
+      expect(w.runs.some(argv => argv[0] === 'gh')).toBe(how === 'pr')
+      expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree, removed(w)]).toEqual(['done', how, WT, false])
+      expect(w.toasts.filter(t => t.includes('worktree kept'))).toEqual([`kiss-mini ${ID}: ${how} done; worktree kept, ${why}: ${WT}`])
+      // The task is still there to Discard, which removes the worktree whatever it holds.
+      await ui.press({ key: `discard-${ID}` })
+      expect(git(w).slice(-2)).toEqual([`git -C /repo worktree remove --force ${WT}`, `git -C /repo branch -D mini/${ID}`])
+      expect([entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['discard', undefined])
+      await ui.unmount()
+    })
+  }
+  for (const [name, dirty] of [['a clean worktree', ''], ['only the CodeGraph index in the worktree', '?? .codegraph/\n']] as const) {
+    test(`a press on ${how} with ${name} removes it, after a look between the delivery and the remove`, async ($, on) => {
+      const w = world(on)
+      await ready($, w)
+      w.dirty = dirty
+      const before = git(w).length
+      const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+      await ui.press({ key: `${how}-${ID}` })
+      const ran = git(w).slice(before)
+      expect(ran.slice(-3)).toEqual([`git -C /repo ${PRESS[how]}`, `git -C ${WT} status --porcelain --untracked-files=normal`, `git -C /repo worktree remove --force ${WT}`])
+      expect([entry(w, ID).state, entry(w, ID).worktree]).toEqual(['done', undefined])
+      expect(w.toasts.some(t => t.includes('worktree kept'))).toBe(false)
+      await ui.unmount()
+    })
+  }
+}
 
 test('the live host takes over a ready task of a gone host, so its merge is seen', async ($, on) => {
   const t = { id: 'r1', kind: 'code', title: 'r', sender: 's0', cwd: '/repo', state: 'ready', started: NOW, host: 'gone', agentId: 'x', base: 'main', branch: 'mini/r1', worktree: '/tmp/r1', ahead: 1 }
