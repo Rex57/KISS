@@ -163,11 +163,13 @@ function shellText(command: string, body?: 'runs' | 'expands'): string {
       const h = heredocs.shift()!
       const lines = command.slice(i).split('\n')
       const n = lines.findIndex(l => (h.tabs ? l.replace(/^\t+/, '') : l) === h.name)
-      const body = lines.slice(0, n < 0 ? lines.length : n).map(l => `${l}\n`).join('')
+      // No line ends it: its name was not read as the shell reads it, so all the rest may be commands, whatever quotes it holds.
+      if (n < 0) return out + command.slice(i).replace(/['"`]/g, ' ')
+      const body = lines.slice(0, n).map(l => `${l}\n`).join('')
       if (h.expands) out += shellText(body, 'expands')
       if (h.runs) out += shellText(body, 'runs')
-      out += lines[n] ?? ''
-      i += body.length + (lines[n]?.length ?? 0)
+      out += lines[n]!
+      i += body.length + lines[n]!.length
     }
     if (piece !== '\\\n') wordStart = starts
     if (before !== kept()) out += before ? '\n' : piece

@@ -681,12 +681,14 @@ test('a shell comment and a heredoc body hide no git command after them, and a g
     'cat <<EOF\n$(git push)\nEOF', 'cat <<EOF\n`git push`\nEOF', "cat <<-EOF\n\tit's '$(git push)' \"\n\tEOF", 'cat <<EOF\n${x:-$(ls; git push)}\nEOF',
     'cat <<EOF\n$(( $(git push) ))\nEOF', 'cat <<EOF\n$(echo ")"; git push)\nEOF', 'cat <<EOF\n$(ls # it\'s\ngit push)\nEOF', 'git commit -m "$(cat <<EOF\n$(git push)\nEOF\n)"',
     "bash <<EOF\necho '$(git push)'\nEOF", "bash -c 'cat <<EOF\n$(git push)\nEOF'", 'cat <<EOF\n$(date) it\'s "\nEOF\ngit push # don\'t "',
+    // No line ends the body (a name only partly quoted is read in part): the rest is read as commands.
+    'cat <<E"OF"\nx\nEOF\ngit push', 'cat <<"E"OF\nx\nEOF\ngit push', 'cat <<E"OF"\nit\'s\nEOF\ngit push # don\'t', 'cat <<EOF\nx\n\ngit push',
     "bash<<'EOF'\ngit push\nEOF", 'sh<<EOF\ngit push\nEOF',
     'bash <<EOF\n# don\'t\ngit push\n# it\'s\nEOF', 'bash x.sh <<EOF\nit\'s\nEOF\ngit push # don\'t', "bash x.sh <<EOF\nit's\nEOF\ngit push; echo 'x'"]) {
     expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain('press in the /kiss-mini pane')
   }
   for (const command of ['# don\'t lose it\ngit stash\n# it\'s done', 'cat <<EOF\nit\'s\nEOF\ngit stash # don\'t', "bash -c '# \"\ngit stash\n# \"'",
-    'eval "# don\'t\ngit stash\n# it\'s"', "bash<<'EOF'\ngit -C /repo stash\nEOF", 'cat <<EOF\n$(git -C /repo stash)\nEOF', 'cat <<EOF\n`git -C /repo stash`\nEOF', '# see <<EOF\ngit stash\nEOF']) {
+    'eval "# don\'t\ngit stash\n# it\'s"', "bash<<'EOF'\ngit -C /repo stash\nEOF", 'cat <<E"OF"\nx\nEOF\ngit -C /repo stash', 'cat <<EOF\n$(git -C /repo stash)\nEOF', 'cat <<EOF\n`git -C /repo stash`\nEOF', '# see <<EOF\ngit stash\nEOF']) {
     expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY)
   }
   const allowed = ['# Check git history for the file\ngit log -3 a.py', 'git log -3 # shows git history', '# git push comes later\nls', 'ls # then git stash',
