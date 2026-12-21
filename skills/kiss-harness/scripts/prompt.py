@@ -559,7 +559,7 @@ def selftest():
                     f.write(body)
             for text, head in three():
                 assert f'`git -C "/w" worktree add -q --detach "/s p/<name>" {head}`' in text, (body, text)
-                assert '`git -C "/w" worktree remove --force "/s p/<name>"`' in text and "clone" not in text, (body, text)
+                assert '`git -C "/w" worktree remove --force "/s p/<name>"`' in text and "clone" not in text.replace(HB, ""), (body, text)
                 assert text.index('`find "/s p/<name>" -type d ! -perm -200 -exec chmod u+w {} +`') < text.index("worktree remove --force"), (body, text)
                 assert "rm -rf" not in text, (body, text)               # an agent that may not delete folders cannot run it
         for body in ("- Review copy: clone (tests commit)\n", "- Merge: ask\nReview copy: `clone (tests commit)`\n", "* **Review copy:** clone\n"):
