@@ -1,13 +1,13 @@
 # SPEC: the rules that must hold
 
-> Status: draft · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
 Commit: 0b0c4b0c964c.
 
-## For the owner: confirm each rule
+## How to read this page
 
-This page is a proposal. Each rule was read out of the code, the skill texts and the tests, so each one is marked
-inferred. The owner confirms, changes or drops each rule. When every rule has an answer, the status becomes current.
+The owner accepted these rules on 2026-12-21. Each rule was first read out of the code, the skill texts and the tests,
+so its basis is marked inferred. The questions at the end are still open. A change of a rule needs the owner's word.
 
 - **Held by** says what keeps the rule. A script or the mod refuses in code. A skill text only tells an agent.
 - **Test** names the check that fails when the rule breaks, or "none". How to run them: [run-the-tests.md](docs/operations/run-the-tests.md).

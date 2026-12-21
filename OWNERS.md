@@ -1,10 +1,10 @@
 # Who owns what
 
-> Status: draft · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
 Commit: 0b0c4b0c964c.
 
-This page is a proposal: the owner confirms each line. The repo has no CODEOWNERS file.
+The owner accepted this page on 2026-12-21. The repo has no CODEOWNERS file.
 
 | Part | Owner | Evidence |
 |---|---|---|

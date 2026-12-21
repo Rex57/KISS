@@ -1,14 +1,14 @@
 # The decision log
 
-> Status: draft · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
 Commit: 0b0c4b0c964c.
 
-## For the owner: confirm each entry
+## How to read this page
 
-This page is a proposal. Each entry was read out of the git history, the releases and the README, so each one is marked
-inferred. The owner confirms, corrects or drops each entry. After that the page is a log: a new decision goes on top
-with the next number, and an old entry keeps its words.
+This page is a log: a new decision goes on top with the next number, and an old entry keeps its words. The owner
+accepted DEC-1 to DEC-30 on 2026-12-21. They were read out of the git history, the releases and the README, so their
+evidence is marked inferred.
 
 - The date is the date of the first commit that holds the decision. The release is the first one that ships it.
 - "The history gives no reason" and "shows no other option" are gaps for the owner to fill.
