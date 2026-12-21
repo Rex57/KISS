@@ -316,6 +316,7 @@ def selftest():
             for arg in (a, "--yes"):
                 code, said = cli(arg)
                 assert code == 2 and book in said and not os.path.exists(ran), (bad, arg, code, said)
+                assert ".tmp" not in said, "it stops at the read, before any write: " + said
                 assert os.listdir(book) == [] if bad is None else open(book, "rb").read() == bad, (bad, arg)
             if bad is None:
                 os.rmdir(book)
