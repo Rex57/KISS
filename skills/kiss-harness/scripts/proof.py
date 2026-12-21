@@ -393,10 +393,14 @@ def selftest():
         assert cli(a, limit=1) == (3, f"Remote proof at {a}: could not run: no answer in 0.0166667 minutes\n"), lines(R)
 
         def gone():
-            try:
-                os.killpg(int(open(ran).read()), 0)
-            except (ProcessLookupError, PermissionError):     # macOS answers "not permitted" for a group of zombies
-                return True
+            """A killed group is there for some more milliseconds (up to 10 seen): 10 s is a backstop, its sleep runs 60 s."""
+            until = time.monotonic() + 10
+            while time.monotonic() < until:
+                try:
+                    os.killpg(int(open(ran).read()), 0)
+                except (ProcessLookupError, PermissionError):     # macOS answers "not permitted" for a group of zombies
+                    return True
+                time.sleep(0.01)
             return False
         assert gone(), "past the limit the command and its children are ended"
 
