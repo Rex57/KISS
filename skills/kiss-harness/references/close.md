@@ -70,7 +70,11 @@
             branch. A refusal: the branch stays, and you tell the owner.
        5. `git -C MAIN worktree remove <tmp>`. An interrupted merge leaves `<tmp>`: remove it (`git -C MAIN worktree
           remove --force <tmp>`) and build the merge again from 8.1. main moves only by the fast-forward to the tested
-          sha, so a failure after that write leaves main on a tested commit.
+          sha, so a failure after that write leaves main on a tested commit. After `<tmp>`, remove each copy of an agent
+          that died: every agent has stopped by now, and such a copy holds only commits and mutants. For each worktree
+          that `git -C MAIN worktree list` still shows with a path inside `SCR/`, and only those (never W, MAIN or a
+          worktree outside SCR): `find "<copy>" -type d ! -perm -200 -exec chmod u+w {} +`, then `git -C MAIN worktree
+          remove --force "<copy>"`.
        6. A commit after the owner's "merge" follows the facts file's `After merge:` line: `ask` (or no line) puts it
           through the merge gate again; `same go for tests and docs` merges a commit that changes only tests, docs or
           built files under the same go once its checks pass, and tells the owner with the undo command (`git -C MAIN
