@@ -3063,3 +3063,30 @@ for (const [base, opts] of [['a local branch', {}], ['a tag or a remote branch',
     expect(entry(w, ID).state).toBe('ready')
   })
 }
+
+// Fix round t6, F4: a "done" with changed files has work nobody would see.
+test('a done report with a changed file and no commit goes back to the worker once; the second time it ends failed, its worktree and branch kept', async ($, on) => {
+  const w = world(on)
+  w.ahead = 0
+  await started($, w)
+  w.dirty = ' M calc.py\n'
+  const DONE = READY.replace('State: ready', 'State: done')
+  await turnEnds($, DONE)
+  expect(entry(w, ID).state).toBe('working')
+  expect(toSender(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toWorker(w)[0]).toContain('Your report says done, but:\nUncommitted: calc.py\n')
+  await turnEnds($, DONE, 't2')
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', worktree: WT, branch: `mini/${ID}` })
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w)[0]?.split('\n')).toContain('Uncommitted: calc.py')
+  expect(removes(w)).toEqual([])
+})
+
+test('a done report with a clean worktree and no commit stays done, with no message to the worker and no check compared', async ($, on) => {
+  const w = world(on)
+  w.ahead = 0
+  await handoff($, w, true, 'State: done\nSummary: nothing to change.\nTests: none')
+  expect([entry(w, ID).state, toWorker(w)]).toEqual(['done', []])
+  expect(toSender(w)[0]).not.toContain('Checks not shown')
+})

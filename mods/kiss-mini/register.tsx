@@ -516,7 +516,7 @@ async function report($: $, t: Task, answer: string) {
   const { state, summary } = parseReport(answer, t.kind)
   const log = `${await folder($, t)}/report.md`
   await $.fs.write(log, answer)
-  // What a ready report lacks (D12), as lines for the worker, then for the sender.
+  // What a ready or done report lacks (D12), as lines for the worker, then for the sender.
   const missing: string[] = []
   const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
   if (isCode(t)) {
@@ -532,9 +532,10 @@ async function report($: $, t: Task, answer: string) {
     fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(answer)?.[1]?.trim() || summary
     // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
     if (state === 'done' && (fields.ahead ?? 0) > 0) fields.state = 'ready'
-    if (fields.state === 'ready') {
+    // A "done" with changed files has work that nobody would see: only its acceptance checks are not compared.
+    if (fields.state === 'ready' || fields.state === 'done') {
       const files = await uncommitted($, t)
-      const checks = notShown(t, answer)
+      const checks = fields.state === 'ready' ? notShown(t, answer) : []
       if (checks.length > 0) missing.push(`Checks not shown: ${checks.join('; ')}`)
       if (files !== 'none') {
         missing.push(`Uncommitted: ${files}`)
@@ -549,7 +550,7 @@ async function report($: $, t: Task, answer: string) {
   if (missing.length > 0 && !fresh.sentBack) {
     // The first time it goes back to the worker. After an earlier ready report the time since then was no work.
     await save($, { ...fresh, state: 'working', report: undefined, sentBack: true, ...(fresh.state === 'working' ? {} : { claimed: await $.clock.now() }) })
-    const text = `Your report says ready, but:\n${missing.join('\n')}\nCommit every change on your branch, run each check and write it with its result in the Tests line, then send the whole report again.`
+    const text = `Your report says ${state}, but:\n${missing.join('\n')}\nCommit every change on your branch, run each check and write it with its result in the Tests line, then send the whole report again.`
     const sent = await $.session.send({ to: { agentId: fresh.agentId! }, text }).catch(() => undefined)
     if (sent?.isDelivered) return refresh($)
   }
