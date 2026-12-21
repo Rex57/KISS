@@ -179,7 +179,9 @@ the first line of the run's `progress.md` records which skills the run used.
    line per run in `.kiss/runs/metrics.md` and refused unless that full check passed at the head; and the merge gate,
    which names each commit made after the full check with the checks it got: one yes, or none when
    `.kiss/project.md` says `Merge: after a green close`. The merge is built and checked in a temporary worktree
-   beside your main checkout, and main moves to that tested commit by a fast-forward. A push always asks.
+   beside your main checkout, and main moves to that tested commit by a fast-forward. Then the run's worktree
+   and its merged branch are removed, never by force: one with uncommitted files stays, and you are asked. A push, a tag
+   or a release always asks.
 
 The controller asks you two kinds of thing. A **decision** (`D<n>`) is a choice about the product, its data, its
 interfaces or its tests, and goes into `decisions.md`. A **gate** (the tickets, more rounds, the budget, the

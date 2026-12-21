@@ -108,7 +108,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    start ONE subagent with that text, on the model and effort of the Models rule (`references/agents.md`), in the
    background. It builds at most 3 open tickets per turn (2 in a run of more than 8 tickets), then ends the turn with a line that names them and the next
    open one, so the context check of step 5 runs between batches. Give every path absolute. SCR is in the repo (git-ignored by step 4 of "Before the first run"), never a session scratch folder, which a
-   session restart can delete. `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file.
+   session restart can delete. `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file (a run that changes the facts file passes W's copy: the first lines of [references/close.md](references/close.md)).
 5. **When it stops:** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN
    status` (empty for the files the run's diff `git -C W diff --name-only BASE..HEAD` names; another session's files
    do not stop the run), the commits, and `progress.md` (each ticket ends with what it skipped and any risk). **Triage** each new
@@ -183,7 +183,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    passes the cap with no gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
    touch no guard, data or owner rule are left: no gate; run the close, and the merge gate offers them as one
    kiss-mini task. Any other finding left asks a gate.
-10. **Close:** after the last fix round, open [references/close.md](references/close.md) before you name or do a step of it (10.1 to 10.9).
+10. **Close:** after the last fix round, open [references/close.md](references/close.md) before you name or do a step of it (10.1 to 10.11).
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" 11 kiss-harness`
 
 (Agents other than Claude Code: at the end of the run, run `python3 -I <the KISS plugin folder>/rules/feedback.py 11 kiss-harness` and follow what it prints.)
