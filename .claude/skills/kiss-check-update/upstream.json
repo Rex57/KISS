@@ -111,7 +111,7 @@
     {
       "name": "ponytail",
       "repo": "DietrichGebert/ponytail",
-      "tag": "v5.3.3",
+      "tag": "v5.4.0",
       "files": [
         {
           "path": "skills/ponytail/SKILL.md",
@@ -124,7 +124,7 @@
         },
         {
           "path": "skills/ponytail-review/SKILL.md",
-          "fingerprint": "a50e3ac6ded6fccc9edae34ce37877bbce11e3fa",
+          "fingerprint": "5e48062dbf559a65a71d1fdcb98b58fac5d3e35d",
           "kiss_files": [
             "skills/kiss-harness/templates/reviewer.md"
           ]
@@ -189,7 +189,7 @@
     },
     {
       "name": "claude-code-mods",
-      "build": "2.1.337"
+      "build": "2.1.353"
     }
   ]
 }

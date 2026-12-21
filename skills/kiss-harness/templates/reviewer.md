@@ -10,7 +10,7 @@ Use the product the way a person does: $APP
 Check each ticket's acceptance through the running product (its UI, API or CLI), not only by reading the diff: unit tests have missed features that did not work end to end. Check each ticket once in its main view first; then the other themes, widths and reduced motion; then the deeper reads (code, tests, mutants). A browser check: the browser tool cannot open a `file:` page, so serve the product over http on 127.0.0.1; the tool writes its logs to `.playwright-mcp/` in the session folder.
 
 The rubric, for each ticket and for the work as a whole:
-A. Acceptance: each acceptance line holds when you use the product. Say what you did and what you saw.
+A. Acceptance: each acceptance line holds when you use the product. At every limit, also try the values just below and just above it, and check each result against the rule itself, not only against the line's examples. Say what you did and what you saw.
 B. Spec and decisions: the behaviour matches spec.md and every ruling in decisions.md.
 C. This project's rules: the rules section of $PROJECT and the project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md).
 D. Tests test behaviour, through the seam the acceptance line names, and can fail. A test whose expected value is computed the way the code computes it, or that reads internals when the seam can show the result, is a finding. For the riskiest guard, prove it in your own copy of the head, a clone because a project's test may call git on its own tree: `git clone -q "$W" "$SCR/<name>"; git -C "$SCR/<name>" checkout -q --detach $HEAD`, remove the guard there, run its test, see it fail.
