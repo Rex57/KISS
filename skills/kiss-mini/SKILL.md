@@ -14,8 +14,10 @@ the first task: it holds the kinds, the states, the brief, the report and the wo
 On Claude Code with the KISS mod, `/kiss-mini` and the `mcp__kiss__handoff` tool run the same flow through a background
 host, and the `/kiss-mini` pane shows the tasks: use them, not the steps below. With the mod, a task's report comes
 to the session that sent it as one message (the hand-off's `return: true`): do not poll the task folders for it; the
-message's `Full log` path holds the whole text. A `waiting for you` task's message adds its `Answer:` line: ask the owner
-to answer in the `/kiss-mini` pane (no agent can answer a worker), and start no redo while the task waits. A waiting
+message's `Full log` path holds the whole text. A permission question and a report after a stop come as messages of their
+own. A `waiting for you` task's message adds its `Answer:` line: ask the owner to do what it says (a question is answered in
+the `/kiss-mini` pane, a permission in the host session with `claude attach <id>`; no agent can answer a worker), and start
+no redo while the task waits. A waiting
 task whose worker is not linked to it shows a line that says so in place of the answer box: answer through the session
 that sent it, or Discard. With the mod, the brief holds only the lines from `Summary:` on: the mod writes
 the task-id, Kind, Checkout, Task folder, Return and Rules lines itself.
