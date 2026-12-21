@@ -1027,6 +1027,8 @@ def selftest():
         for proofs, why in ((f"Remote proof at {head}: open\n", f"Remote proof at {head}: open"),            # D5: a remote proof
                             (f"Remote proof at {old}: open\nRemote proof at {head}: pass\n", f"Remote proof at {old}: open"),
                             (f"Remote proof at {head}: fail\n", f"Remote proof at {head}: fail"),
+                            (f"Remote proof at {head}: fail: the command pushed this commit to branch main, which no yes covers\n",
+                             "branch main, which no yes covers` in "),
                             (f"Remote proof at {old}: fail\nRemote proof at {head}: pass\n", ""), (f"Remote proof at {old}: fail\n", ""),
                             (f"Remote proof at {old}: could not run: exit 2\n", ""), (f"Remote proof at {head}: could not run: exit 2\n", ""), ("", "")):
             run_folder(d, f"Full check at {head}: pass\n" + proofs)
