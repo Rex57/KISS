@@ -54,11 +54,15 @@
        3. Move main to that tested commit by a fast-forward only: `git -C <the worktree that holds main> merge
           --ff-only <sha>` (`git worktree list` shows it; usually MAIN), or `git -C <tmp> push . HEAD:main` when no
           worktree holds main. A refusal (MAIN's own changes touch the same files) is a gate: never force it.
-       4. Remove the run's worktree and its merged branch, with no question and never by force. First leave W, in a call
-          of its own (`cd "MAIN"`): a shell whose folder is gone runs nothing more. Then:
+       4. Remove the run's worktree and its merged branch, with no question but the two below and never by force. First
+          leave W, in a call of its own (`cd "MAIN"`): a shell whose folder is gone runs nothing more. Then:
           - `git -C W status --porcelain`: empty, or only `?? .codegraph/` (the run's index: `codegraph uninit -f "W"` removes it).
             Any other line: W stays, and so does its branch. Name each file to the owner and ask: commit it (then 8.6), or
             drop it (then this step again).
+          - `git -C W status --porcelain --ignored`: the remove deletes each git-ignored (`!!`) file with no question. Name to
+            the owner each one that no build, install or test step made (a local database, an `.env`), also one inside a
+            listed folder, and ask: keep (copy it out of W first) or drop. Build output, dependency folders, caches and
+            `.codegraph/` need no question.
           - `find "W" -type d ! -perm -200 -exec chmod u+w {} +` (a read-only folder stops the remove half-way), then
             `git -C MAIN worktree remove "W"`.
           - `git -C <tmp> branch -d <branch>`: in `<tmp>`, because its HEAD holds the merge and MAIN can be on another
