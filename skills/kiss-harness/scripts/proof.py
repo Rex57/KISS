@@ -105,6 +105,20 @@ def origin(W):
     return names.pop() if len(names) == 1 else None
 
 
+def default_branch(W):
+    """origin's default branch: what the clone kept of it, else origin's own answer (with no question to a person), or ""."""
+    kept = git(W, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").partition("/")[2]
+    if kept:
+        return kept
+    try:
+        p = subprocess.run(["git", "-C", W, "ls-remote", "--symref", "origin", "HEAD"], capture_output=True, text=True, timeout=60,
+                           stdin=subprocess.DEVNULL, start_new_session=True, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    except subprocess.TimeoutExpired:
+        return ""
+    m = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", p.stdout, re.M)
+    return m.group(1) if m else ""
+
+
 def no_permission(R, W, facts):
     """Why this run may not push a test branch, or ""."""
     at = origin(W)
@@ -115,15 +129,17 @@ def no_permission(R, W, facts):
     why = f"`Remote pushes: {rule}` gives no yes for {repo}"
     standing = re.fullmatch(r"standing yes for (\S+/\S+) (\S+)", rule)
     if standing:
-        main = {"main", "master", git(W, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").partition("/")[2]}
-        if any(b and fnmatch.fnmatchcase(b, standing.group(2)) for b in main):
+        default = default_branch(W)
+        if any(b and fnmatch.fnmatchcase(b, standing.group(2)) for b in ("main", "master", default)):
             return f"the branch pattern of `Remote pushes: {rule}` also names the main branch: a proof pushes only a test branch"
         if standing.group(1).count("/") < 2:
             why = f"`Remote pushes: {rule}` names no host (write `standing yes for <host>/<owner/name> <branch pattern>`; origin is {repo})"
         elif standing.group(1).lower() == repo.lower():
-            if sure:
+            if sure and default:
                 return ""
-            why = f"`Remote pushes: {rule}` does not hold now: GitHub did not say who owns it now (`gh repo view` gave no answer)"
+            why = f"`Remote pushes: {rule}` does not hold now: " + (
+                "origin did not say which branch is its default branch" if sure else
+                "GitHub did not say who owns it now (`gh repo view` gave no answer)")
     if (YES + repo + YES_END).lower() in read(os.path.join(R, "decisions.md")).lower().split("\n"):
         return ""
     return f"{why}: ask the owner, then record the yes with `proof.py R --yes`"
@@ -246,7 +262,10 @@ def selftest():
             g("commit", "-q", "--allow-empty", "-m", n)
             shas.append(g("rev-parse", "HEAD"))
         a, b = shas
-        g("remote", "add", "origin", "https://host.example/own/thing.git")
+        def cloned():
+            """What a clone keeps of origin: its default branch, here trunk."""
+            g("update-ref", "refs/remotes/origin/trunk", b), g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        g("remote", "add", "origin", "https://host.example/own/thing.git"), cloned()
         write(os.path.join(R, "run.json"), json.dumps({"W": W, "PROJECT": facts}))
         gh()
         noted = "sh -c 'echo $0 >> ran; exit %s'"
@@ -332,9 +351,28 @@ def selftest():
         for pattern in ("*", "ma*", "main", "master"):
             ruled(noted % 0, "standing yes for host.example/own/thing " + pattern)
             refused("main branch")
-        g("update-ref", "refs/remotes/origin/trunk", b), g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
         ruled(noted % 0, "standing yes for host.example/own/thing tr*")
         refused("main branch")
+        # a repo that keeps no default branch of origin: origin answers, or a standing yes does not hold
+        g("symbolic-ref", "-d", "refs/remotes/origin/HEAD")
+        bare = os.path.join(t, "own", "thing.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", bare], check=True)
+        g("remote", "set-url", "origin", bare)
+        for has in (False, True):                                             # an empty origin names no default branch
+            if has:
+                g("push", "-q", "origin", b + ":refs/heads/trunk")
+            ruled(noted % 0, "standing yes for local/own/thing tr*")
+            refused("main branch" if has else "default branch")
+            ruled(noted % 0, "standing yes for local/own/thing kiss-ci/*")
+            if has:
+                assert cli(a)[0] == 0
+        g("remote", "set-url", "origin", os.path.join(t, "gone", "own", "thing.git"))
+        ruled(noted % 0, "standing yes for local/own/thing kiss-ci/*")
+        refused("default branch")
+        assert cli("--yes")[0] == 0 and cli(a)[0] == 0, "the owner's yes of this run"
+        ruled(noted % 0, "standing yes for local/own/thing ma*")
+        refused("main branch")
+        g("remote", "set-url", "origin", "https://host.example/own/thing.git"), cloned()
         ruled(noted % 0, "standing yes for own/thing kiss-ci/*")                # the old form, with no host
         refused("`standing yes for <host>/<owner/name> <branch pattern>`")
         # github.com sends a push on to the repo's new owner: only its own answer makes a standing yes hold
@@ -385,7 +423,7 @@ def selftest():
         gh()
 
         # an interrupt: the open line stays, the metrics record names it, a new proof of the same sha replaces it
-        g("remote", "add", "origin", "git@host.example:own/thing.git")
+        g("remote", "add", "origin", "git@host.example:own/thing.git"), cloned()
         for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
             ruled("sh -c 'echo $$ > ran; sleep 60 & wait'")
             write(book, f"Full check at {b}: pass\n")
