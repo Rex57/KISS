@@ -644,7 +644,7 @@ def refusal(R):
     head = subprocess.run(["git", "-C", W, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if len(sha) < 7 or not head or not head.startswith(sha.lower()):
         return f"the last full check in {R}/decisions.md ran at {sha}, not at W's HEAD {head or '(none)'}: run it at HEAD"
-    if re.search(r"remote proof", result, re.I) and (head, "pass") not in proof.LINE.findall(text):
+    if re.match(r"pass(ed)? \(remote proof\)", result, re.I) and (head, "pass") not in proof.LINE.findall(text):
         return f"the last full check in {R}/decisions.md names a remote proof, and it has no `Remote proof at {head}: pass` line"
     proofs = list(proof.LINE.finditer(text))
     # after a "could not run" no proof runs again, so a local pass written below a failure at HEAD clears it
@@ -1011,7 +1011,10 @@ def selftest():
         by_ci = f"Full check at {head[:9]}: pass (remote proof)\n"               # F11: a pass by a remote proof needs that proof
         for text, why in ((by_ci, f"no `Remote proof at {head}: pass` line"), (f"Remote proof at {old}: pass\n" + by_ci, f"no `Remote proof at {head}: pass` line"),
                           (f"Remote proof at {head}: could not run: exit 2\n" + by_ci, f"no `Remote proof at {head}: pass` line"),
-                          (f"Remote proof at {head}: pass\n" + by_ci, "")):
+                          (f"Remote proof at {head}: pass\n" + by_ci, ""),
+                          (by_ci.replace("pass", "passed"), f"no `Remote proof at {head}: pass` line"),
+                          # F13: the local check of the fallback names the remote proof in its note
+                          (f"Remote proof at {head}: could not run: exit 2\nFull check at {head}: pass (local: the remote proof could not run)\n", "")):
             run_folder(d, text)
             assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
         fails, unran = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
