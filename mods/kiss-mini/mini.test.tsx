@@ -670,7 +670,7 @@ test('a shell comment and a heredoc body hide no git command after them, and a g
   for (const command of ['# don\'t lose it\ngit push origin x\n# it\'s done', '# see <<EOF\ngit push\nEOF', 'cat <<EOF\nit\'s\nEOF\ngit push origin x # don\'t',
     "echo '# not a comment'; git push", 'ls a#b; git push', "git log --grep='#12' && git push",
     // No comment: a # in ${...}, $# and $(( )), and one that a quote or a backslash holds.
-    "echo ${x#y} it\\'s; git push", 'echo ${x/ #/}; git push', 'echo "${x:-a # b}"; git push', 'echo $#; git push', 'echo $((2 # 3)); git push',
+    "echo ${x#y} it\\'s; git push", 'echo ${x/ #/}; git push', 'echo "${x:-a # b}"; git push', 'echo $#; git push', 'echo $(ls)#a; git push', 'echo `ls`#a; git push', 'echo $((2 # 3)); git push',
     'echo \\# x; git push', 'ls \\\n#a\ngit push', "echo $'it\\'s # x'; git push",
     // A comment ends with its line, or with the backtick it stands in; one in $(...) and in bash -c text is one too.
     'echo "$(ls # it\'s\ngit push)"', 'echo `ls # x`; git push', "bash -c '# \"\ngit push\n# \"'", 'bash -c "# don\'t\ngit push # it\'s"',
