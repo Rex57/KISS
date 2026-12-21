@@ -34,7 +34,8 @@ fingerprints only, never a path of this device). Run every command from the KISS
    KISS keeps its own copy of the rule. Done when each finding is ported, handed to a harness run, or set aside by
    the owner.
 4. **Run the tests:** every `--selftest` under `skills/` and this skill's own, `claude plugin validate .`,
-   `claude plugin test .`, and the leak scan of `.kiss/project.md`. Done when all pass.
+   `claude plugin test .`, and the leak scan `python3 -I tools/leak_scan.py` (after the port is committed: it reads commits).
+   Done when all pass.
 5. **Update the record** for the sources you ported or read with nothing to port, only those. `--update` refuses
    when a recorded file is gone at the new tag: for a moved or removed file, first change its `path` (or delete its
    entry) in `$CU/upstream.json`. Then `python3 -I "$CU/scripts/check_update.py" --update <source name>...`, then run step 1 again: those sources say

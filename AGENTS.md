@@ -13,6 +13,7 @@ python3 -I skills/<skill>/scripts/<name>.py --selftest   # one script's test
 claude plugin test .                                     # the mod's tests (in mods/kiss-mini it finds nothing)
 claude plugin validate .                                 # the manifests and the skill files
 python3 -I tools/check_docs.py .                         # the docs gate
+python3 -I tools/leak_scan.py                            # the leak scan of the new commits, before each push
 ```
 
 All tests in one loop, the type check and what each test covers:

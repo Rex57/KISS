@@ -38,10 +38,12 @@ A change to the README alone needs no version and no tag.
 Run them on the exact commit that you release:
 
 1. Every test of [run-the-tests.md](run-the-tests.md).
-2. **The leak scan.** The repo is public. Search the tree and the message of each new commit
-   (`origin/main..HEAD`) for private words: names of companies, customers and systems, hosts, addresses, paths of a
-   device, session ids. The owner's word list is in the local facts file, never in the repo. When an old commit of a
-   run holds such a word, change that line in that commit before the push.
+2. **The leak scan:** `python3 -I tools/leak_scan.py`. The repo is public. The script reads the files, the file names and
+   the message of each new commit (`origin/main..HEAD`), and the files of HEAD. It must exit 0 and say "nothing found".
+   Exit 1 names each commit and place: when an old commit of a run holds a private word, change that line in that commit
+   before the push. Exit 2 is no answer: do what the reason says, and run it again. The words (names of companies,
+   customers and systems, hosts, addresses, paths of a device, session ids) are in `.kiss/leak-words.txt` of the main
+   checkout, one regular expression per line; git ignores that file, and it never goes into the repo.
 3. **Test installs,** from `git archive` in a folder outside the repo, so your own settings do not change:
    - Claude Code: set `CLAUDE_CONFIG_DIR` to a scratch folder, then run `claude plugin marketplace add <folder>` and
      `claude plugin install kiss@kiss`.

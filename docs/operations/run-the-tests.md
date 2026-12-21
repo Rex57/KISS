@@ -57,7 +57,7 @@ for f in $(git ls-files 'skills/*/scripts/*.py' 'rules/feedback.py' '.claude/ski
 done
 ```
 
-The loop prints a line only for a failure. It runs 18 selftests: the 17 above and the one of `tools/check_docs.py`, this repo's copy of the docs gate. The KISS update skill names the same set: every `--selftest` under `skills/` and its own (confirmed: .claude/skills/kiss-check-update/SKILL.md:36). Run in parallel at this commit, the 17 finished in under 40 seconds; `callcheck.py` and `check_docs.py` took 12 seconds each (inferred: one run on 2026-12-21). `proof.py` failed once in that parallel run and passed alone (not confirmed: no cause found; run it alone when it fails).
+The loop prints a line only for a failure. It runs 19 selftests: the 17 above and the two of `tools/`: `check_docs.py`, this repo's copy of the docs gate, and `leak_scan.py`, the leak scan. The KISS update skill names the same set: every `--selftest` under `skills/` and its own (confirmed: .claude/skills/kiss-check-update/SKILL.md:36). Run in parallel at this commit, the 17 finished in under 40 seconds; `callcheck.py` and `check_docs.py` took 12 seconds each (inferred: one run on 2026-12-21). `proof.py` failed once in that parallel run and passed alone (not confirmed: no cause found; run it alone when it fails).
 
 ## The mod tests
 
@@ -99,8 +99,7 @@ python3 -I skills/kiss-docs/scripts/cite.py . docs/reference/settings.md
 
 ## What "all" means before a release
 
-The update skill's test step lists: every `--selftest`, `claude plugin validate .`, `claude plugin test .`, and the leak scan of `.kiss/project.md` (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37). Add the type check and the docs gate to that list (inferred: the type check guards the mod, and the housekeeping skill says to add the gate to the suite, skills/kiss-housekeeping/SKILL.md:85). The version in the four manifests and the tag belong to [release.md](release.md). The leak scan has no script in the repo (not confirmed: no scan script found).
-
+The update skill's test step lists: every `--selftest`, `claude plugin validate .`, `claude plugin test .`, and the leak scan, `python3 -I tools/leak_scan.py` (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37). Add the type check and the docs gate to that list (inferred: the type check guards the mod, and the housekeeping skill says to add the gate to the suite, skills/kiss-housekeeping/SKILL.md:85). The version in the four manifests and the tag belong to [release.md](release.md).
 ## What no test covers
 
 | Gap | Mark |
