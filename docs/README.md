@@ -11,7 +11,7 @@ Start here. This page holds no facts: it leads you to the page that does.
 | What is KISS, and how do I install it? | [README.md](../README.md) |
 | What does KISS do, rule by rule? | [reference/kiss-fsd.md](reference/kiss-fsd.md) |
 | How do I start a skill, and which options does it have? | [reference/commands.md](reference/commands.md) |
-| Which settings and limits are there? | [reference/settings.md](reference/settings.md) |
+| Which settings, limits and times are there? | [reference/settings.md](reference/settings.md) |
 | Which files does KISS write, and may I delete them? | [reference/data.md](reference/data.md) |
 | What does a KISS word mean? | [reference/glossary.md](reference/glossary.md) |
 | How do the parts fit, and where is the code? | [ARCHITECTURE.md](../ARCHITECTURE.md) |
@@ -20,6 +20,7 @@ Start here. This page holds no facts: it leads you to the page that does.
 | How do I run the tests? | [operations/run-the-tests.md](operations/run-the-tests.md) |
 | How do I release a version? | [operations/release.md](operations/release.md) |
 | Who owns what? | [OWNERS.md](../OWNERS.md) |
+| Which license holds for which release? | [README.md](../README.md#license) |
 | What changed in a release? | the [release notes on GitHub](https://github.com/Rex57/KISS/releases); CHANGELOG.md (not written yet) |
 | What comes next? | ROADMAP.md (not written yet) |
 

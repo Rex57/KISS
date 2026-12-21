@@ -47,7 +47,7 @@ These lines are read too, and no warning follows when they are missing.
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
 | `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:93-100), (confirmed: skills/kiss-harness/templates/project.md:24-26) |
-| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:201-203) |
+| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:201-203) |
 | `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>` | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:142-156) |
 | `Models:` | a model for each role, and an effort | the strongest model at medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:28-29) |
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |
@@ -68,13 +68,13 @@ Each limit is a constant. To change one, edit the file.
 | Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
 | Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:81) |
 | Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:72-73) |
-| Context bound | 350,000 tokens; marked from 90 percent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:68), (confirmed: skills/kiss-harness/scripts/metrics.py:619-620) |
+| Context bound of a subagent | 350,000 tokens; from 90 percent the controller hands the work to a new agent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:68), (confirmed: skills/kiss-harness/scripts/metrics.py:619-620) |
 | Tickets in one implementer turn | 3; 2 when the run has more than 8 tickets | `BATCH`, `LONG_BATCH`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:33-34), (confirmed: skills/kiss-harness/scripts/tickets.py:154) |
 | Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:22), (confirmed: skills/kiss-harness/scripts/proof.py:171) |
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:63) |
 | Language-server pass | 120 seconds | `LSP_LIMIT`, `cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:48) |
 | `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |
-| Least CodeGraph version | 1.6.4 | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:342) |
+| Least CodeGraph version | 1.6.4; `kiss-doctor` warns about an older one | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:342) |
 | Least Python version | 3.9 | the check in `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:361) |
 | Mini: code workers at once | 3 from the harness, 1 from the owner's own task | `SLOTS` | (confirmed: mods/kiss-mini/register.tsx:26), (confirmed: mods/kiss-mini/register.tsx:709) |
 | Mini: code task time | 90 minutes, then it stops | `CODE_MAX` | (confirmed: mods/kiss-mini/register.tsx:23), (confirmed: mods/kiss-mini/register.tsx:639) |
