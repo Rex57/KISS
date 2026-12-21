@@ -93,6 +93,8 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     excludeFolder: false,
     /** This session's own folder is deleted: a run with no cwd rejects, as the engine does (a live spike, 21 Dec). */
     ownGone: false,
+    /** The time limit each `git worktree add` got. */
+    addLimits: [] as (number | undefined)[],
     /** The folder each `claude --bg` started in. */
     hostCwds: [] as (string | undefined)[],
     /** The spawn of a worker throws, after this. */
@@ -134,6 +136,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     w.runs.push([...e.argv])
     if (w.ownGone && !e.init?.cwd) throw new Error(`kiss: $.process.run(${e.argv[0]}) failed to start: ENOENT: no such file or directory, posix_spawn '${e.argv[0]}'`)
     if (e.argv.includes('--bg')) w.hostCwds.push(e.init?.cwd)
+    if (e.argv[3] === 'worktree' && e.argv[4] === 'add') w.addLimits.push(e.init?.timeoutMs)
     if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
     // `hang` and `fail` name a command by `<verb> <next word>`, `<verb>`, argv[0] or `--git-common-dir`, checked first: a test
     // can make any command time out or fail.
@@ -1635,6 +1638,12 @@ for (const [step, hang, words] of [
     await ui.unmount()
   })
 }
+
+test('the worktree add of a worker gets 10 minutes, as a large repository needs more than the engine\'s 30 s', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, false)
+  expect(w.addLimits).toEqual([600_000])
+})
 
 test('a spawn that throws after the owner\'s stop leaves the stop as it is, with no second message', async ($, on) => {
   const w = world(on)

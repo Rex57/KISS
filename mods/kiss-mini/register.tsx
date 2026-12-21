@@ -575,7 +575,7 @@ async function startWorker($: $, t: Task) {
   const id = t.id
   if (isCode(t)) {
     await exclude($, t).catch(() => {})
-    const made = await $.process.run(['git', '-C', t.cwd, 'worktree', 'add', '-b', t.branch!, t.worktree!, t.base!])
+    const made = await $.process.run(['git', '-C', t.cwd, 'worktree', 'add', '-b', t.branch!, t.worktree!, t.base!], { timeoutMs: 600_000 })
     // No worktree was made: nothing is left to Discard.
     if (made.exitCode !== 0) {
       const now = (await $.store.get(TASK + id)) as Task
