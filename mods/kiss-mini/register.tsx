@@ -220,7 +220,7 @@ const inside = (p: string | undefined, wt: string | undefined) => !!p && !!wt &&
 /** A shell command's words, cut into segments at each operator (; & | ( ) a backtick, a new line; not the & or | of a
  * redirection, >& <& >|); quoted text is part of a word, never an operator or a word of its own. What follows a $(...) or
  * backtick text starts with an empty word: it goes on with that command and is none of its own. */
-const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;()`\n]|(?<![<>])&|(?<!>)\|)|(\s)|([^\s'"\\;&|()`]+|[&|])/.source].join('|'), 'g')
+const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;()`\n]|(?<!(?<!\\)[<>])&|(?<!(?<!\\)>)\|)|(\s)|([^\s'"\\;&|()`]+|[&|])/.source].join('|'), 'g')
 function segments(command: string): string[][] {
   const all: string[][] = [[]]
   let word: string | undefined

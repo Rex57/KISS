@@ -2158,7 +2158,7 @@ test('a question worker\'s git reads, its commands with no git and those that on
     'pytest -q', 'ls -la', 'git --version', 'rg -n "git stash" src', 'grep -rn git src', 'if rg git docs; then ls .git hooks; fi', 'echo git stash', 'codegraph explore -p "$PWD" git stash',
     'find . -name git -type d', 'sed -n 1,20p docs/git README.md', 'diff a/git b/git', 'for d in git hooks; do ls $d; done', 'pytest tests/git tests/x',
     'LC_ALL=C grep -rn git src', '>&2 echo git stash', '2>/dev/null ls git hooks', 'x=$(date); ls git hooks', 'case git in git) echo git stash;; esac',
-    'while read l; do echo git $l; done', '{ time ls git hooks; }']
+    'while read l; do echo git $l; done', '{ time ls git hooks; }', 'git log 2>&1 | head', 'git log >| out.txt']
   for (const command of allowed) await call($, 'Bash', { command })
   await call($, 'Monitor', { description: 'watch', command: 'tail -f build.log' })
   expect(ran).toEqual([...allowed, 'tail -f build.log'])
@@ -2168,7 +2168,8 @@ test('a question worker\'s git reads, its commands with no git and those that on
 const BEHIND = ['GIT_EDITOR=/bin/cat git commit --amend', 'PAGER=/bin/cat git stash', 'find . -name cat -exec git checkout main {} +', 'xargs -a /tmp/head git checkout',
   'sudo -u man git stash', '< /tmp/cat git stash', 'if git stash; then ls; fi', '! git stash', '2> /tmp/cat git stash', '>| /tmp/cat git stash', '>& /tmp/cat git stash',
   'env PAGER=cat git stash', 'for x do git stash; done', 'PAGER=$(which less)/cat git stash', 'xargs -a $(pwd)/head git stash', 'xargs -a `pwd`/head git stash',
-  'find . -name cat -ok git stash \\;', 'find . -execdir git stash \\;', 'case a in a) git stash;; esac', 'while ! git stash; do ls; done']
+  'find . -name cat -ok git stash \\;', 'find . -execdir git stash \\;', 'case a in a) git stash;; esac', 'while ! git stash; do ls; done',
+  'echo a \\>| git stash', 'grep -c \\>& git stash']
 test('a git command behind a word that names a reader is denied, for a question and for a code worker', async ($, on) => {
   const { ran } = await asking($, on)
   for (const command of BEHIND) expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY_READS)
