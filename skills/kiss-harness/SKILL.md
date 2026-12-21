@@ -175,83 +175,12 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    passes the cap with no gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
    touch no guard, data or owner rule are left: no gate; run the close, and the merge gate offers them as one
    kiss-mini task. Any other finding left asks a gate.
-10. **Close**, in this order, after the last fix round:
-    1. The docs, by the facts file's `Docs gate:` line. A command: load kiss-housekeeping and do its Upkeep U1 to U3
-       (U4 when the run changed the map), and report the gate's result. `none (owner declined)`: nothing. No line: ask
-       the owner once for a docs First run; a no goes into the facts file as `Docs gate: none (owner declined)`
-       (committed by explicit path before the merge gate when git tracks that file), a yes starts it after the gate.
-       Then the FSD, only when W has a living FSD (`docs/reference/*-fsd.md`) or the run added a change FSD
-       (`docs/design/*-fsd.md`): ask once, "Update the FSD now with kiss-docs?" On yes, follow the harness-close form of
-       kiss-docs's fsd job (`skills/kiss-docs/SKILL.md` in the KISS plugin folder) in W; commit by explicit path. No FSD: ask nothing.
-    2. **The full check**, yours, at W's HEAD after the docs (the facts file names it). Start it only after every agent
-       has stopped and the last recheck has nothing to fix: on a shared test container a reviewer's product run fails
-       timing tests, and a later fix commit makes it run again. Before it, ask each agent to stop every server and
-       watcher it started. Remove the `(draft)` mark from each facts-file Run line the full check ran. Write `Full check at <sha>:
-       <result>` (`pass`, or `fail: <what failed>`) into `R/decisions.md`. A failure is a fix round, then this step again.
-    3. `ponytail-debt` on `git -C W diff <base>..<head>`: each new `shortcut:` comment with its limit.
-    4. **Look back** by [references/retro.md](references/retro.md): the candidates for the owner, most severe first
-       (a mechanical mistake → a proposed check, a judgement call → a facts-file rule), each a yes/no line in the
-       merge gate's questions, with its evidence and your recommended answer; change no product file.
-    5. **Later commits:** `git -C W log --oneline <the full-check sha>..HEAD`, before the metrics line (and again at
-       the merge gate for any commit made after it). A later commit that changes product code gets the full check
-       again and its own `Full check at` line. One that changes only tests, docs or built files gets the build step,
-       those tests and the docs gate; on a pass, write `Full check at <HEAD>: pass (after <sha>: build step, <tests>,
-       docs gate)`.
-    6. One **metrics line**: `Metrics: subagents <n>, fix rounds <n>, rechecks <n>, headless sessions <n>, minutes
-       <used> of <budget> (owner wait <n> left out)` (headless sessions: the `claude -p` or `claude --bg` sessions the run starts for tests;
-       subagents and kiss-mini workers do not count), given to `python3 -I "$HB/scripts/metrics.py" R --record "<that line>"`: it fills in
-       the subagent count from the transcripts and the minutes and the owner wait from `R/run.json` (you type the fix rounds, the
-       rechecks and the headless sessions; a typed value of a filled field is replaced, with a note), prints the full
-       line (with the tokens per role and the `CodeGraph share (v2)`) and records it in `<repo>/.kiss/runs/metrics.md`, one line
-       per run (a rerun of the close replaces the run's line), and saves each subagent tool call in `R/calls.jsonl`
-       (the share's evidence after a tidy-up moves the transcripts). It refuses when the last `Full check at` line is not a
-       pass at W's HEAD.
-    7. The **merge gate**: each logged item in one table row (the item; its state: done in this run, nothing to fix,
-       or fixable; your recommendation) and their count, one row per owner judgement (`Owner approval: D<n>: yes` or
-       `open`), the look-back questions, each fix that passed the fix-round cap with no gate (step 9), and each later
-       commit with the checks it got. A logged item the owner asks to fix becomes a finding in the next review file and
-       a fix round (the owner's ask passes the cap's gate), then its recheck, the full check again and this gate again. A push, a pull request or any write to a
-       remote is its own gate; `pr` writes a pull request's body.
-    8. **The merge**, beside the main checkout, never in it (another session may use MAIN):
-       1. `git -C MAIN worktree add --detach <tmp> main` (`<tmp>` in the scratch folder), then `git -C <tmp> merge
-          --no-ff <branch>`.
-       2. When main moved since BASE (`git -C MAIN rev-parse main` is not BASE): run the build step and the checks of
-          the files both sides changed (in `git diff --name-only BASE main` and in `git diff --name-only BASE W's
-          HEAD`) on the merge result in `<tmp>`; a built file both sides changed is rebuilt by the build step, never
-          merged as text. A failure is a gate.
-       3. Move main to that tested commit by a fast-forward only: `git -C <the worktree that holds main> merge
-          --ff-only <sha>` (`git worktree list` shows it; usually MAIN), or `git -C <tmp> push . HEAD:main` when no
-          worktree holds main. A refusal (MAIN's own changes touch the same files) is a gate: never force it.
-       4. `git -C MAIN worktree remove <tmp>`. An interrupted merge leaves `<tmp>`: remove it (`git -C MAIN worktree
-          remove --force <tmp>`) and build the merge again from 8.1. main moves only by the fast-forward to the tested
-          sha, so a failure after that write leaves main on a tested commit.
-       5. A commit after the owner's "merge" follows the facts file's `After merge:` line: `ask` (or no line) puts it
-          through the merge gate again; `same go for tests and docs` merges a commit that changes only tests, docs or
-          built files under the same go once its checks pass, and tells the owner with the undo command (`git -C MAIN
-          reset --keep <the main sha before it>`). A product change always asks.
-    9. The last line to the owner: start the next run in a new session (`R/` holds the run's state), or in this
-       session when the owner asks for it.
+10. **Close:** after the last fix round, open [references/close.md](references/close.md) before you name or do a step of it (10.1 to 10.9).
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" 11 kiss-harness`
 
 (Agents other than Claude Code: at the end of the run, run `python3 -I <the KISS plugin folder>/rules/feedback.py 11 kiss-harness` and follow what it prints.)
 
-**The pause:** on the owner's "pause", stop the subagent, and write `## Pause <time>` into `R/decisions.md`: HEAD,
-`git -C W status`, the open tickets, the next exact command and the elapsed time. The clock stops. On "resume",
-run `prompt.py wait R <the pause's seconds>`, then continue the same agent (the handoff of
-[references/agents.md](references/agents.md) when it cannot be reached). An API or billing error that stops the agents is an owner-side pause: write `## Stop <time>` with the last write
-time of W as the clock's end, and resume as after a pause. A move to another session is a pause: pause
-in the old one, resume in the new one. After a crash or a session restart, run `git -C W status` first, and name each
-uncommitted file in the continue or handoff message, so the agent commits it or sets it aside.
-
-**The clock:** the budget is the owner's when the owner set one, else 10 minutes x the sum of the ticket weights
-plus 2 hours for the reviews and fix rounds, plus the facts file's `Full check time:`. A budget the owner sets at a
-gate goes into the run once: `prompt.py budget R <seconds>` (or `BUDGET=<s>` in `start`); every later prompt,
-`tickets.py continue` and `metrics.py --record` read it, so never type it into a message. Put "Time: elapsed
-Ns of a Ms budget." in each message to a subagent: `prompt.py` computes it as now minus the start that `prompt.py start`
-wrote in `R/run.json`, minus the owner waits (an `ELAPSED=<s>` value still wins). Past the budget, a gate comes before the
-next round; the owner's new budget at that gate goes in with `prompt.py budget R <seconds>`. The time the owner takes to answer a gate or a decision is off the clock: after each answer, run `prompt.py
-wait R <the seconds it took>`, also for an answer before `prompt.py start` (it goes to `PRE_WAITS`, already outside the
-clock); the metrics line's owner wait counts both.
+**The pause and the clock:** read [references/clock.md](references/clock.md) once at the start of a run, and again at a pause, a stop or a budget gate.
 
 ## Side tasks
 

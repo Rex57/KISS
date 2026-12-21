@@ -267,7 +267,9 @@ the next heading of the same or a higher level, at least the next `#` or `##`, o
 4. Ask your agent: "build <feature> with the KISS harness". The skill takes you through the spec and the tickets,
    asks you each decision, and waits for your yes at each gate: the tickets, the merge and any push.
 
-The whole flow is in [`skills/kiss-harness/SKILL.md`](skills/kiss-harness/SKILL.md). How each agent starts and
+The whole flow is in [`skills/kiss-harness/SKILL.md`](skills/kiss-harness/SKILL.md), with its close in
+[`references/close.md`](skills/kiss-harness/references/close.md) and its pause and clock in
+[`references/clock.md`](skills/kiss-harness/references/clock.md). How each agent starts and
 continues a subagent is in [`references/agents.md`](skills/kiss-harness/references/agents.md).
 
 ## Feedback mode

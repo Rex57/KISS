@@ -381,6 +381,9 @@ def selftest():
             assert f"of a {want}s budget" in run("implementer", R, "ELAPSED=0"), ("the facts file's full check time adds to the budget", body)
         run("start", R, "PROJECT=/w/.kiss/project.md", *start_keys)
         assert os.path.exists(os.path.join(HB, "references", "traps.md"))
+        skill = open(os.path.join(HB, "SKILL.md")).read()
+        for page in ("references/close.md", "references/clock.md"):
+            assert f"({page})" in skill and os.path.exists(os.path.join(HB, page)), ("SKILL.md names the page", page)
         for text in (out, rv):   # every agent of a run reads the same traps
             assert HB + "/references/traps.md" in text
     assert "mattpocock-skills:tdd" in out and "Skipped:" in out and "Risk:" in out
