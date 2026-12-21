@@ -22,11 +22,15 @@ LINE = re.compile(r"^\W*Remote proof at `?([0-9a-f]{40})`?: *(.*)$", re.M)
 
 
 def read(path):
+    """The file's text, "" when there is none. One that is there and cannot be read is an OSError that names it, never "":
+    `put` would write a file with only its own line."""
     try:
         with open(path, encoding="utf-8") as f:
             return f.read()
-    except OSError:
+    except FileNotFoundError:
         return ""
+    except UnicodeDecodeError as e:
+        raise OSError(f"{path} is no UTF-8 text: {e}") from e
 
 
 def lines(R):
@@ -128,16 +132,23 @@ def answer(command, sha, W, limit):
     return {0: "pass", 1: "fail"}.get(code, f"could not run: exit {code}")
 
 
+def refuse(why):
+    print(f"proof.py refused, no command ran: {why}", file=sys.stderr)
+    return 2
+
+
 def main(argv, limit=LIMIT):
     if argv[1:] == ["--selftest"]:
         return selftest()
     if len(argv) != 3:
         sys.exit(__doc__)
-    R = os.path.abspath(argv[1])
+    try:
+        return prove(os.path.abspath(argv[1]), argv[2], limit)
+    except OSError as e:                  # a file of the run that cannot be read or written, before the command
+        return refuse(e)
 
-    def refuse(why):
-        print(f"proof.py refused, no command ran: {why}", file=sys.stderr)
-        return 2
+
+def prove(R, arg, limit):
     try:
         run = json.loads(read(os.path.join(R, "run.json")))
         W, facts = run["W"], read(run["PROJECT"])
@@ -146,16 +157,16 @@ def main(argv, limit=LIMIT):
     command = value(facts, "Remote proof:")
     if not command:
         return refuse(f"no `Remote proof: <command>` line in {run['PROJECT']}: the close uses the local full check")
-    if argv[2] == "--yes":
+    if arg == "--yes":
         repo = origin(W)
         if not repo:
             return refuse("the owner and name of W's origin cannot be read from its push address")
         put(R, f"Remote push yes for {repo}:", " this run (owner)")
         print(f"recorded the owner's yes for {repo} in {R}/decisions.md")
         return 0
-    sha = git(W, "rev-parse", "--verify", "--quiet", "--end-of-options", argv[2] + "^{commit}")
+    sha = git(W, "rev-parse", "--verify", "--quiet", "--end-of-options", arg + "^{commit}")
     if not sha:
-        return refuse(f"{argv[2]} is no commit in {W}")
+        return refuse(f"{arg} is no commit in {W}")
     start, old = f"Remote proof at {sha}:", dict(lines(R))
     if any(r.startswith("could not run") for r in old.values()):
         if old.get(sha, "").startswith("open"):          # else a stopped proof would hold the close for ever
@@ -167,8 +178,11 @@ def main(argv, limit=LIMIT):
     put(R, start, " open")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # a stopped background task: `answer` still ends the command
     result = answer(command, sha, W, limit)
-    put(R, start, " " + result)
     print(f"{start} {result}")
+    try:
+        put(R, start, " " + result)
+    except OSError as e:
+        print(f"proof.py: the result is not in the run's record: {e}", file=sys.stderr)
     return {"pass": 0, "fail": 1}.get(result, 3)
 
 
@@ -253,6 +267,29 @@ def selftest():
         code, said = cli(a)
         assert code == 2 and "local full check" in said and not os.path.exists(ran), said
         assert lines(R) == [(a, "could not run: stopped before its result"), (b, "could not run: exit 2")], lines(R)
+
+        # a decisions.md that cannot be read is never replaced: the owner's rulings stand
+        for bad in (None, b"- D1. a rule: yes \xff\n"):                       # a folder in its place; no UTF-8
+            ruled(noted % 0)
+            os.remove(book)
+            if bad is None:
+                os.mkdir(book)
+            else:
+                with open(book, "wb") as f:
+                    f.write(bad)
+            for arg in (a, "--yes"):
+                code, said = cli(arg)
+                assert code == 2 and book in said and not os.path.exists(ran), (bad, arg, code, said)
+                assert os.listdir(book) == [] if bad is None else open(book, "rb").read() == bad, (bad, arg)
+            if bad is None:
+                os.rmdir(book)
+        ruled("sh -c 'printf \"\\377\" >> \"../a run/decisions.md\"; exit 1'")  # it turns bad while the command runs
+        code, said = cli(a)
+        assert code == 1 and f"Remote proof at {a}: fail\n" in said and book in said, (code, said)
+        assert open(book, "rb").read() == f"# D\n\n- D1. a rule: yes\n\n## Remote proofs\n\nRemote proof at {a}: open\n".encode() + b"\xff"
+        ruled(noted % 0)
+        os.remove(book)
+        assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], "no file yet: a new one"
 
         # the permission: refused before the command, with the reason, and nothing written
         def refused(why, *args):
