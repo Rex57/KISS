@@ -45,4 +45,5 @@ one-line note on what it catches and what it misses. Similar tests in the repo t
 
 ## Done means
 
-<How the owner checks it: the steps in the running product.>
+<How the owner checks it: the steps in the running product. Each step names a place that shows its data: look there first,
+because a filter, a test mark or a role can hide it.>

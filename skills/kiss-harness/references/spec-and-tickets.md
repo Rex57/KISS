@@ -76,6 +76,19 @@ Write `R/spec.md` from `templates/spec.md`. Read the code first, and use the pro
     `symbols`, and its spec names the rule each reader keeps.
   - A ticket that adds or changes a message to an agent (a continue message, a prompt line): check it against that
     agent's standing prompt, and give it an acceptance line that names what the agent then does.
+- **A ticket and a fix line** that does one of these:
+  - A guard: list every route to the guarded action (each button, API call, record write, wizard, and place that runs
+    code a user wrote), each with its own acceptance line for the refused case.
+  - A check that a thing is there or gone (a file, a folder, a repository, a branch): name each state (missing; there and
+    valid; there but of another kind; a pointer to a target that is gone), each with its expected result and a test.
+  - A clean-up of bad values: list the fields where an empty value has a meaning of its own, and ask the owner what a bad
+    value becomes there.
+  - A lock, a trigger or a foreign key: a line with two writers at once, in both orders (a deadlock shows only there).
+  - A text in a repo page: name a decision by the page's own numbers or in words, never by the run's `D<n>`.
+  - A size, a width or a layout: name its neighbours, and measure the whole row and each neighbour before and after, at
+    each tested width.
+  - A counter or a filter that matches text: run it on the run's own rows (`R/calls.jsonl`, or the project's real data)
+    before its recheck, and give the count.
 - **A value from a prototype** (a size, a time, a colour) names the decision it follows; when a decision sets the
   rule, the line states the rule, not only the value.
 - **A deletion** of code as dead or reached only by tests cites a check of every caller's input shapes (`cgcallers`

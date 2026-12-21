@@ -54,7 +54,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
 
 ## A run
 
-1. **Decisions and spec.** Make the run folder `R = <repo>/.kiss/runs/<YYYY-MM-DD>-<name>/`. First, `grep -l '^## Look
+1. **Decisions and spec.** Before the first question, look for a newer KISS: `ls "$HB/../../.."` shows the version folders of a
+   plugin cache. A folder with a higher version than this skill's own: tell the owner to start the run in a new session. Make the run folder `R = <repo>/.kiss/runs/<YYYY-MM-DD>-<name>/`. First, `grep -l '^## Look
    back: open' <repo>/.kiss/runs/*/decisions.md`: ask each line under that heading as a yes/no before anything else,
    and move each answered line to `## Look back: answered` in its file (remove the heading with its last line). For a run brief of a
    kiss-system-design run plan, read the brief and the design document first and ask only what they leave open; a
@@ -84,7 +85,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    [references/spec-and-tickets.md](references/spec-and-tickets.md): tracer bullets, a refactor first, blocking
    links, a wide refactor in three stages, an acceptance line that names its seam, and the failure-path lines. A ticket with a time window
    (freshness, a timeout, staleness) asks for a test that runs the clock past that window. Mark a ticket `risky` only
-   when it is a guard whose failure harms real data, or a guard that later tickets build on. Mark each acceptance
+   when it is a guard whose failure harms real data, a guard that later tickets build on, or a change of styles that several pages share. Mark each acceptance
    line that only the reviewer can check (the running product, or a reader's judgement) with the prefix
    `(reviewer) `, and show those lines at the tickets gate. An owner judgement (art, tone) is never an acceptance
    line: it is a decision `D<n>` with its checkpoint, and the merge gate lists it as its own row. Then `tickets.py check
@@ -113,7 +114,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    session restart can delete. `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file (a run that changes the facts file passes W's copy: the first lines of [references/close.md](references/close.md)).
 5. **When it stops:** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN
    status` (empty for the files the run's diff `git -C W diff --name-only BASE..HEAD` names; another session's files
-   do not stop the run), the commits, and `progress.md` (each ticket ends with what it skipped and any risk). **Triage** each new
+   do not stop the run), the commits, and `progress.md` (each ticket ends with what it skipped and any risk; read the log of each test group it says passed). **Triage** each new
    `Skipped:` and `Risk:` line into one of three buckets: fix now (in the continue message), owner (a decision,
    asked at once) or log; write each line and its bucket into the "Triage" part of `R/decisions.md`. Each
    `Reviewer checks:` line is triaged like a `Skipped:` line; a ticket entry (`## <ID> <commit>`) with no `Mutants:` line is a fix-now line.
@@ -153,7 +154,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    never through your context: `python3 -I "$HB/scripts/metrics.py" --last <the output file its Agent call names> >
    R/review-<n>.md`; other agents save its last message. **Flake check:** when the run's test diff (`git -C W diff
    BASE..HEAD` of the test files) adds a time value (a timeout, a sleep, a wall-clock bound), start the facts file's
-   `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2 times
+   `Flake check: <command> x <n>` in the background beside the final review; with "one at a time" in the facts file's `Shared test
+   resources:`, after that review stops, or on CI. A failure, or a time bound under 2 times
    the slowest time seen of the event it bounds (the test records that time; never a whole-test time), is a fix
    before the merge gate. A final review may start while a solo review's fix round
    still runs, because it works in its own copy of the head (the fix round keeps its own recheck); with "one at a time"
@@ -165,8 +167,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    then go on. Each owner finding is a decision. A review with no findings and no such fix-now line gets no sort file: go on as the
    sort's last step says for no "fix" finding.
 9. **Fix rounds:** write the fix list to `R/fix-<n>.md`, one fix per finding (never options for the implementer to
-   choose from); a fix line that names a mechanism in the code (a rebuild, a hook, a guard) cites its file and line; work an owner decision adds after the tickets gate goes in
-   it with the ticket rules of [references/spec-and-tickets.md](references/spec-and-tickets.md) (its failure-path
+   choose from); a fix line that names a mechanism in the code (a rebuild, a hook, a guard) cites its file and line, and each line keeps "A ticket and a fix line" of [references/spec-and-tickets.md](references/spec-and-tickets.md); work an owner decision adds after the tickets gate goes in
+   it with the ticket rules of that page (its failure-path
    lines, and a message to an agent checked against that agent's standing prompt). Then `prompt.py fix R ROUND=<n>`
    → the SAME implementer. Check each test its answer names from the diff and the test output (run the
    test). Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:

@@ -418,6 +418,8 @@ def selftest():
     for rule in ("at least three kinds of bad input", "sweeps every file type", "Never relax the limit or the expected value"):
         assert out.count(rule) == 1, ("each test rule appears once", rule)
     assert "write a `Risk:` line instead" in out, "the never-relax rule names its Risk line"
+    assert out.count("run the smoke check before any new work: python3 tests/x.py (when it holds a placeholder in angle brackets, such as "
+                     "a commit sha, fill it first: never run it as written)") == 1, "a SMOKE placeholder is filled"
     for rule in ("list in its test the forms it must still accept and refuse", "Skip tdd's refactor step and its `code-review` pointer",
                  "cannot see a script's own `--selftest`"):
         assert out.count(rule) == 1, ("the parser, refactor and affected rules each appear once", rule)
@@ -633,7 +635,8 @@ def selftest():
         assert ho.startswith(f"Read `{R}/progress.md` first"), ho[:200]
         assert ho.rstrip().endswith(fix2.rstrip()) and "FIX-LIST-TWO" in ho, "it ends with the fix step's prompt"
         for rule in ("ponytail:ponytail", "mattpocock-skills:tdd", 'codegraph node -p "/w" <name>', 'codegraph callers -p "/w" --limit 100',
-                     "cgcallers.py", "Never relax the limit", "Never touch the main checkout /m", "Never the full check"):
+                     "cgcallers.py", "Never relax the limit", "Never touch the main checkout /m", "Never the full check",
+                     "names, also when your agent's own reminder names others"):
             assert ho.count(rule) == 1, ("a standing rule, once", rule)
         for step in ("You build the open tickets", "1. Seed it", "Stage the ticket's files", 'set this ticket\'s "passes"',
                      "When no ticket is open", 'After a ticket marked "risky"'):
