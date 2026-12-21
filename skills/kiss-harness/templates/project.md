@@ -15,7 +15,7 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
 - Full check time: <n> minutes (how long the full check runs; the run's time budget adds it three times: the close and two fix rounds).
 - Remote proof: `<command>` (optional: the full check of one commit on CI; the harness's `references/remote-proof.md` says
   what the command must do), or `none (owner declined)`. With no line, nothing runs on CI.
-- Remote pushes: `ask` (one yes per run, at the tickets gate) or `standing yes for <owner/name> <branch pattern>` (only for
+- Remote pushes: `ask` (one yes per run, at the tickets gate) or `standing yes for <host>/<owner/name> <branch pattern>` (only for
   that repo, and only for a remote proof's test branches). With no line: `ask`.
 - Flake check: `<command> x <n>` (the tests to run n times in a row in the background beside the final review, when
   the run's tests add a time value; a failure, or a time bound under 2 times the slowest time seen of the event it bounds, is a fix).

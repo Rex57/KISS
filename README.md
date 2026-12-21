@@ -159,7 +159,7 @@ the first line of the run's `progress.md` records which skills the run used.
    and any risk. When your full check is slow and your repo has CI, a `Remote proof:` line in `.kiss/project.md` names
    your own command that tests one commit there: the controller starts it at each stop, beside the work, and the run
    cannot close while one is open or failed. It pushes only to a test branch, on your yes for the run or a standing yes
-   for that one repo; when CI cannot run, the close uses the local full check
+   for that one repo on that one host; when CI cannot run, the close uses the local full check
    ([remote-proof.md](skills/kiss-harness/references/remote-proof.md)).
 4. **Review:** one reviewer uses the running product, with rubric A to G (`ponytail-review` for risk, load and
    speed). The controller sorts the findings: a wrong result, a broken command or link, data, security, a guard or

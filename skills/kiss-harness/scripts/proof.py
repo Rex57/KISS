@@ -11,9 +11,10 @@
 
 Refused: no "Remote proof:" line in the facts file (R/run.json's PROJECT); an earlier "could not run" in this run (the
 close then needs the local full check); no push permission. The permission is the facts file's "Remote pushes: standing
-yes for <owner/name> <branch pattern>" when origin is that repo, else ("ask", no line, another repo) the yes that --yes
-recorded. The repo is what "gh repo view" answers for origin's push address (a repo that moved answers its new owner),
-else the address itself. The command starts with no shell and no input.
+yes for <host>/<owner/name> <branch pattern>" when origin is that repo, else ("ask", no line, another repo) the yes that
+--yes recorded. The repo is what "gh repo view" answers for origin's push address (a repo that moved answers its new owner),
+else the address itself ("local" is the host of a path); for github.com with no answer, a standing yes does not hold.
+The command starts with no shell and no input.
 """
 import fnmatch, json, os, re, shlex, signal, subprocess, sys
 
@@ -21,6 +22,7 @@ LIMIT = 60 * 60   # seconds a proof may take
 LINE = re.compile(r"^\W*Remote proof at `?([0-9a-f]{40})`?: *(.*)$", re.M)
 
 YES, YES_END = "Remote push yes for ", ": this run (owner)"   # the line --yes writes; nothing else is a yes
+NO_ORIGIN = "the owner and name of W's origin cannot be read from its push address"
 
 
 def read(path):
@@ -72,21 +74,24 @@ def value(facts, key):
 
 
 def owner_name(url):
-    """The owner/name behind a push address, or None: the host's own answer when it gives one, else from the address."""
+    """(host/owner/name, sure) behind a push address, or None: the host's own answer when it gives one, else from the address
+    ("local" is the host of a path). Not sure: GitHub gave no answer, and it sends a push on when the repo moved."""
     local = re.fullmatch(r"(?:file://)?/(?:.*/)?([^/]+/[^/]+?)(?:\.git)?/?", url)
     if local:
-        return local.group(1)
-    address = re.fullmatch(r"(?:\w+://[^/]*/|(?:[^/@:]+@)?[^/:]+:)([^/]+/.*?[^/])(?:\.git)?/?", url)
+        return "local/" + local.group(1), True
+    address = re.fullmatch(r"(?:\w+://(?:[^/]*@)?([^/:]+)(?::\d+)?/|(?:[^/@:]+@)?([^/:]+):)([^/]+/.*?[^/])(?:\.git)?/?", url)
     if not address:
         return None
-    try:                                  # an https address can hold a token: it stays out of the other program's arguments
-        p = subprocess.run(["gh", "repo", "view", re.sub(r"^(https?://)[^/]*@", r"\1", url), "--json", "nameWithOwner"],
+    host, name = (address.group(1) or address.group(2)).lower(), address.group(3)
+    host = "github.com" if host in ("www.github.com", "ssh.github.com") else host
+    try:                                  # an address made new: the remote's own can hold a token
+        p = subprocess.run(["gh", "repo", "view", f"https://{host}/{name}", "--json", "nameWithOwner"],
                            capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         if p.returncode == 0:
-            return json.loads(p.stdout)["nameWithOwner"]
+            return f"{host}/{json.loads(p.stdout)['nameWithOwner']}", True
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         pass
-    return address.group(1)
+    return f"{host}/{name}", host != "github.com"
 
 
 def git(W, *args):
@@ -95,26 +100,33 @@ def git(W, *args):
 
 
 def origin(W):
-    """The one owner/name that a push to origin reaches, or None (no origin, an address of another form, two repos)."""
+    """The one (host/owner/name, sure) that a push to origin reaches, or None (no origin, an address of another form, two repos)."""
     names = {owner_name(u) for u in git(W, "remote", "get-url", "--push", "--all", "origin").splitlines()}
     return names.pop() if len(names) == 1 else None
 
 
 def no_permission(R, W, facts):
     """Why this run may not push a test branch, or ""."""
-    repo = origin(W)
-    if not repo:
-        return "the owner and name of W's origin cannot be read from its push address"
+    at = origin(W)
+    if not at:
+        return NO_ORIGIN
+    repo, sure = at
     rule = value(facts, "Remote pushes:") or "ask"
+    why = f"`Remote pushes: {rule}` gives no yes for {repo}"
     standing = re.fullmatch(r"standing yes for (\S+/\S+) (\S+)", rule)
-    main = {"main", "master", git(W, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").partition("/")[2]}
-    if standing and any(b and fnmatch.fnmatchcase(b, standing.group(2)) for b in main):
-        return f"the branch pattern of `Remote pushes: {rule}` also names the main branch: a proof pushes only a test branch"
-    if standing and standing.group(1).lower() == repo.lower():
-        return ""
+    if standing:
+        main = {"main", "master", git(W, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").partition("/")[2]}
+        if any(b and fnmatch.fnmatchcase(b, standing.group(2)) for b in main):
+            return f"the branch pattern of `Remote pushes: {rule}` also names the main branch: a proof pushes only a test branch"
+        if standing.group(1).count("/") < 2:
+            why = f"`Remote pushes: {rule}` names no host (write `standing yes for <host>/<owner/name> <branch pattern>`; origin is {repo})"
+        elif standing.group(1).lower() == repo.lower():
+            if sure:
+                return ""
+            why = f"`Remote pushes: {rule}` does not hold now: GitHub did not say who owns it now (`gh repo view` gave no answer)"
     if (YES + repo + YES_END).lower() in read(os.path.join(R, "decisions.md")).lower().split("\n"):
         return ""
-    return f"`Remote pushes: {rule}` gives no yes for {repo}: ask the owner, then record the yes with `proof.py R --yes`"
+    return f"{why}: ask the owner, then record the yes with `proof.py R --yes`"
 
 
 def answer(command, sha, W, limit):
@@ -160,9 +172,10 @@ def prove(R, arg, limit):
     if not command:
         return refuse(f"no `Remote proof: <command>` line in {run['PROJECT']}: the close uses the local full check")
     if arg == "--yes":
-        repo = origin(W)
-        if not repo:
-            return refuse("the owner and name of W's origin cannot be read from its push address")
+        at = origin(W)
+        if not at:
+            return refuse(NO_ORIGIN)
+        repo = at[0]
         put(R, YES + repo + ":", YES_END[1:])
         print(f"recorded the owner's yes for {repo} in {R}/decisions.md")
         return 0
@@ -222,7 +235,7 @@ def selftest():
                 code = main(["proof.py", R, *a], limit)
             return code, out.getvalue()
 
-        def ruled(command, pushes="standing yes for Own/thing kiss-ci/*"):
+        def ruled(command, pushes="standing yes for Host.example/Own/thing kiss-ci/*"):
             write(facts, f"# F\n\n- Remote proof: `{command}` (5 parts)\n" + (f"- Remote pushes: `{pushes}`\n" if pushes else ""))
             write(book, "# D\n\n- D1. a rule: yes\n")
             if os.path.exists(ran):
@@ -300,28 +313,45 @@ def selftest():
             before = open(book).read()
             code, said = cli(*(args or (a,)))
             assert code == 2 and why in said and not os.path.exists(ran) and open(book).read() == before, (why, code, said)
-        for pushes in ("ask", None, "standing yes for other/thing kiss-ci/*", "standing yes for own/other kiss-ci/*",
-                       "standing yes for own/thing", "standing yes"):
+        for pushes in ("ask", None, "standing yes for host.example/other/thing kiss-ci/*", "standing yes for host.example/own/other kiss-ci/*",
+                       "standing yes for else.example/own/thing kiss-ci/*", "standing yes for host.example/own/thing", "standing yes"):
             ruled(noted % 0, pushes)
-            refused("no yes for own/thing: ask the owner")
-            assert cli("--yes")[0] == 0 and "Remote push yes for own/thing: this run (owner)\n" in open(book).read()
+            refused("no yes for host.example/own/thing: ask the owner")
+            assert cli("--yes")[0] == 0 and "Remote push yes for host.example/own/thing: this run (owner)\n" in open(book).read()
             assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], pushes       # the run's yes lets it run
         for said in ("no (owner)", "", "this run (owner)? not yet", "this run"):   # only the line that --yes writes is a yes
             ruled(noted % 0, "ask")
-            write(book, f"Remote push yes for own/thing: {said}\n")
-            refused("no yes for own/thing")
+            write(book, f"Remote push yes for host.example/own/thing: {said}\n")
+            refused("no yes for host.example/own/thing")
         ruled(noted % 0, "ask")
         assert cli("--yes")[0] == 0 and cli(a)[0] == 0
         gh("new/thing")                                                       # the repo moved after that yes
         os.remove(ran)
-        refused("no yes for new/thing")
+        refused("no yes for host.example/new/thing")
         gh()
         for pattern in ("*", "ma*", "main", "master"):
-            ruled(noted % 0, "standing yes for own/thing " + pattern)
+            ruled(noted % 0, "standing yes for host.example/own/thing " + pattern)
             refused("main branch")
         g("update-ref", "refs/remotes/origin/trunk", b), g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
-        ruled(noted % 0, "standing yes for own/thing tr*")
+        ruled(noted % 0, "standing yes for host.example/own/thing tr*")
         refused("main branch")
+        ruled(noted % 0, "standing yes for own/thing kiss-ci/*")                # the old form, with no host
+        refused("`standing yes for <host>/<owner/name> <branch pattern>`")
+        # github.com sends a push on to the repo's new owner: only its own answer makes a standing yes hold
+        for address in ("https://github.com/own/thing.git", "git@github.com:own/thing.git", "ssh://git@ssh.github.com:443/own/thing.git"):
+            g("remote", "set-url", "origin", address)
+            ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
+            refused("GitHub did not say who owns it now")
+            assert cli("--yes")[0] == 0 and "\nRemote push yes for github.com/own/thing: this run (owner)\n" in open(book).read()
+            assert cli(a)[0] == 0, "the owner's yes of this run"
+            gh("own/thing")
+            ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
+            assert cli(a)[0] == 0, address
+            gh("new/thing")
+            ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
+            refused("no yes for github.com/new/thing")
+            gh()
+        g("remote", "set-url", "origin", "https://host.example/own/thing.git")
         for text in ("# F\n", "- Remote proof: none (owner declined)\n", "- Remote proof: `<command>`\n"):
             write(facts, text)
             refused("no `Remote proof: <command>` line")
@@ -339,17 +369,19 @@ def selftest():
         g("remote", "remove", "origin")
         refused("cannot be read")
 
-        # the owner and name: from the address, or the host's answer for it
-        for address, want in (("https://host.example/own/thing.git", "own/thing"), ("https://host.example/own/thing/", "own/thing"),
-                              ("https://me:secret@host.example/own/thing", "own/thing"), ("git@host.example:own/thing.git", "own/thing"),
-                              ("host.example:own/thing", "own/thing"), ("ssh://git@host.example:22/own/thing.git", "own/thing"),
-                              ("https://host.example/group/own/thing.git", "group/own/thing"), ("/some/place/own/thing.git", "own/thing"),
-                              ("file:///some/own/thing.git", "own/thing")):
-            assert owner_name(address) == want, address
+        # the host, owner and name: from the address, or the host's answer for it; sure, but for github.com with no answer
+        for address, want, sure in (
+                ("https://host.example/own/thing.git", "host.example/own/thing", True), ("https://host.example/own/thing/", "host.example/own/thing", True),
+                ("https://me:secret@host.example:8443/own/thing", "host.example/own/thing", True), ("git@host.example:own/thing.git", "host.example/own/thing", True),
+                ("host.example:own/thing", "host.example/own/thing", True), ("ssh://git@host.example:22/own/thing.git", "host.example/own/thing", True),
+                ("https://host.example/group/own/thing.git", "host.example/group/own/thing", True), ("/some/place/own/thing.git", "local/own/thing", True),
+                ("file:///some/own/thing.git", "local/own/thing", True), ("https://GitHub.com/own/thing", "github.com/own/thing", False),
+                ("https://me:secret@www.github.com/own/thing", "github.com/own/thing", False)):
+            assert owner_name(address) == (want, sure), (address, owner_name(address))
         assert "secret" not in open(os.path.join(t, "asked")).read(), "no token in another program's arguments"
         gh("new/thing")
-        for address in ("https://host.example/own/thing.git", "git@host.example:own/thing.git"):
-            assert owner_name(address) == "new/thing", address
+        for address, want in (("https://host.example/own/thing.git", "host.example/new/thing"), ("git@github.com:own/thing.git", "github.com/new/thing")):
+            assert owner_name(address) == (want, True), address
         gh()
 
         # an interrupt: the open line stays, the metrics record names it, a new proof of the same sha replaces it

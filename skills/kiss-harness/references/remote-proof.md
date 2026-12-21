@@ -7,8 +7,10 @@ Run lines; with no `Remote proof:` line, nothing on this page holds.
   on a test branch, waits for CI, and exits 0 only when every part passed, 1 when a test failed, any other number when it
   cannot tell. It never pushes to the main branch, and never pushes a tag or a release. KISS writes no CI workflow: the
   project owns the command and what it starts ([traps.md](traps.md) has the traps of a CI test).
-- `Remote pushes: ask` (or no line): one yes of the owner per run, at the tickets gate. `standing yes for <owner/name> <branch
-  pattern>`: no ask while origin is that repo; a repo that moved to another owner or name asks again. The main branch, a tag
+- `Remote pushes: ask` (or no line): one yes of the owner per run, at the tickets gate. `standing yes for
+  <host>/<owner/name> <branch pattern>` (for example `github.com/me/app kiss-ci/*`; `local` is the host of a path): no ask while
+  origin is that repo; a repo that moved to another host, owner or name asks again, and so does one on github.com while `gh`
+  gives no answer (GitHub sends a push on to a new owner). The main branch, a tag
   and a release always ask, whatever this line says.
 
 ## The offer (once, before the first run)
@@ -21,7 +23,7 @@ and the `Remote pushes:` choice. A no goes into the facts file as `Remote proof:
 ## In a run
 
 1. **The yes:** when the line says `ask`, or names another repo than origin, the tickets gate asks: "Remote proofs push this
-   run's commits to a test branch of <owner/name>: yes?" On a yes, run `python3 -I "$HB/scripts/proof.py" R --yes`. On a no,
+   run's commits to a test branch of <host>/<owner/name>: yes?" On a yes, run `python3 -I "$HB/scripts/proof.py" R --yes`. On a no,
    start no proof in this run.
 2. **When:** one proof at each stop of the implementer and one after each fix round, at W's HEAD: `python3 -I
    "$HB/scripts/proof.py" R <the full sha of HEAD>`, in the background, outside a sandbox that blocks the network. Send the
