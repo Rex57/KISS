@@ -90,7 +90,7 @@ const NO_HOST = 'could not start a host'
 const HOST_GONE = 3 * 60_000
 // A command that pushes, merges or opens a pull request: git's push or merge subcommand after any options (quoted
 // text, such as a commit message, is not read), gh pr create|merge|ready, or a gh api call that writes to `pulls`.
-const GIT_DELIVERS = /\bgit(?:\s+(?:-C\s*\S+|-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(?:subtree\s+)?(?:push|merge)(?=\s|$|[;&|)'"])/
+const GIT_DELIVERS = /\bgit(?:\s+(?:-C\s*\S+|-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(?:subtree\s+)?(?:push|merge)(?=\s|$|[;&|)'"`<>])/
 // A git alias that is push or merge under another name.
 const GIT_ALIAS = /\bgit\b[^;&|]*-c\s*['"]?alias\.[\w-]+=[^;&|]*\b(?:push|merge)\b/
 const GH_DELIVERS = /\bgh\s+pr\s+(?:create|merge|ready)\b|\bgh\s+api\b(?=[^;&|]*pulls\/\d+\/merge)|\bgh\s+api\b(?=[^;&|]*pulls)(?=[^;&|]*(?:-X\s*POST|--method[\s=]POST|\s-[fF]\s|--(?:raw-)?field|--input))/

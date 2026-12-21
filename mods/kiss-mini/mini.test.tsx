@@ -594,7 +594,8 @@ test('the host refuses a worker\'s git push, git merge and gh pr; other commands
     'git -c alias.p=push p origin x', 'bash -lc "git push origin x"', 'gh api -X PUT repos/o/r/pulls/12/merge',
     "bash -e -c 'git push origin x'", "/bin/bash -x -c 'git push'", 'echo "$(git push origin x)"',
     'echo "$(git push origin "x")"', "bash <<'EOF'\ngit push origin x\nEOF", 'cat <<EOF | sh\ngit push\nEOF',
-    'git commit -m "n=$(( (1) ))" && git push origin "x"']) {
+    'git commit -m "n=$(( (1) ))" && git push origin "x"',
+    'git push>out.txt', 'git merge x>out.txt', 'git push</dev/null', 'git merge>>out.txt', 'echo `git push`']) {
     const r = await $.tool.call({ tool: 'Bash', command, agentId: 'w1' } as never)
     expect(JSON.stringify(r)).toContain('press in the /kiss-mini pane')
   }
