@@ -2738,3 +2738,25 @@ test('a ready task with a saved last commit whose branch --list fails is not rea
   expect(entry(w, ID).state).toBe('ready')
   expect(w.toasts.length).toBe(toasts)
 })
+
+// Triage of T-4: a report's git runs in the task's own repository; a run's worktree may be gone before its worker ends.
+test('a report that comes after the sender folder is gone counts its commits in the task\'s own repository', async ($, on) => {
+  const w = world(on, { cwd: RUN, common: '/repo' })
+  await started($, w)
+  w.gone.push(RUN)
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'ready', ahead: 1, diff: '1 file changed, 1 insertion(+), 1 deletion(-)', head: LAST })
+})
+
+for (const [why, opts] of [['no repository is left', {}], ['git fails in it', { fail: { 'rev-list': { exitCode: 128 }, diff: { exitCode: 128 }, [`rev-parse mini/${ID}`]: { exitCode: 128 } } }],
+  ['git times out in it', { hang: ['rev-list', 'diff', `rev-parse mini/${ID}`] }]] as const) {
+  test(`a report when ${why} says unknown, never 0 commits or no change`, async ($, on) => {
+    const w = world(on, { cwd: RUN, common: '/repo', ...(opts as Opts) })
+    await started($, w)
+    if (why === 'no repository is left') w.gone.push(RUN, WT, '/repo')
+    await turnEnds($, NO_BRANCH)
+    expect(entry(w, ID)).toMatchObject({ diff: 'unknown' })
+    expect([entry(w, ID).ahead, entry(w, ID).head]).toEqual([undefined, undefined])
+    expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain(`Branch: mini/${ID} (unknown commits)`)
+  })
+}

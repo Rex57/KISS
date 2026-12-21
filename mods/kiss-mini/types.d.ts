@@ -59,7 +59,7 @@ export type Task = {
   branch?: string
   worktree?: string
   diff?: string
-  /** Commits on the branch past its base at the report. */
+  /** Commits on the branch past its base at the report; absent when git did not say. */
   ahead?: number
   /** The branch's last commit at the report: the host sees a merge after the branch is deleted. */
   head?: string

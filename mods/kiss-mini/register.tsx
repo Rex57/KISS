@@ -352,7 +352,7 @@ function reportMessage(t: Task, answer: string) {
     ...(t.state !== 'waiting for you' ? [] : [t.wait === 'permission' ? `Answer: the owner allows or refuses it in the host session: claude attach ${(t.host ?? '').slice(0, 8)}` : 'Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.']),
     `Summary: ${t.report ?? ''}`,
     // A worker that names no branch: the task's own, with the commits counted at its report.
-    line('Branch', isCode(t) && t.branch && t.ahead !== undefined ? `${t.branch} (${t.ahead} commits)` : 'none'),
+    line('Branch', isCode(t) && t.branch && t.diff !== undefined ? `${t.branch} (${t.ahead ?? 'unknown'} commits)` : 'none'),
     `Tests: ${reportTests(answer)}`,
     `Full log: ${t.log}`,
   ].join('\n')
@@ -422,13 +422,15 @@ async function look($: $, t: Task): Promise<{ state: State; status: string }> {
   return end === 'success' ? { state: 'done', status: 'passed' } : { state: 'failed', status: end || 'failed' }
 }
 
+/** What a git command in `dir` prints; undefined when it fails or cannot run. */
+const gitOut = ($: $, dir: string, args: string[]) => $.process.run(['git', '-C', dir, ...args]).then(r => (r.exitCode === 0 ? r.stdout : undefined), () => undefined)
+
 /** Host: how far a task came, as lines for its stop's message; "unknown" for what git does not give. */
 async function howFar($: $, t: Task) {
-  const git = (dir: string, ...args: string[]) => $.process.run(['git', '-C', dir, ...args]).then(r => (r.exitCode === 0 ? r.stdout : undefined), () => undefined)
   const stage = `Last stage: ${t.agentId ? 'worker started' : t.made ? 'worktree made' : 'claimed'}`
   if (!isCode(t) || !t.branch || !t.worktree) return [stage, 'Branch: none']
-  const ahead = (await git(t.repo ?? t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`))?.trim()
-  const status = await git(t.worktree, 'status', '--porcelain', '--untracked-files=normal')
+  const ahead = (await gitOut($, t.repo ?? t.cwd, ['rev-list', '--count', `${t.base}..${t.branch}`]))?.trim()
+  const status = await gitOut($, t.worktree, ['status', '--porcelain', '--untracked-files=normal'])
   const files = status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
   return [stage, `Branch: ${t.branch} (${ahead ?? 'unknown'} commits)`, `Uncommitted: ${files}`,
     // A waiting worker's worktree is named with what to do with it, under the summary.
@@ -493,16 +495,18 @@ async function report($: $, t: Task, answer: string) {
   await $.fs.write(log, answer)
   const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
   if (isCode(t)) {
-    const stat = await $.process.run(['git', '-C', t.cwd, 'diff', '--shortstat', `${t.base}...${t.branch}`])
-    fields.diff = stat.stdout.trim() || 'no change'
-    fields.ahead = Number((await $.process.run(['git', '-C', t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`])).stdout.trim()) || 0
+    // In the task's own repository: a harness task's sender folder (the run's worktree) may be gone before its worker ends.
+    const repo = await repoOf($, t)
+    const git = async (...args: string[]) => (repo ? (await gitOut($, repo, args))?.trim() : undefined)
+    fields.diff = (await git('diff', '--shortstat', `${t.base}...${t.branch}`) ?? 'unknown') || 'no change'
+    const ahead = await git('rev-list', '--count', `${t.base}..${t.branch}`)
+    fields.ahead = ahead === undefined ? undefined : Number(ahead)
     // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
-    const head = await $.process.run(['git', '-C', t.cwd, 'rev-parse', t.branch!])
-    if (head.exitCode === 0) fields.head = head.stdout.trim()
+    fields.head = await git('rev-parse', t.branch!)
     fields.tests = reportTests(answer)
     fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(answer)?.[1]?.trim() || summary
     // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
-    if (state === 'done' && fields.ahead > 0) fields.state = 'ready'
+    if (state === 'done' && (fields.ahead ?? 0) > 0) fields.state = 'ready'
   }
   // A stop may have landed while the report was written: it stands, and the report is a late one.
   const fresh = (await $.store.get(TASK + t.id)) as Task
