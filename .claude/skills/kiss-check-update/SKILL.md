@@ -17,6 +17,11 @@ fingerprints only, never a path of this device). Run every command from the KISS
    compare link) or `gone`, a called skill `no longer callable` (now user-only) or gone, a CodeGraph `flag gone`, a
    new Claude Code build with the result of `claude plugin validate` and `claude plugin test`. Exit 1 on any change;
    exit 2 when `gh`, `npm` or `claude` fails (nothing was compared: fix the login or the network and run it again).
+   Then look past each GitHub source's latest release: `gh api repos/<repo>/compare/<latest tag>...HEAD --jq
+   '.total_commits, (.commits[].commit.message | split("\n")[0])'`. Name each big change that is not released yet (a new or
+   removed skill, a changed flow) in one line; port it only after its release. When the owner asks about the installed
+   copies, compare each `version` in `claude plugin list --json` with its source's latest release, and give for each older one
+   the command `claude plugin update <plugin>@<marketplace>`: the owner runs it.
    Done when every source has its line. All `same`: stop here and say so.
 2. **Read each diff.** Open each compare link (`gh api repos/<repo>/compare/<old>...<new>`) and read what changed
    in the files the record names. For a new Claude Code build, read its CHANGELOG sections

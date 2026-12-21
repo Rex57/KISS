@@ -109,7 +109,7 @@ Else:
 
 1. Read the change's brief and its fsd, and the code the change touches (with CodeGraph when the repo has an index).
    The fsd of `<name>` is the change record `docs/design/*-<name>-fsd.md`, else the living FSD when `<name>` is the
-   product. A design never adds a new REQ or KEEP ID. With no fsd for the change, ask once whether to run
+   product. A design never adds a new REQ or KEEP ID (only kiss-system-design's page, which has no fsd, may define its own). With no fsd for the change, ask once whether to run
    `fsd <name>` first; on no, name in the design the living FSD's IDs the change touches.
 2. Ask the owner in rounds only what the code and the pages leave open: the options, the risks, the rollout.
 3. Write the design doc at its home (Homes) by [templates/design.md](templates/design.md): the change ledger
@@ -138,7 +138,8 @@ figures in [the kami look](references/kami-look.md), kami's build, and the copy 
 
 1. **Pick the job.** Read the word and `<name>`; with no word, pick it by the rule above. Ask for `<name>` when
    the request gives none. Done when the job and the name are known.
-2. **Find the homes.** Read the repo's docs map (`docs/README.md`, else the front README), the product name, and
+2. **Find the homes.** For `fsd`, `design`, `all` and `back-fill`, the folder must be a git repo first, because each page
+   records its commit: when it is not, do item 1 of [kiss-harness](../kiss-harness/SKILL.md)'s "Before the first run". Then read the repo's docs map (`docs/README.md`, else the front README), the product name, and
    whether a living FSD exists (the FSD the map names, else the standard's FSD home). Then resolve each target path
    from the docs map, else from kiss-housekeeping's standard (Homes). Done when the target path is known.
 3. **Do the job** (its section under Jobs). Done when its page is written and the owner says it is right.

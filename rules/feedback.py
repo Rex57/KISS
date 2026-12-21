@@ -35,6 +35,7 @@ def selftest():
     assert "Skill: kiss-doctor, KISS %s" % version in on and "## KISS feedback" in on and "Proposed changes:" in on, on
     assert "This rule's home: rules/feedback.md" in on and "\n- **End your final message" in on and "\n1. " not in on, on
     assert "feedback mode is off by default" not in on and "<version>" not in on.replace("KISS <version>`", "") and "Keep the project out" in on, on
+    assert on.count("When the message must end with an approval question, the block goes just before that question.") == 1, on
     for env in ({}, {"KISS_FEEDBACK": ""}, {"KISS_FEEDBACK": "0"}, {"KISS_FEEDBACK": "true"}):
         assert step(7, "kiss-doctor", env) == "", env
     import shutil, tempfile

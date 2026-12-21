@@ -1,7 +1,7 @@
 # <Change name>: design
 
 Status: draft | approved | built. Owner: <name>. Date: YYYY-MM-DD. Commit: <short hash>.
-IDs: serves REQ-1 to REQ-<n> and KEEP-1 to KEEP-<n> of <the fsd's path>; shared with <the brief's path, or "none">.
+IDs: serves REQ-1 to REQ-<n> and KEEP-1 to KEEP-<n> of <the fsd's path, or "this page" in a system design, which defines them under Goals and Keep rules>; shared with <the brief's path, or "none">.
 
 ## Summary
 

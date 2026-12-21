@@ -15,6 +15,8 @@ In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeep
 | How the parts fit, and the code map | "Layout": `ARCHITECTURE.md` | from the code |
 | The interface spec (routes, commands, public API) | "Where a new page goes": the reference of one thing | from the code; a source file such as an OpenAPI file is linked, not copied |
 | The data reference (stores, tables, migrations) | "Where a new page goes": the reference of one thing | from the code and the migrations |
+| The settings (each environment variable or option, its default, where it is read) | "Where a new page goes": the reference of one thing | from the code |
+| How to run the tests | "Where a new page goes": a how-to for an operator | from the test setup and the CI config |
 | The decision log | "Layout": `docs/decisions.md` | a proposal: every entry inferred |
 | The rules that must hold | "Layout": `SPEC.md` | a proposal: every entry inferred |
 | Who owns what | "Layout": `OWNERS.md` | a proposal: every entry inferred (a CODEOWNERS file is its evidence) |
