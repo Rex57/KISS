@@ -107,5 +107,4 @@ The update skill's test step lists: every `--selftest`, `claude plugin validate 
 | The skill texts. A model reads them; no script tests what a model does with them. | (inferred: the selftests run scripts only) |
 | The mod in a real Claude Code window. The tests use a fake engine. | (confirmed: mods/kiss-mini/mini.test.tsx:12-13) |
 | Loading the plugin in Codex, Gemini CLI or Antigravity. | (not confirmed: no test of these agents found) |
-| That the four manifests carry the same version. | (not confirmed: no test found; the release page owns this check) |
 | A live GitHub or CI call. Selftests use fixtures and fakes. | (inferred: see the network note above) |

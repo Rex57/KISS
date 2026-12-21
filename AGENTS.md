@@ -26,7 +26,8 @@ All tests in one loop, the type check and what each test covers:
 - **A skill text states rules only.** Leave out where an idea came from and who else does it.
 - **A fact has one home.** Scripts read lists from their source: `doctor.py` reads each skill's "Skills it uses" table
   and names README sections as fixes, so a renamed README heading needs a change there too.
-- **A rule that protects data is a script with a selftest,** not a sentence that the model must remember.
+- **A guard that a script can decide, and whose failure loses data, is a script with a selftest.** The other safety rules
+  are text that the agent follows.
 - **A read that fails is "unknown",** never empty, 0 or clean. Each reader of the value says what it does with unknown.
 - **Scripts use the standard library only** and run on Python 3.9.
 - **A skill that people use now and then is user-only** (`disable-model-invocation: true`), so it costs no context.
@@ -58,4 +59,5 @@ All tests in one loop, the type check and what each test covers:
 - The mods API is early access: the types in `.claude-plugin/types/` of the running build are right, older docs are not.
 - `claude plugin list` does not show a `--plugin-dir` plugin, so `kiss-doctor` reports KISS as missing in such a session.
 - `codegraph affected` finds no tests here. Run the `--selftest` of each script you changed, and `claude plugin test .`
-  for the mod and for `skills/kiss-mini/references/handoff.md`, which a mod test reads.
+  for the mod. `prompt.py --selftest` compares the mod's git rule for a question with
+  `skills/kiss-mini/references/handoff.md`: run it for a change to either.

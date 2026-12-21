@@ -55,7 +55,7 @@ Done when every row has an action, every topic in the table has exactly one home
 
 ### 4. Owner review
 Publish the plan for the owner, with the topic table (topic, files, home). With more than 40 rows, use a page with a filter table and the counts per action. Name the decisions that belong to the owner: a change to the agent's own instructions, a page that people use being retired, a split of a contract that tests read. Give your recommendation for each one. Show the agent file's new outline, and each rule it drops or moves, with its new home.
-Ask one numbered question per document of step 3's missing and old documents, never one question for several. A missing page or FSD: "<page>: fill it in now, or name its home on the map ('not written yet')?" A change FSD not marked built: "<page>: is it built? (yes: put it into the living FSD)". An old living FSD: "<page>: check it again by back-fill?" No answer makes an empty file.
+Ask one numbered question per document of step 3's missing and old documents, never one question for several. A missing page or FSD: "<page>: fill it in now, or name its home on the map ('not written yet')?" A change FSD not marked built: "<page>: is it built? (yes: put it into the living FSD)". An old living FSD: "<page>: check it again by back-fill?" No answer makes an empty file. A request that already asks for every missing page is the yes for each of them: of those, ask only about what changes how people work (the gate, the agent file).
 Done when the owner has answered each decision.
 
 ### 5. Execute
@@ -68,7 +68,7 @@ Make one commit per step, in this order. The early steps make the later moves sm
 6. Names: write the glossary first, then fix the living pages.
 7. Status lines on every living page and log.
 8. The map.
-9. The agent file. Call the Skill tool with `mattpocock-skills:writing-for-agents` before the write, also when the file looks good. Write or rewrite it by [standard.md](standard.md), "The agent file" (a repo with none gets `AGENTS.md` and a `CLAUDE.md` of one line, `@AGENTS.md`). Write each fact you cut into its home first, then cut the agent file's copy to one line and a link: a run stopped between the two leaves the fact in two places, never in none.
+9. The agent file. Call the Skill tool with `mattpocock-skills:writing-for-agents` before the write, also when the file looks good. Write or rewrite it by [standard.md](standard.md), "The agent file" (a repo with none gets `AGENTS.md` and a one-line `CLAUDE.md`, where that section says). Write each fact you cut into its home first, then cut the agent file's copy to one line and a link: a run stopped between the two leaves the fact in two places, never in none.
 10. Fill-in (First run, for each document the owner said to fill in or fold): follow kiss-docs's steps from the plugin folder, after the moves have put the existing facts in their homes. Missing pages, a missing FSD and an old FSD: `$HK/../kiss-docs/references/back-fill.md`. A built change FSD: the fold in `$HK/../kiss-docs/SKILL.md` (its fsd job); the owner's step-4 "built" is the fold's "merged" answer, so the fold asks no second question, and its other rules hold (the Summary cap, the planned marks, the commit line and `Reviewed:`). Then link each new page from the map, and replace its "not written yet" line. The owner types no command.
 11. The gate (step 6).
 
@@ -82,7 +82,7 @@ Before a split, copy the whole page to `archive/<date>-before-split/`, so nothin
 Done when every commit leaves the suite green, with the denominator printed.
 
 ### 6. Gate
-Copy `$HK/scripts/check_docs.py` into the repo as `tools/check_docs.py`: the project owns its copy, never a path into this skill (that path changes with each version). Fill in its `CONFIG`, and add it to the suite: a test that runs `python3 -I tools/check_docs.py <repo>` and expects exit 0, plus one that runs its `--selftest`. Run it. Then plant each fault once: a broken link, a broken anchor (`page.md#gone`), an orphan, an old name (with no glossary yet, plant a temporary `docs/reference/glossary.md` with one old name, and remove both after), a missing status line. Revert each plant. When the repo has a facts file (`.kiss/project.md`), write the gate's command on its `Docs gate:` line.
+Copy `$HK/scripts/check_docs.py` into the repo as `tools/check_docs.py`: the project owns its copy, never a path into this skill (that path changes with each version). Fill in its `CONFIG` (when the product itself is Markdown, such as skills or prompts, add its folders to `agent_files`: links and names are checked, and no status line is asked), and add it to the suite: a test that runs `python3 -I tools/check_docs.py <repo>` and expects exit 0, plus one that runs its `--selftest`. Run it. Then plant each fault once: a broken link, a broken anchor (`page.md#gone`), an orphan, an old name (with no glossary yet, plant a temporary `docs/reference/glossary.md` with one old name, and remove both after), a missing status line. Revert each plant. When the repo has a facts file (`.kiss/project.md`), write the gate's command on its `Docs gate:` line.
 Done when the gate passes on the repo and goes **red** on each plant.
 
 ### 7. Verify once
@@ -101,7 +101,7 @@ Write down what the run taught, where it belongs:
 Done when each lesson of the run is in one of the two.
 
 ### The report
-Start the First run's report with one line per step (1 to 8): its Done line, and met or not met, with the reason when not met. The green results (the gate, the suite, the routing totals) come after that table.
+Start the First run's report with one line per step (1 to 8): its Done line, and met or not met, with the reason when not met. The green results (the gate, the suite, the routing totals) come after that table. When another KISS skill ran in the same request, its table follows under its own heading.
 
 !`python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" 9 kiss-housekeeping`
 

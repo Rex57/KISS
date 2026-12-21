@@ -61,8 +61,8 @@ What KISS adds:
   for example); with no server it says that the pass was skipped.
 - **You decide.** Only a choice that is costly to undo becomes a question (`D<n>`, kept in `decisions.md`). A gate
   (the tickets, the merge, a push) asks for your go with its evidence. Nothing is pushed without you.
-- **Safety in code.** A guard that protects your data is a script with a selftest, not an instruction the model
-  must remember: for example `kiss-dream`'s memory guard and the feedback switch.
+- **Safety in code.** A guard that a script can decide, and whose failure loses data, is a script with a selftest: for
+  example `kiss-dream`'s memory guard. The other safety rules are text that the agent follows.
 - **Four agents, one plugin:** Claude Code, Codex, Gemini CLI and Antigravity.
 - **Used every day.** The author uses these workflows every day for real development work, and refines them
   continuously. Turn on the [feedback mode](#feedback-mode) to tell us what to improve.

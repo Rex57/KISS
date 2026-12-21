@@ -22,7 +22,8 @@ Change `version` in these four files together:
 - `gemini-extension.json` (confirmed: gemini-extension.json:3)
 - `.antigravity-plugin/plugin.json` (confirmed: .antigravity-plugin/plugin.json:5)
 
-The marketplace files have no version. The owner picks the number:
+`python3 -I skills/kiss-harness/scripts/prompt.py --selftest` fails when they differ. The marketplace files have no
+version. The owner picks the number:
 
 | Change | Number |
 |---|---|

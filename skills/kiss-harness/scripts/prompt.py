@@ -796,6 +796,21 @@ def selftest():
         assert json.load(open(path))["WAITS"] == [], "a start with no record"
     assert ("You build the open tickets in" in out and "at most 3 open tickets per turn" in out
             and "end your turn with one line that names the tickets you built and the next open one" in out), "D2: batches of 3"
+    def versions(root):
+        """The versions the four manifests carry: one, or a release would go out with two (run 17 D7)."""
+        found = set()
+        for m in MANIFESTS:
+            with open(os.path.join(root, m)) as f:
+                found.add(json.load(f)["version"])
+        return found
+    assert len(versions(ROOT)) == 1, ("the four manifests carry one version", versions(ROOT))
+    with tempfile.TemporaryDirectory() as copy:
+        for other in MANIFESTS:                                              # another version in one of them is seen
+            for m in MANIFESTS:
+                os.makedirs(os.path.dirname(os.path.join(copy, m)), exist_ok=True)
+                with open(os.path.join(ROOT, m)) as f, open(os.path.join(copy, m), "w") as g:
+                    json.dump(dict(json.load(f), **({"version": "0.0.0"} if m == other else {})), g)
+            assert len(versions(copy)) == 2, other
     # run 17 D4: the mod's rule on a question's git (register.tsx) stands in the worker's rules page in the same words
     with open(os.path.join(ROOT, "mods", "kiss-mini", "register.tsx")) as f:
         reads = ", ".join(re.findall(r"'([^']+)'", re.search(r"^const GIT_READS = \[(.*)\]$", f.read(), re.M).group(1)))

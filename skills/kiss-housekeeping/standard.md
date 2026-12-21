@@ -105,7 +105,7 @@ The agent file is the repo's agent instructions file: `CLAUDE.md` or `AGENTS.md`
 
 Which file:
 - A repo that has an agent file keeps it.
-- A repo with none gets `AGENTS.md` as the home, and a `CLAUDE.md` whose one line is `@AGENTS.md`, so every agent reads the same rules.
+- A repo with none gets `AGENTS.md` as the home, and a `CLAUDE.md` whose one line is `@AGENTS.md`, so every agent reads the same rules. In the repo of a Claude Code plugin the one line goes into `.claude/CLAUDE.md`, as `@../AGENTS.md`: the validator warns about a `CLAUDE.md` in the plugin root.
 - `GEMINI.md` only when the repo already uses Gemini CLI (it has a `GEMINI.md` or a `.gemini/` folder); its one line is `@AGENTS.md`.
 - A rule for one folder goes to that folder's own agent file.
 
