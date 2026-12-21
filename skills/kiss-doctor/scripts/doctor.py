@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check this device for a KISS run (kiss-doctor/SKILL.md). Reads only, except `feedback on|off claude`, which
-sets env.KISS_FEEDBACK in Claude Code's user settings.
+"""Check this device for a KISS run (kiss-doctor/SKILL.md). Reads only, except `feedback on|off claude` (sets
+env.KISS_FEEDBACK in Claude Code's user settings) and `setup --apply` (runs the items the owner picked).
 
   python3 -I doctor.py [AGENT ...]    AGENT: claude, codex, gemini, antigravity (default: each one whose CLI is on PATH)
   python3 -I doctor.py feedback on|off <claude|codex|gemini|antigravity>   claude: set env.KISS_FEEDBACK in Claude Code's
@@ -17,7 +17,7 @@ sets env.KISS_FEEDBACK in Claude Code's user settings.
 Each line: OK, INFO, WARN or FAIL, the agent, what was checked, and for a WARN or FAIL the README section with the fix.
 Exit 1 when a line is FAIL.
 
-The required skills come from the table in kiss-harness/SKILL.md, the rule's markers from the bold lead-ins of
+The required skills come from the skill tables of KISS's own skills, the rule's markers from the bold lead-ins of
 rules/codegraph.md, so neither list is kept here.
 """
 import glob, hashlib, json, os, platform, re, shlex, shutil, subprocess, sys, time
@@ -618,7 +618,7 @@ INSTALL = [
                 "codex": ["codex plugin marketplace add mattpocock/skills", "codex plugin add mattpocock-skills@mattpocock"],
                 "gemini": ["gemini skills install https://github.com/mattpocock/skills.git --path skills/engineering --consent",
                            "gemini skills install https://github.com/mattpocock/skills.git --path skills/productivity --consent"]},
-     "hand": {"antigravity": "copy the eight skill folders KISS uses (README \"Install Matt Pocock's skills\") from a clone of"
+     "hand": {"antigravity": "copy the nine skill folders KISS uses (README \"Install Matt Pocock's skills\") from a clone of"
                              " https://github.com/mattpocock/skills.git into ~/.gemini/config/skills/"}},
 ]
 OPTIONAL = [("agentmemory", "https://github.com/rohitg00/agentmemory"), ("a headless browser", "https://playwright.dev"),

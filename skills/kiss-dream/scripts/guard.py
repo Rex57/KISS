@@ -15,7 +15,7 @@
 Before a write or move: the report table (every step not met) and LOCK-HELD (exit 3) when MEMDIR/.consolidate-lock
 is under one hour old and its PID lives; CHANGED (exit 4) and the changed files when MEMDIR differs from expected/ (a note this run did not write). Else it
 writes, updates expected/, prints WRITTEN and compares each written note with its draft (exit 5 on a difference).
-It never writes, touches or removes the lock. The scratch folder is ~/.cache/kiss-dream/<project>-<time>/, mode 700.
+It never writes, touches or removes the lock. The scratch folder is ~/.cache/kiss-dream/<project>@<time>/, mode 700.
 """
 import filecmp, os, shutil, stat, sys, time
 

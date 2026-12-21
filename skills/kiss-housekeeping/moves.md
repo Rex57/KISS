@@ -5,7 +5,7 @@ A page move breaks its **path users**: the files that open, pack, serve or name 
 ## What the script fixes
 
 - Relative Markdown links, both from the moved page and to it, in every tracked `.md` file (history included, so archived pages still resolve). Anchors are kept, and a link the move does not affect keeps its spelling.
-- A link labelled with the old path (`` [`docs/x.md`](docs/x.md) ``) gets the new path as its label.
+- A link whose label is its old path (`docs/x.md`) gets the new path as its label.
 - Each full repo-relative path (`docs/x/y.md`), wherever it stands as a word in a tracked text file outside history. That covers code comments, docstrings, config and prose.
 
 It reports each line that still names a moved file by its bare name. The usual causes:
