@@ -632,22 +632,31 @@ def refusal(R):
         return f"no W in {R}/run.json"
     try:
         with open(os.path.join(R, "decisions.md")) as f:
-            checks = re.findall(r"^\W*Full check at `?([0-9a-fA-F]+)`?: *(.*)$", f.read(), re.M)
+            text = f.read()
     except OSError:
-        checks = []
+        text = ""
+    checks = list(re.finditer(r"^\W*Full check at `?([0-9a-fA-F]+)`?: *(.*)$", text, re.M))
     if not checks:
         return f"no `Full check at <sha>: <result>` line in {R}/decisions.md: run the full check at HEAD first"
-    sha, result = checks[-1]
+    sha, result = checks[-1].groups()
     if not re.match(r"pass(ed)?\b", result, re.I):
         return f"the last full check in {R}/decisions.md did not pass: {result}"
     head = subprocess.run(["git", "-C", W, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if len(sha) < 7 or not head or not head.startswith(sha.lower()):
         return f"the last full check in {R}/decisions.md ran at {sha}, not at W's HEAD {head or '(none)'}: run it at HEAD"
-    if re.search(r"remote proof", result, re.I) and (head, "pass") not in proof.lines(R):
+    if re.search(r"remote proof", result, re.I) and (head, "pass") not in proof.LINE.findall(text):
         return f"the last full check in {R}/decisions.md names a remote proof, and it has no `Remote proof at {head}: pass` line"
-    for at, result in proof.lines(R):             # a failure at an older commit does not hold the close; an open proof does
-        if result.startswith("fail") and at == head or not result.startswith(("pass", "fail", "could not run")):
-            return f"`Remote proof at {at}: {result}` in {R}/decisions.md: wait for its result, or run it again (proof.py)"
+    proofs = list(proof.LINE.finditer(text))
+    # after a "could not run" no proof runs again, so a local pass written below a failure at HEAD clears it
+    unran = any(p.group(2).startswith("could not run") for p in proofs)
+    for p in proofs:                              # a failure at an older commit does not hold the close; an open proof does
+        at, result = p.groups()
+        line = f"`Remote proof at {at}: {result}` in {R}/decisions.md"
+        if result.startswith("fail"):
+            if at == head and not (unran and checks[-1].start() > p.start()):
+                return f"{line}: fix the failed test; the new commit gets its own proof or full check"
+        elif not result.startswith(("pass", "could not run")):
+            return f"{line}: wait for its result, or run it again (proof.py)"
     return ""
 
 
@@ -1005,6 +1014,13 @@ def selftest():
                           (f"Remote proof at {head}: pass\n" + said, "")):
             run_folder(d, text)
             assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
+        fails, unran = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
+        local = f"Full check at {head}: pass\n"                                 # F3: a local pass clears a failure that no proof can run again
+        for text, why in ((fails + local, "fix the failed test"), (unran + fails + local, ""), (fails + unran + local, ""),
+                          (unran + local + fails, "fix the failed test"), (unran + fails + f"Full check at {head}: pass (remote proof)\n", "Remote proof at"),
+                          (unran + fails + f"Full check at {old}: pass\n", "HEAD")):
+            run_folder(d, text)
+            assert why in refusal(d) and bool(why) == bool(refusal(d)) and "wait for" not in refusal(d), (text, refusal(d))
         for proofs, why in ((f"Remote proof at {head}: open\n", f"Remote proof at {head}: open"),            # D5: a remote proof
                             (f"Remote proof at {old}: open\nRemote proof at {head}: pass\n", f"Remote proof at {old}: open"),
                             (f"Remote proof at {head}: fail\n", f"Remote proof at {head}: fail"),
