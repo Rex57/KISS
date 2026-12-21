@@ -520,6 +520,9 @@ def selftest():
     assert "merge gate" in sv and "2 fix rounds per review and 3 per run" in sv, "the merge gate log and the round caps"
     assert ("only low or medium findings that touch no guard, data or owner rule are left, there is no gate" in sv
             and "offers them as one kiss-mini task" in sv and "any other finding left asks a gate" in sv), "low leftovers go to one kiss-mini task, the rest to a gate"
+    rule = "After a recheck, a low finding that touches no guard, data or owner rule opens no fix round"      # T-10: one rule, two texts
+    assert sv.count(rule) == 1 and " ".join(skill.split()).count(rule) == 1, "the sort and step 9 say the same"
+    assert "an owner's ask at the merge gate have their own 2" in sv, "D14: the owner's ask, as in step 9"
     assert 'A finding of medium or higher severity that fits none of these is a "fix"' in sv, "every finding has a bucket"
     assert "Start no subagent of your own" in rv, "the reviewer starts no subagent"
     assert "Leave a page's `Reviewed` date as it is" in out, "the date is the close's (D25)"

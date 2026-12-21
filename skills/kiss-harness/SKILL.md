@@ -164,16 +164,22 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    lines, and a message to an agent checked against that agent's standing prompt). Then `prompt.py fix R ROUND=<n>`
    → the SAME implementer. Check each test its answer names from the diff and the test output (run the
    test). Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
-   `metrics.py --last <its output file> > R/answer-<n>.md`); when the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
+   `metrics.py --last <its output file> > R/answer-<n>.md`); a round that a handoff split has two answers: append the
+   second to the same file (`>>`) under a heading of its own, so the recheck reads both. When the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
    ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`).
-   Recheck findings that are all low and touch no guard, data or owner rule open no new fix round, also when they lie
-   inside the round's own fix and at the cap: they join the merge gate's kiss-mini offer. A recheck finding that
+   When an earlier round of the same review had no recheck, FIX_BASE is the head that review read, so the recheck covers
+   that round too. After a recheck, a low finding that touches no guard, data or owner rule opens no fix round, also when
+   it lies inside the round's own fix and at the cap: it joins the round that another finding opens, else the merge
+   gate's kiss-mini offer. A fault you find yourself (in an answer, a record or a check) goes into the next
+   `R/review-<n>.md`, marked "not a review", and through the sort like a finding. A recheck finding that
    arrives while the next fix round runs joins that round: add it to that round's fix list under "Added from the
    recheck", send the implementer the same lines, and count no new round.
    Before each one, the context check of step 5: a marked implementer or reviewer is replaced by the handoff (both forms,
    `ROLE=reviewer` and the implementer's with open tickets: the handoff paragraph of `references/agents.md`).
-   At most 2 fix rounds per review and 3 per run; then a gate. A risky ticket's solo review has its own 2, which do
-   not count toward the 3. Only a fix that a full-check failure needs, and that touches no guard, data or owner rule,
+   At most 2 fix rounds per review (the findings of a recheck count toward the review it rechecks) and 3 per run; then a
+   gate. A risky ticket's solo review has its own 2, which do not count toward the 3. An owner's ask at the merge
+   gate to fix an item also has its own 2: it covers the findings of its own rechecks, so its second round needs no new
+   gate; then a gate. Only a fix that a full-check failure needs, and that touches no guard, data or owner rule,
    passes the cap with no gate; the merge gate lists each such fix. At the cap, when only low or medium findings that
    touch no guard, data or owner rule are left: no gate; run the close, and the merge gate offers them as one
    kiss-mini task. Any other finding left asks a gate.

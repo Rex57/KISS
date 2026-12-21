@@ -35,7 +35,7 @@
        or fixable; your recommendation) and their count, one row per owner judgement (`Owner approval: D<n>: yes` or
        `open`), the look-back questions, each fix that passed the fix-round cap with no gate (step 9), and each later
        commit with the checks it got. A logged item the owner asks to fix becomes a finding in the next review file and
-       a fix round (the owner's ask passes the cap's gate), then its recheck, the full check again and this gate again. A push, a pull request or any write to a
+       a fix round (step 9, the owner's ask), then its recheck, the full check again and this gate again. A push, a pull request or any write to a
        remote is its own gate; `pr` writes a pull request's body.
     8. **The merge**, beside the main checkout, never in it (another session may use MAIN):
        1. `git -C MAIN worktree add --detach <tmp> main` (`<tmp>` in the scratch folder), then `git -C <tmp> merge
