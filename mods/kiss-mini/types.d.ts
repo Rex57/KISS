@@ -52,6 +52,8 @@ export type Task = {
   host?: string
   agentId?: string
   report?: string
+  /** The folder of its brief's whole text, seed and report, kept from its start; absent on a task from an older version. */
+  folder?: string
   log?: string
   notified?: boolean
   /** Prune's rm failed and its error was toasted: the retries stay quiet. */

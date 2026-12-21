@@ -101,6 +101,12 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     hostCwds: [] as (string | undefined)[],
     /** The spawn of a worker throws, after this. */
     spawnThrows: undefined as (() => void) | undefined,
+    /** The task's base branch is deleted: `git merge-base` with it exits 128 and `git branch --list` names nothing. */
+    baseGone: false,
+    /** The local branches that hold the asked commit, as `git for-each-ref --contains` lists them. */
+    holders: '',
+    /** Each file the mod wrote, with whether `.kiss/` was in the exclude file by then. */
+    writes: [] as [string, boolean][],
     /** The git folder has no info/ folder (an empty `git init` template): an append there fails unless it makes the folder. */
     noInfo: false,
   }
@@ -162,7 +168,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     // Every test's repository is /repo; its worktrees share its git folder.
     // `git branch --list mini/x`, as real git prints it: `+ mini/x` while a worktree that exists has it checked out, else `  mini/x`.
     const checkedOut = w.checkedOut[e.argv[5] ?? ''] !== undefined && !w.gone.includes(w.checkedOut[e.argv[5] ?? '']!)
-    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: w.branchGone ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv[3] === 'branch' && e.argv[4] === '--list') return { value: { exitCode: 0, stdout: (e.argv[5]?.startsWith('mini/') ? w.branchGone : w.baseGone) ? '' : `${checkedOut ? '+' : ' '} ${e.argv[5]}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: `${gitDir}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     // Asked in the git folder, as real git answers: a submodule's (core.worktree set) names its checkout; a plain one fails.
     if (e.argv[2] === gitDir && e.argv.includes('--show-toplevel')) return gitDir === `${common}/.git`
@@ -203,6 +209,10 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     if (e.argv.includes('rev-list')) await w.onRevList?.()
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git merge-base --is-ancestor mini/x <a deleted branch>`, as real git answers it.
+    if (e.argv.includes('--is-ancestor') && w.baseGone) return { value: { exitCode: 128, stdout: '', stderr: `fatal: Not a valid object name ${e.argv[6]}\n`, isStdoutTruncated: false, isStderrTruncated: false } }
+    // `git for-each-ref --contains <commit> --format=%(refname:lstrip=2) refs/heads`: one branch name a line, as a real run printed it.
+    if (e.argv[3] === 'for-each-ref') return { value: { exitCode: 0, stdout: w.holders, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('MERGE_HEAD')) return { value: { exitCode: w.merging ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--abort')) w.merging = false
@@ -229,6 +239,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     return { value: w.files[e.path] } as never
   })
   on('fs.write', ($, e) => {
+    w.writes.push([e.path, (w.files[`${gitDir}/info/exclude`] ?? '').split('\n').includes('.kiss/')])
     if (w.excludeFolder && e.path.endsWith('/info/exclude')) throw new Error(`EISDIR: illegal operation on a directory, open '${e.path}'`)
     w.files[e.path] = e.path.endsWith('/info/exclude') ? String.fromCharCode(...new TextEncoder().encode(e.text)) : e.text
     return { value: undefined }
@@ -285,7 +296,7 @@ test('/kiss-mini ask records a working task and the band reads 1 working; the re
     durationMs: 1000, isAborted: false, turnId: 't1',
   } as never)
   expect(await status($)).toContain(`${ID} question done: what does tickets.py check? - It checks the shape of tickets.json.`)
-  expect(w.files[`/tmp/kiss-mini/${ID}/report.md`]).toContain('The whole answer.')
+  expect(w.files[`/repo/.kiss/mini/${ID}/report.md`]).toContain('The whole answer.')
   expect(w.toasts.length).toBe(1)
   expect(await ui.find({ type: 'Text', text: /working/ })).toBeUndefined()
   await ui.unmount()
@@ -396,7 +407,7 @@ const READY = [
   'Summary: add(a, b) now returns the sum.',
   `Branch: mini/${ID}    Commits: abc1234 fix: add returns the sum`,
   'Tests: python3 -m pytest: 3 passed',
-  `Full log: /tmp/kiss-mini/${ID}/report.md`,
+  `Full log: /repo/.kiss/mini/${ID}/report.md`,
   '',
   '## Pull request body',
   'Fixes add.',
@@ -562,8 +573,9 @@ test('a long task text is cut in the brief, which stays at most 1,500 characters
   await $.command.run({ command: 'kiss:kiss-mini', args: text } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   expect(w.spawned[0]?.prompt.length).toBeLessThanOrEqual(1500)
-  expect(w.spawned[0]?.prompt).toContain(`/tmp/kiss-mini/${ID}/task.md`)
-  expect(w.files[`/tmp/kiss-mini/${ID}/task.md`]).toBe(text)
+  expect(w.spawned[0]?.prompt).toContain(`Task folder: <Checkout>/.kiss/mini/${ID}\n`)
+  expect(w.spawned[0]?.prompt).toContain('... (whole text: task.md in the Task folder)')
+  expect(w.files[`/repo/.kiss/mini/${ID}/task.md`]).toBe(text)
 })
 
 test('the host refuses a worker\'s git push, git merge and gh pr; other commands and other loops pass', async ($, on) => {
@@ -813,6 +825,13 @@ for (const [name, log] of [
   ["another task's id", '/tmp/kiss-mini/other/report.md'],
   ['another parent folder', '/tmp/not-kiss/bad/report.md'],
   ['a relative path', 'kiss-mini/bad/report.md'],
+  ['the .kiss/mini folder itself', '/repo/.kiss/mini/report.md'],
+  ['.kiss/mini after a ..', '/repo/.kiss/x/../mini/bad/report.md'],
+  ["another task's id in .kiss/mini", '/repo/.kiss/mini/other/report.md'],
+  ['a folder below the task\'s own', '/repo/.kiss/mini/bad/scratch/report.md'],
+  ['a mini folder outside .kiss', '/repo/mini/bad/report.md'],
+  ['another folder of .kiss', '/repo/.kiss/runs/bad/report.md'],
+  ['a relative .kiss/mini path', '.kiss/mini/bad/report.md'],
 ] as const) {
   test(`prune: a stored path that is ${name} removes nothing`, async ($, on) => {
     const w = world(on, { store: { 'kiss-mini/task/bad': ended('bad', { log }) } })
@@ -898,7 +917,7 @@ test('prune: an rm that cannot run keeps the entry and raises nothing; the sessi
 
 test('a scratch copy: from the worktree a clone to T/scratch passes, and git init in that copy is denied', async ($, on) => {
   const { ran } = await worker($, on)
-  const T = `/tmp/kiss-mini/${ID}`
+  const T = `/repo/.kiss/mini/${ID}`
   const clone = `cd '${WT}' && git clone -q . "${T}/scratch/copy"`
   await call($, 'Bash', { command: clone })
   expect(ran).toEqual([`Bash ${clone}`])
@@ -1254,7 +1273,7 @@ async function handoff($: any, w: ReturnType<typeof world>, back: boolean, answe
 // The report's Tests field: the relayed line and the pane's tests value are the same text (D23).
 const reported = (tests: string) => [
   'State: ready', 'Summary: add(a, b) now returns the sum.', `Branch: mini/${ID}    Commits: abc1234 fix`, tests,
-  `Full log: /tmp/kiss-mini/${ID}/report.md`, '', '- a line of the full text', '## Pull request body', 'Fixes add.',
+  `Full log: /repo/.kiss/mini/${ID}/report.md`, '', '- a line of the full text', '## Pull request body', 'Fixes add.',
 ].join('\n')
 const LONG = Array.from({ length: 100 }, (_, i) => `- check ${i}: passed`).join('\n')
 const CUT = Array.from({ length: 100 }, (_, i) => `check ${i}: passed`).join('; ').slice(0, 600)
@@ -1305,7 +1324,7 @@ test('a hand-off from the harness branches from the base it names and returns on
   expect(text).toContain('Summary: add(a, b) now returns the sum.')
   expect(text).toContain(`Branch: mini/${ID}    Commits: abc1234 fix: add returns the sum`)
   expect(text).toContain('Tests: python3 -m pytest: 3 passed')
-  expect(text).toContain(`Full log: /tmp/kiss-mini/${ID}/report.md`)
+  expect(text).toContain(`Full log: /repo/.kiss/mini/${ID}/report.md`)
 })
 
 test('a hand-off with return off sends nothing back', async ($, on) => {
@@ -1714,8 +1733,8 @@ test('a report after the stop is saved and sent once, marked late; the task stay
   const lines = (w.sent.at(-1)?.text ?? '').split('\n')
   expect(lines[0]).toBe('late report, after its stop: timed out after 90 minutes')
   expect(lines).toContain('State: failed')
-  expect(lines).toContain(`Full log: /tmp/kiss-mini/${ID}/report.md`)
-  const file = w.files[`/tmp/kiss-mini/${ID}/report.md`] ?? ''
+  expect(lines).toContain(`Full log: /repo/.kiss/mini/${ID}/report.md`)
+  const file = w.files[`/repo/.kiss/mini/${ID}/report.md`] ?? ''
   expect(file.split('\n')[0]).toBe('late report, after its stop: timed out after 90 minutes')
   expect(file).toContain(READY)
   expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'timed out after 90 minutes', worktree: WT, branch: `mini/${ID}` })
@@ -1970,7 +1989,7 @@ test('a question leaves no worktree; the pane names the full text; no State line
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('done')
   expect(git(w).some(line => line.includes('worktree'))).toBe(false)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /full text: \/tmp\/kiss-mini\/.*report\.md/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /full text: \/repo\/\.kiss\/mini\/.*report\.md/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -2150,7 +2169,7 @@ test('with real-length paths a 400-character task keeps its first 200 characters
 })
 
 test('when the paths leave under 200 characters for the task text, its first 200 characters still stay', async ($, on) => {
-  const deep = '/very-long-folder-name-for-a-test-0123456789'.repeat(6)
+  const deep = '/very-long-folder-name-for-a-test-0123456789'.repeat(9)
   const w = world(on, { tmp: `/tmp${deep}/`, cwd: `/home/someone${deep}/repo` })
   const text = `fix ${'the parser drops the last field '.repeat(12)}`.trim().slice(0, 400)
   await $.session.start({ cwd: `/home/someone${deep}/repo`, surface: 'terminal', isInteractive: true } as never)
@@ -2169,12 +2188,12 @@ test('in an indexed repo a code task\'s brief names W, the CodeGraph commands wi
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: `fix ${'the long bug text '.repeat(30)}`.trim() } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  const dir = `/tmp/kiss-mini/${ID}`
+  const dir = `${cwd}/.kiss/mini/${ID}`
   const prompt = w.spawned[0]?.prompt ?? ''
   expect(prompt.length).toBeLessThanOrEqual(1500)
   const wt = `${cwd}/.kiss/worktrees/mini-${ID}`
   // The worktree sits in the checkout: the brief names it from the Checkout field, as the Bash line names <Worktree>.
-  expect(prompt).toContain(`Worktree: <Checkout>/.kiss/worktrees/mini-${ID}\nTask folder: ${dir}\n`)
+  expect(prompt).toContain(`Worktree: <Checkout>/.kiss/worktrees/mini-${ID}\nTask folder: <Checkout>/.kiss/mini/${ID}\n`)
   expect(prompt).toContain('CodeGraph (never cd first): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder')
   // The worker starts in W, so "$PWD" in the line is W.
   expect(w.spawned[0]?.cwd).toBe(wt)
@@ -2189,7 +2208,7 @@ test('with FORCE_COLOR set, `codegraph status -j` of the checkout gives the work
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(w.files[`/tmp/kiss-mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
+  expect(w.files[`/repo/.kiss/mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
   expect(w.runs.filter(a => a[1] === 'init')).toEqual([['codegraph', 'init', WT]])
   expect(w.initStdin).toEqual([''])
 })
@@ -2331,7 +2350,7 @@ test('a task started in a subfolder of an indexed repo still gets its seed', asy
   await $.session.start({ cwd: '/repo/pkg', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(w.files[`/tmp/kiss-mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
+  expect(w.files[`/repo/.kiss/mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
 })
 
 async function codeTask($: any, w: ReturnType<typeof world>, cwd = '/repo') {
@@ -2341,15 +2360,15 @@ async function codeTask($: any, w: ReturnType<typeof world>, cwd = '/repo') {
 }
 
 for (const cwd of ['/repo', '/repo/.kiss/worktrees/run9']) {
-  test(`a code task from ${cwd} gets <main checkout>/.kiss/worktrees/mini-<id>; T stays in the temp folder`, async ($, on) => {
+  test(`a code task from ${cwd} gets <main checkout>/.kiss/worktrees/mini-<id>, and T in <main checkout>/.kiss/mini/<id>`, async ($, on) => {
     const w = world(on, { cwd, common: '/repo' })
     await codeTask($, w, cwd)
     expect(git(w)).toContain(`git -C ${cwd} worktree add -b mini/${ID} ${WT} main`)
     expect([w.store[`kiss-mini/task/${ID}`].worktree, w.spawned.at(-1)?.cwd]).toEqual([WT, WT])
-    expect(w.spawned.at(-1)?.prompt).toContain(`Task folder: /tmp/kiss-mini/${ID}\n`)
+    expect(w.spawned.at(-1)?.prompt).toContain(`Task folder: ${cwd === '/repo' ? '<Checkout>' : '/repo'}/.kiss/mini/${ID}\n`)
     await $.turn.start({ agentId: 'w1', text: w.spawned.at(-1)?.prompt ?? '', turnId: 't1' } as never)
     await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: READY, durationMs: 1000, isAborted: false, turnId: 't1' } as never)
-    expect(w.store[`kiss-mini/task/${ID}`].log).toBe(`/tmp/kiss-mini/${ID}/report.md`)
+    expect(w.store[`kiss-mini/task/${ID}`].log).toBe(`/repo/.kiss/mini/${ID}/report.md`)
   })
 }
 
@@ -2421,13 +2440,13 @@ test('a repo that ignores .kiss/ gets no exclude line', async ($, on) => {
   expect(git(w)).toContain(`git -C /repo worktree add -b mini/${ID} ${WT} main`)
 })
 
-test('a question task writes no exclude line', async ($, on) => {
+test('a question task writes the exclude line too, as its folder is in .kiss/', async ($, on) => {
   const w = world(on)
   w.ignored = false
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'ask why?' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(EXCLUDE in w.files).toBe(false)
+  expect(w.files[EXCLUDE]).toBe('.kiss/\n')
 })
 
 test('with the worktree inside the checkout, a worker\'s write in the checkout outside it, a git -C <checkout> commit and a .. climb are denied; inside passes', async ($, on) => {
@@ -2929,3 +2948,118 @@ test('a ready report of a task that is already merged changes nothing, and its w
   expect(JSON.stringify(entry(w, ID))).toBe(was)
   expect(w.sent.length).toBe(sent)
 })
+
+// T-6 (D13): a task's folder is in the main checkout's git-ignored .kiss/, so a restart keeps its brief and report.
+for (const cwd of ['/repo', RUN]) {
+  for (const [kind, args] of [['code', 'fix --base main'], ['question', 'ask']] as const) {
+    test(`a ${kind} task from ${cwd} keeps its text, seed and report in <main checkout>/.kiss/mini/<id>, excluded before the first write`, async ($, on) => {
+      const w = world(on, { cwd, common: '/repo', indexed: true })
+      w.ignored = false
+      await $.session.start({ cwd, surface: 'terminal', isInteractive: true } as never)
+      await $.command.run({ command: 'kiss:kiss-mini', args: `${args} ${'the long bug text '.repeat(120)}` } as never)
+      await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+      await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+      await turnEnds($, READY)
+      const T = `/repo/.kiss/mini/${ID}`
+      expect(w.writes).toEqual([[`${T}/seed.md`, true], [`${T}/task.md`, true], [`${T}/report.md`, true]])
+      expect(entry(w, ID).log).toBe(`${T}/report.md`)
+    })
+  }
+}
+
+test('a question from a folder in no repository keeps the temporary folder', async ($, on) => {
+  const w = world(on, { cwd: '/plain' })
+  w.ignored = false
+  w.noRepo.push('/plain')
+  await $.session.start({ cwd: '/plain', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'kiss:kiss-mini', args: 'ask why?' } as never)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+  expect(w.spawned[0]?.prompt).toContain(`Task folder: /tmp/kiss-mini/${ID}\n`)
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  await turnEnds($, 'State: done\nSummary: so.')
+  expect(w.writes.map(([path]) => path)).toEqual([`/tmp/kiss-mini/${ID}/report.md`])
+})
+
+test('a task an older version started writes its report in the temporary folder its brief named', async ($, on) => {
+  const w = world(on, { store: { 'kiss-mini/task/a1': other('a1', 's1', { kind: 'question', agentId: 'w1' }) } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  await turnEnds($, 'State: done\nSummary: so.')
+  expect(entry(w, 'a1').log).toBe('/tmp/kiss-mini/a1/report.md')
+})
+
+test('prune: an ended task loses its folder in .kiss/mini, by its report or, with none, by its saved folder', async ($, on) => {
+  const w = world(on, { store: {
+    'kiss-mini/task/old': ended('old', { log: '/repo/.kiss/mini/old/report.md', folder: '/repo/.kiss/mini/old' }),
+    'kiss-mini/task/nolog': ended('nolog', { log: undefined, folder: '/repo/.kiss/mini/nolog' }),
+  } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(rmRuns(w).map(a => a.join(' ')).sort()).toEqual(['rm -rf -- /repo/.kiss/mini/nolog', 'rm -rf -- /repo/.kiss/mini/old'])
+  expect([entry(w, 'old'), entry(w, 'nolog')]).toEqual([undefined, undefined])
+})
+
+for (const [id, folder] of [['', '/repo/.kiss/mini/'], ['', '/tmp/kiss-mini/'], ['.', '/repo/.kiss/mini/.'], ['.', '/tmp/kiss-mini/.'], ['..', '/repo/.kiss/mini/..'],
+  ['bad', '/repo/.kiss/mini'], ['bad', '/repo/.kiss/mini/x/../bad'], ['bad', '/'], ['bad', '']] as const) {
+  test(`prune: the saved folder "${folder}" of the id "${id}" removes nothing`, async ($, on) => {
+    const w = world(on, { store: { [`kiss-mini/task/${id}`]: ended(id, { log: undefined, folder }) } })
+    await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+    expect(rmRuns(w)).toEqual([])
+  })
+}
+
+test('prune (interrupt): a remove in .kiss/mini that fails keeps the entry and toasts once; a later prune removes both', async ($, on) => {
+  const fail: Record<string, { stderr: string }> = { rm: { stderr: 'rm: Operation not permitted' } }
+  const w = world(on, { fail, store: { 'kiss-mini/task/old': ended('old', { log: undefined, folder: '/repo/.kiss/mini/old' }) } })
+  for (let i = 0; i < 2; i++) await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(rmRuns(w)).toHaveLength(2)
+  expect(entry(w, 'old')).toBeDefined()
+  expect(w.toasts.filter(t => t.includes('Operation not permitted'))).toHaveLength(1)
+  delete fail.rm
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(entry(w, 'old')).toBeUndefined()
+})
+
+// A stacked task: its base (another task's branch) is merged and deleted, so its own base answers no merged check.
+for (const own of ['still there', 'deleted too'] as const) {
+  test(`a ready task whose base branch is deleted, with its last commit in main, ends done and names main; its own branch is ${own}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true)
+    w.baseGone = true
+    w.branchGone = own === 'deleted too'
+    w.holders = `main\n${w.branchGone ? '' : `mini/${ID}\n`}`
+    await w.clock.advance(60_000)
+    expect(entry(w, ID)).toMatchObject({ state: 'done', delivered: 'merge' })
+    expect(git(w)).toContain(`git -C /repo for-each-ref --contains ${w.branchGone ? LAST : `mini/${ID}`} --format=%(refname:lstrip=2) refs/heads`)
+    const said = w.branchGone ? `branch mini/${ID} is deleted, its last commit ${LAST} is in main; its worktree is removed`
+      : `its worktree is removed; branch mini/${ID} at ${LAST}`
+    expect(w.toasts.at(-1)).toBe(`kiss-mini ${ID}: merged into main; ${said}`)
+    expect(toSender(w).at(-1)).toBe(`kiss-mini ${ID}: merged into main; ${said}`)
+  })
+}
+
+for (const [why, holders, opts] of [
+  ['its commit is only in mini branches', `mini/other\nmini/${ID}\n`, {}],
+  ['git cannot list the branches that hold it', '', { fail: { 'for-each-ref': { stderr: 'error: no such commit\n', exitCode: 129 } } }],
+  ['git cannot say that the base is deleted', 'main\n', { fail: { 'branch --list': { stderr: 'fatal: not a git repository\n', exitCode: 128 } } }],
+] as const) {
+  test(`a ready task whose base branch is deleted stays ready when ${why}`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await handoff($, w, true)
+    w.baseGone = true
+    w.holders = holders
+    const [sent, toasts] = [w.sent.length, w.toasts.length]
+    await w.clock.advance(60_000)
+    expect(entry(w, ID)).toMatchObject({ state: 'ready', worktree: WT })
+    expect([w.sent.length, w.toasts.length, removes(w)]).toEqual([sent, toasts, []])
+  })
+}
+
+// A base that is a tag or a remote branch is in no `git branch --list`, but merge-base answers for it (exit 1).
+for (const [base, opts] of [['a local branch', {}], ['a tag or a remote branch', { fail: { 'branch --list': { exitCode: 0 } } }]] as const) {
+  test(`a ready task whose base, ${base}, is there and does not hold it stays ready, whatever other branch holds it`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await handoff($, w, true)
+    w.holders = 'main\n'
+    await w.clock.advance(60_000)
+    expect(entry(w, ID).state).toBe('ready')
+  })
+}

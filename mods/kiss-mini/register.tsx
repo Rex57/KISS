@@ -39,9 +39,10 @@ async function tasks($: $): Promise<Task[]> {
   return (await Promise.all(keys.map(k => $.store.get(k)))) as Task[]
 }
 
-async function folder($: $, id: string) {
+/** A task's folder: the one saved at its start, else (a task from an older version, or in no repository) the temporary one. */
+async function folder($: $, t: Task) {
   const tmp = (await $.env.get('TMPDIR')) || '/tmp/'
-  return `${tmp.replace(/\/$/, '')}/kiss-mini/${id}`
+  return t.folder ?? `${tmp.replace(/\/$/, '')}/kiss-mini/${t.id}`
 }
 
 /** The main checkout of the repository `dir` is in: what its common git folder names as its work tree (a submodule's,
@@ -54,16 +55,16 @@ async function mainOf($: $, dir: string) {
   return top?.exitCode === 0 ? top.stdout.trim() : common.stdout.trim().replace(/\/\.git$/, '')
 }
 
-/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it (T stays in TMPDIR),
+/** D1: a code task's worktree, beside the harness worktrees in its main checkout, so a restart keeps it,
  * and that main checkout as its repository (run 15 D1), kept from its start; a folder git cannot answer is never kept. */
 const worktreeOf = async ($: $, cwd: string, id: string) => {
   const repo = await mainOf($, cwd)
   return { repo, worktree: `${repo ?? cwd}/.kiss/worktrees/mini-${id}` }
 }
 
-/** D1: `.kiss/` in the repo's exclude file once, so the worktree never shows in `git status`. Its caller ignores a failure (D14). */
+/** D1: `.kiss/` in the repo's exclude file once, so the worktree and the task's folder never show in `git status`. Its caller ignores a failure (D14). */
 async function exclude($: $, t: Task) {
-  // Asked in the main checkout, whose .kiss/ holds the worktree (a subfolder or another worktree may read other rules).
+  // Asked in the main checkout, whose .kiss/ holds both (a subfolder or another worktree may read other rules).
   const repo = (await mainOf($, t.cwd)) ?? t.cwd
   const git = (...args: string[]) => $.process.run(['git', '-C', repo, ...args], { timeoutMs: 120_000 })
   if ((await git('check-ignore', '-q', '.kiss/')).exitCode !== 1) return
@@ -245,13 +246,15 @@ const isCode = (t: Task) => t.kind === 'code' || t.kind === 'bug'
 const bashPrefix = (t: Task, home = `'${(t.worktree ?? t.cwd).replace(/'/g, `'\\''`)}'`) =>
   `${t.kind === 'question' ? 'export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"; ' : ''}cd ${home} && `
 
+/** A path in the task's checkout, named from the brief's Checkout field: a long checkout path would cost the task text each time. */
+const fromCheckout = (t: Task, path: string) => (path.startsWith(`${t.cwd}/`) ? `<Checkout>${path.slice(t.cwd.length)}` : path)
+
 /** The brief; `text` is the part that may be cut: the owner's task text, or a hand-off's own brief. */
 function briefLines(t: Task, text: string, rules: string, dir: string, seed = false, short = false) {
   // Short: the lines that only say "not given" go first, before any of the task's own text.
   const given = (line: string) => !(short && line.endsWith(NOT_GIVEN))
   const where = [...(isCode(t)
-    // A worktree in the checkout is named from the Checkout field: a long checkout path would cost the task text twice.
-    ? [`Checkout: ${t.cwd}    Base: ${t.base}    Branch: ${t.branch}    Worktree: ${t.worktree?.startsWith(`${t.cwd}/`) ? `<Checkout>${t.worktree.slice(t.cwd.length)}` : t.worktree}`, `Task folder: ${dir}`]
+    ? [`Checkout: ${t.cwd}    Base: ${t.base}    Branch: ${t.branch}    Worktree: ${fromCheckout(t, t.worktree!)}`, `Task folder: ${dir}`]
     : [`Checkout: ${t.cwd} (read only)    Task folder: ${dir}`]),
   // The folder by its field's name: the path is on the line above, and a second copy would cost the task text its length.
   `Bash: ${bashPrefix(t, isCode(t) ? "'<Worktree>'" : "'<Checkout>'")}<command>`,
@@ -293,11 +296,12 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
 /** The brief in handoff.md's format, at most 1,500 characters: a text that does not fit is cut, its whole text is in the task folder. */
 function brief(t: Task, rules: string, dir: string, seed = false): { text: string; whole: string; isCut: boolean } {
   const whole = t.brief ?? t.title
+  dir = fromCheckout(t, dir)
   const full = briefLines(t, whole, rules, dir, seed)
   if (full.length <= BRIEF_MAX) return { text: full, whole, isCut: false }
   const short = briefLines(t, whole, rules, dir, seed, true)
   if (short.length <= BRIEF_MAX) return { text: short, whole, isCut: false }
-  const more = `... (whole text: ${dir}/task.md)`
+  const more = '... (whole text: task.md in the Task folder)'
   // At least the first 200 characters of the task's own text stay in the brief.
   // shortcut: a brief can pass 1,500 characters when the paths alone leave less than 200 characters for the task text;
   // upgrade: shorten the paths in the brief, for example to names relative to the task folder.
@@ -386,10 +390,11 @@ async function refresh($: $) {
 
 /** Removes an ended task's folder; false when the removal failed and the entry must wait. A path not of the exact form removes nothing. */
 async function removeFolder($: $, t: Task) {
-  // shortcut: a task with no stored log is looked for under the current TMPDIR, so after a changed TMPDIR its folder stays; store the folder on the task when one is seen left behind.
-  const dir = t.log === undefined ? await folder($, t.id) : t.log.replace(/\/[^/]*$/, '')
+  const dir = t.folder === undefined && t.log !== undefined ? t.log.replace(/\/[^/]*$/, '') : await folder($, t)
   const parts = dir.split('/')
-  if (!dir.startsWith('/') || parts.includes('..') || parts.slice(-2).join('/') !== `kiss-mini/${t.id}`) return true
+  // <main>/.kiss/mini/<id>, or <a temporary folder>/kiss-mini/<id>; an empty id or "." would name the folder of every task.
+  const exact = !!t.id && [`/.kiss/mini/${t.id}`, `/kiss-mini/${t.id}`].some(end => dir.endsWith(end))
+  if (!exact || !dir.startsWith('/') || parts.includes('..') || parts.includes('.')) return true
   const r = await $.process.run(['rm', '-rf', '--', dir]).catch(() => undefined)
   if (r && r.exitCode !== 0 && !t.rmToasted) {
     await save($, { ...((await $.store.get(TASK + t.id)) as Task), rmToasted: true })
@@ -471,7 +476,7 @@ async function stop($: $, t: Task, why: string) {
 async function late($: $, t: Task, answer: string) {
   if (t.late || !answer.trim()) return
   const first = `late report, after its stop: ${t.report}`
-  const log = `${await folder($, t.id)}/report.md`
+  const log = `${await folder($, t)}/report.md`
   await $.fs.write(log, `${first}\n\n${answer}`)
   await save($, { ...((await $.store.get(TASK + t.id)) as Task), late: true, log })
   if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: `${first}\n${reportMessage({ ...t, report: parseReport(answer).summary, log }, answer)}` }).catch(() => {})
@@ -509,7 +514,7 @@ async function report($: $, t: Task, answer: string) {
   // Merged or discarded already: a last turn (a background test that ended) opens the task no more.
   if (t.delivered) return
   const { state, summary } = parseReport(answer, t.kind)
-  const log = `${await folder($, t.id)}/report.md`
+  const log = `${await folder($, t)}/report.md`
   await $.fs.write(log, answer)
   // What a ready report lacks (D12), as lines for the worker, then for the sender.
   const missing: string[] = []
@@ -574,6 +579,18 @@ async function settle($: $) {
   }
 }
 
+/** Host: the branch that holds `ref`: the task's base, or, when that branch is deleted (a stacked task's), each branch that is
+ * no mini branch; undefined when none does or git does not say. */
+async function mergedInto($: $, repo: string, ref: string, base: string) {
+  const git = (...args: string[]) => $.process.run(['git', '-C', repo, ...args])
+  const inBase = await git('merge-base', '--is-ancestor', ref, base)
+  if (inBase.exitCode === 0) return base
+  if (inBase.exitCode === 1 || !branchDeleted(await git('branch', '--list', base))) return undefined
+  const holders = await git('for-each-ref', '--contains', ref, '--format=%(refname:lstrip=2)', 'refs/heads')
+  // A git that fails prints no branch.
+  return holders.stdout.split('\n').filter(b => b && !b.startsWith('mini/')).join(', ') || undefined
+}
+
 /** Host: checks each watch that is due; a change checks again in a minute, no change waits twice as long, up to 10 minutes. */
 async function tick($: $) {
   const now = await $.clock.now()
@@ -590,7 +607,8 @@ async function tick($: $) {
       const listed = repo === undefined ? undefined : await git('branch', '--list', t.branch)
       const deleted = branchDeleted(listed)
       const ref = deleted ? t.head : t.branch
-      if (repo && ref && (await git('merge-base', '--is-ancestor', ref, t.base!)).exitCode === 0) {
+      const into = repo && ref ? await mergedInto($, repo, ref, t.base!) : undefined
+      if (into) {
         // A worktree with changes nobody committed is never forced away.
         // `normal` whatever status.showUntrackedFiles says.
         const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
@@ -606,8 +624,8 @@ async function tick($: $) {
           removed = !gone && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
           // The owner and the sender learn who removed the worktree, and where the branch stands.
           const said = deleted
-            ? `kiss-mini ${t.id}: merged into ${t.base}; branch ${t.branch} is deleted, its last commit ${sha} is in ${t.base}${removed ? '; its worktree is removed' : ''}`
-            : `kiss-mini ${t.id}: merged into ${t.base}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
+            ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${removed ? '; its worktree is removed' : ''}`
+            : `kiss-mini ${t.id}: merged into ${into}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
           $.ui.toast(said)
           if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
         }
@@ -702,8 +720,12 @@ async function run($: $, id: string) {
 /** Host: a claimed task's worktree, seed and worker. */
 async function startWorker($: $, t: Task) {
   const id = t.id
+  // Before the first write in .kiss/: the worktree's, or the task folder's.
+  await exclude($, t).catch(() => {})
+  const main = t.repo ?? (await mainOf($, t.cwd))
+  const dir = main ? `${main}/.kiss/mini/${id}` : await folder($, t)
+  await save($, { ...((await $.store.get(TASK + id)) as Task), folder: dir })
   if (isCode(t)) {
-    await exclude($, t).catch(() => {})
     const made = await $.process.run(['git', '-C', t.cwd, 'worktree', 'add', '-b', t.branch!, t.worktree!, t.base!], { timeoutMs: 600_000 })
     // No worktree was made: nothing is left to Discard.
     if (made.exitCode !== 0) {
@@ -713,7 +735,6 @@ async function startWorker($: $, t: Task) {
     await save($, { ...((await $.store.get(TASK + id)) as Task), made: true })
   }
   const rules = `${$.plugin.root}/skills/kiss-mini/references/handoff.md`
-  const dir = await folder($, id)
   const b = brief(t, rules, dir, await seedFile($, t, dir))
   // The 90 minutes start at the spawn: a slow seed is the host's time, not the worker's. A stop meanwhile stands.
   const seeded = (await $.store.get(TASK + id)) as Task

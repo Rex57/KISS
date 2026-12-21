@@ -49,13 +49,13 @@ skipped, and the worker does what the "Without it" column says.
 
 ## A task
 
-1. **Folder:** `id` = `date +%m%d-%H%M%S`; make `T` = `$TMPDIR/kiss-mini/<id>/`.
-2. **Worktree** (code and bug only): `WT` = `<main>/.kiss/worktrees/mini-<id>`, where `<main>` is what
+1. **Folder:** `id` = `date +%m%d-%H%M%S`; `T` = `<main>/.kiss/mini/<id>/`, where `<main>` is what
    `git -C "<common>" rev-parse --show-toplevel` prints when it exits 0 (a submodule), else `<common>` minus `/.git`,
    with `<common>` = `git -C "<checkout>" rev-parse --path-format=absolute --git-common-dir` (a restart keeps it). When
    `git -C "<main>" check-ignore -q .kiss/` exits 1, append the line `.kiss/` to the end of the file
    `git -C "<main>" rev-parse --path-format=absolute --git-path info/exclude` names (never rewrite it; make its folder
-   first when it is missing). Then
+   first when it is missing). Then make `T`. In no repository, `T` = `$TMPDIR/kiss-mini/<id>/`.
+2. **Worktree** (code and bug only): `WT` = `<main>/.kiss/worktrees/mini-<id>`;
    `git -C "<checkout>" worktree add -b mini/<id> "<WT>" <base>`.
 3. **Brief:** write `T/brief.md` in the reference's format, `Rules:` set to the absolute path of
    `MA/references/handoff.md`. `wc -c` must print at most 1500; else cut it.
@@ -79,7 +79,7 @@ skipped, and the worker does what the "Without it" column says.
 
 ## Status
 
-List each folder under `$TMPDIR/kiss-mini/` whose `brief.md` names this checkout, one line each: the id, the kind,
+List each folder under `<main>/.kiss/mini/` and `$TMPDIR/kiss-mini/` (a task in no repository or from an older version) whose `brief.md` names this checkout, one line each: the id, the kind,
 the title (the brief's first line) and the state (the `State:` line of `report.md`; `working` while there is none).
 
 ## Delivery (code and bug)
