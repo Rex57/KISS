@@ -690,7 +690,7 @@ test('a shell comment and a heredoc body hide no git command after them, and a g
   }
   const allowed = ['# Check git history for the file\ngit log -3 a.py', 'git log -3 # shows git history', '# git push comes later\nls', 'ls # then git stash',
     "bash -c '# git push comes later\nls'", 'cat <<EOF # git push\ngit push\nEOF', 'bash <<EOF\n# git push comes later\nls\nEOF', "cat <<'THE END'\ngit push\nTHE END",
-    "cat <<'EOF'\n$(git push)\nEOF", 'cat <<"EOF"\n$(git push) `git stash`\nEOF', 'cat <<\\EOF\n$(git push)\nEOF', 'cat <<EOF\nplease git push later\nEOF',
+    "cat <<'EOF'\n$(git push)\nEOF", 'cat <<"EOF"\n$(git push) `git stash`\nEOF', 'cat <<\\EOF\n$(git push)\nEOF', 'cat <<EOF\nplease git push later\nEOF', 'cat <<EOF\na 5" disk, git push later\nEOF',
     'cat <<EOF\n\\$(git push) \\`git push\\` it\'s $(date) git push\nEOF', 'git commit -F - <<EOF\nSee (git push) and $HOME, ${x:-git push}\nEOF']
   for (const command of allowed) await call($, 'Bash', { command })
   expect(ran).toEqual(allowed.map(c => `Bash cd '${WT}' && ${c}`))
