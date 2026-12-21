@@ -24,7 +24,8 @@ project facts file), TITLE, BASE, SMOKE, APP, BUDGET (the owner's budget in seco
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
 implementer's answer); the sort writes sort-<ROUND>.json. Filled here: HB (the skill folder) and CLOCK (ELAPSED and
-BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget.", then what an agent past it does). With no ELAPSED in the call, ELAPSED is now minus the
+BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget.", then what an agent past it does), COPY and DROP (how an agent makes and removes its own copy of W: a git worktree, or a
+clone by the facts file's `Review copy:` line). With no ELAPSED in the call, ELAPSED is now minus the
 START that `start` wrote in run.json minus each recorded wait (no START: no clock). The budget is the call's BUDGET,
 else run.json's (from `start` or `budget`), else 10 minutes x the sum of the ticket weights in R/tickets.json (1 to
 3, default 1) plus 2 hours for the reviews and fix rounds, plus three times the
@@ -85,6 +86,22 @@ def elapsed(run, now=time.time):
     return max(0, int(now() - run["START"] - sum(run.get("WAITS", []))))
 
 
+def copy_keys(keys):
+    """COPY, the command that makes an agent's own copy of W (the commit follows it), and DROP, the sentence that removes it: a
+    detached git worktree, or a clone when the facts file says `Review copy: clone (<why>)` (its tests change git state; D2)."""
+    W, new = keys.get("W"), f"{keys.get('SCR')}/<name>"
+    try:
+        with open(keys["PROJECT"]) as p:
+            clone = re.search(r"^\W*Review copy:[ \t*`]*clone\b", p.read(), re.M)
+    except (OSError, KeyError):
+        clone = None
+    if clone:
+        return {"COPY": f'git clone -q "{W}" "{new}"; git -C "{new}" checkout -q --detach', "DROP": ""}
+    return {"COPY": f'git -C "{W}" worktree add -q --detach "{new}"',
+            "DROP": f'Before you stop, remove each copy with git: `git -C "{W}" worktree remove --force "{new}"` '
+                    "(`--force`, because a test may leave files in it; only on a copy you made)."}
+
+
 def fill(step, keys, text=None):
     text = text if text is not None else open(os.path.join(T, step + ".md")).read()
     keys = dict(keys)
@@ -94,6 +111,7 @@ def fill(step, keys, text=None):
         b = budget(keys["R"])
     keys["CLOCK"] = (f"Time: elapsed {e}s of a {b}s budget. Past the budget, finish this step and report: the controller holds "
                      "the budget gate.") if e is not None and b is not None else ""
+    keys.update(copy_keys(keys))
     names = set(re.findall(r"\$([A-Z_]+)", text))
     missing = sorted(names - set(keys))
     if missing:
@@ -511,10 +529,38 @@ def selftest():
     assert sv.count("touches an owner rule only when it breaks that ruling or its acceptance line") == 1, "one definition (D2)"
     assert re.search(r"Never touch the main checkout /m, a live system \(except the exact read-only commands a ruling in \S+/decisions\.md names\), ssh or a git remote\.", rv), "D7"
     assert "with no ruling, report that line in cannot_check and do not run it" in rv and "names its `D<n>`" in rv, "a live read, with a ruling and with none"
-    assert rv.count("Read and run the code at def from your own clone under /s, because the implementer may still build in W; CodeGraph on W may then show newer code, so check a line against your clone.") == 1, rv
-    assert "so check a line against your clone. Where the start command names W, use your clone in its place." in rv, rv
-    assert "Read and run the code at b2 from a fresh clone under /s, because a clone at an older head reports a fixed item as not fixed." in loop["recheck"], loop["recheck"]
-    assert 'git clone -q "/w" "/s/<name>"' in rv and 'git -C "/s/<name>" checkout -q --detach def' in rv, "the reviewer's copy is a clone (D24)"
+    assert rv.count("Read and run the code at def from your own copy under /s, because the implementer may still build in W") == 1, rv
+    assert "so check a line against your copy. Where the start command names W, use your copy in its place." in rv, rv
+    assert "from a new copy under /s, because a copy at an older head reports a fixed item as not fixed" in loop["recheck"], loop["recheck"]
+    assert "its start moved the container" in rv, "a shared app container: the reviewer says so"
+    # D2: the copies are detached worktrees that git removes; clones only by the facts line
+    with tempfile.TemporaryDirectory() as R:
+        for name in ("review-1.md", "fix-1.md", "answer-1.md"):
+            open(os.path.join(R, name), "w").close()
+        with open(os.path.join(R, "tickets.json"), "w") as f:
+            json.dump([{"id": "T-1", "title": "a ticket", "passes": True}], f)
+        facts = os.path.join(R, "project.md")
+
+        def three():                                                         # the prompts, each with the head of its copy
+            values = ("HEAD=def", "ROUND=1", "FIX_BASE=a1", "FIX_HEAD=b2")
+            return [(run("implementer", R), "HEAD"), (run("handoff", R, "ROUND=1"), "HEAD"), (run("reviewer", R, "HEAD=def"), "def"),
+                    (run("recheck", R, *values), "b2"), (run("handoff", R, "ROLE=reviewer", *values), "b2")]
+        run("start", R, "PROJECT=" + facts, *start_keys[:2], "SCR=/s p", *start_keys[3:])
+        for body in (None, "- Merge: ask\n", "- Review copy: worktree\n", "- Tests: they clone a repo\n",
+                     "- Review copy: `worktree` or `clone (<why>)`\n", template):
+            if body is not None:
+                with open(facts, "w") as f:
+                    f.write(body)
+            for text, head in three():
+                assert f'`git -C "/w" worktree add -q --detach "/s p/<name>" {head}`' in text, (body, text)
+                assert '`git -C "/w" worktree remove --force "/s p/<name>"`' in text and "clone" not in text, (body, text)
+        for body in ("- Review copy: clone (tests commit)\n", "- Merge: ask\nReview copy: `clone (tests commit)`\n", "* **Review copy:** clone\n"):
+            with open(facts, "w") as f:
+                f.write(body)
+            for text, head in three():
+                assert f'`git clone -q "/w" "/s p/<name>"; git -C "/s p/<name>" checkout -q --detach {head}`' in text, (body, text)
+                assert "worktree add" not in text and "worktree remove" not in text, (body, text)
+    assert re.search(r"^- Review copy: .*[Ww]ith no line", template, re.M | re.S), "the facts template says what no line means"
     for name in sorted(os.listdir(T)) + ["../SKILL.md"]:
         assert "archive" not in open(os.path.join(T, name)).read(), name       # no template or step tells a reviewer to use git archive
     assert 'codegraph sync -q "/w"' in fx and fx.index("Fix each one") < fx.index("codegraph sync -q") < fx.index("Run the acceptance"), "the fix prompt syncs CodeGraph after its edits"

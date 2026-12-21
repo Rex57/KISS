@@ -17,6 +17,9 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   the run's tests add a time value; a failure, or a time bound under 2 times the slowest time seen of the event it bounds, is a fix).
 - Shared test resources: what the tests and the full check start (a database, a server, the app), its memory or
   connection limit, and how many agents or sessions may use it at once.
+- Review copy: `worktree` (each review, recheck and mutant runs in a detached git worktree in the scratch folder, which
+  git removes after) or `clone (<why>)` (a project whose tests change git state in their own tree: they commit, switch
+  a branch or set the config). With no line: `worktree`.
 - Models: implementer <model>, reviewer <model>, effort <level> (optional; with no line, the rule in the harness's
   `references/agents.md` holds).
 - Build steps: which change needs which build, and what goes in the same commit (for example: a change under

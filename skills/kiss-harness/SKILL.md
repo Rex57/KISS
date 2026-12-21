@@ -150,8 +150,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2 times
    the slowest time seen of the event it bounds (the test records that time; never a whole-test time), is a fix
    before the merge gate. A final review may start while a solo review's fix round
-   still runs, because it works in its own clone of the head (the fix round keeps its own recheck); with "one at a time"
-   in the facts file, only after the solo reviewer stops. The full check never runs beside a review or a recheck (step 10.2).
+   still runs, because it works in its own copy of the head (the fix round keeps its own recheck); with "one at a time"
+   in the facts file, only after the solo reviewer stops. When a reviewer's last message says that its start moved the
+   shared app container, tell the implementer to start it again from W. The full check never runs beside a review or a
+   recheck (step 10.2).
 8. **Sort:** you sort (no subagent) by the rules `prompt.py severity R ROUND=<n>` prints, into `R/sort-<n>.json`
    (with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
    then go on. Each owner finding is a decision. A review with no findings and no such fix-now line gets no sort file: go on as the
