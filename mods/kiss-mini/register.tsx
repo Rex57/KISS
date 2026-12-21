@@ -104,7 +104,7 @@ const SUB = /\$\((?:[^()'"]|'[^']*'|"(?:[^"\\]|\\.)*"|\([^()]*\))*\)/.source
 // quote that never closes cannot backtrack for long.
 const DQ = new RegExp(`"((?:[^"\\\\$\`]|\\\\.|${SUB}|\`[^\`]*\`|(?!${SUB})\\$)*)"`)
 // A line that feeds a heredoc to a shell or eval (bash <<EOF, cat <<EOF | sh): its body runs.
-const RUNS_SHELL = /(?:^|[\s;&|(`])(?:[^\s;&|()`]*\/)?(?:bash|sh|zsh|eval)(?=$|[\s;&|)`])/
+const RUNS_SHELL = /(?:^|[\s;&|(`])(?:[^\s;&|()`]*\/)?(?:bash|sh|zsh|eval)(?=$|[\s;&|)`<>])/
 // One step of shellText: an escaped character, quoted text in '...' or $'...', an opening $((, ((, $( or ${, a <<<, a
 // heredoc's << with its name, or any other character.
 const PIECE = /\\[\s\S]|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|\$?\(\(|\$[({]|<<<|<<(-?)[ \t]*(?:(['"])(.+?)\2|\\?([A-Za-z_][\w.-]*))|[\s\S]/y
