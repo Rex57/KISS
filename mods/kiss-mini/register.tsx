@@ -327,19 +327,28 @@ async function seedFile($: $, t: Task, dir: string): Promise<boolean> {
   return true
 }
 
-/** The report's Tests field: its own line plus a list right under it (also after one blank line), a wrapped item joined, on one line, cut to the summary limit. */
-function reportTests(answer: string) {
-  const lines = answer.split('\n')
-  const at = lines.findIndex(l => l.startsWith('Tests:'))
-  if (at < 0) return 'not reported'
-  const parts = [lines[at]!.slice('Tests:'.length).trim()]
+/** A field's text and items: its own line plus a list right under it (also after one blank line), a wrapped item joined. */
+function fieldItems(text: string, name: string): string[] {
+  const lines = text.split('\n')
+  const at = lines.findIndex(l => l.startsWith(`${name}:`))
+  if (at < 0) return []
+  const parts = [lines[at]!.slice(name.length + 1).trim()]
   const item = /^\s*[-*+]\s+/
   let i = at + 1 + (lines[at + 1]?.trim() === '' ? 1 : 0)
   for (; /^\s+\S|^[-*+]\s/.test(lines[i] ?? ''); i++) {
     if (item.test(lines[i]!)) parts.push(lines[i]!.replace(item, '').trim())
     else parts[parts.length - 1] = `${parts[parts.length - 1]} ${lines[i]!.trim()}`.trim()
   }
-  return parts.filter(Boolean).join('; ').slice(0, SUMMARY_MAX) || 'not reported'
+  return parts.filter(Boolean)
+}
+/** The report's Tests field on one line, cut to the summary limit. */
+const reportTests = (answer: string) => fieldItems(answer, 'Tests').join('; ').slice(0, SUMMARY_MAX) || 'not reported'
+
+/** The acceptance checks of a hand-off's brief that the report's Tests field does not hold; spaces and backticks do not count. */
+function notShown(t: Task, answer: string) {
+  const plain = (s: string) => s.replace(/[\s`]/g, '')
+  const shown = plain(fieldItems(answer, 'Tests').join(' '))
+  return fieldItems(t.brief ?? '', 'Acceptance checks').filter(check => !shown.includes(plain(check)))
 }
 
 /** The report as the sender reads it: the report format's lines, the summary cut to 600, the log in the task folder. */
@@ -425,14 +434,18 @@ async function look($: $, t: Task): Promise<{ state: State; status: string }> {
 /** What a git command in `dir` prints; undefined when it fails or cannot run. */
 const gitOut = ($: $, dir: string, args: string[]) => $.process.run(['git', '-C', dir, ...args]).then(r => (r.exitCode === 0 ? r.stdout : undefined), () => undefined)
 
+/** The files changed and not committed in a code task's worktree: "none" when clean, "unknown" when git does not say. */
+async function uncommitted($: $, t: Task) {
+  const status = t.worktree && (await gitOut($, t.worktree, ['status', '--porcelain', '--untracked-files=normal']))
+  return status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
+}
+
 /** Host: how far a task came, as lines for its stop's message; "unknown" for what git does not give. */
 async function howFar($: $, t: Task) {
   const stage = `Last stage: ${t.agentId ? 'worker started' : t.made ? 'worktree made' : 'claimed'}`
   if (!isCode(t) || !t.branch || !t.worktree) return [stage, 'Branch: none']
   const ahead = (await gitOut($, t.repo ?? t.cwd, ['rev-list', '--count', `${t.base}..${t.branch}`]))?.trim()
-  const status = await gitOut($, t.worktree, ['status', '--porcelain', '--untracked-files=normal'])
-  const files = status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
-  return [stage, `Branch: ${t.branch} (${ahead ?? 'unknown'} commits)`, `Uncommitted: ${files}`,
+  return [stage, `Branch: ${t.branch} (${ahead ?? 'unknown'} commits)`, `Uncommitted: ${await uncommitted($, t)}`,
     // A waiting worker's worktree is named with what to do with it, under the summary.
     ...(t.state === 'waiting for you' ? [] : [`Worktree: ${t.worktree}`])]
 }
@@ -493,9 +506,13 @@ async function askEnded($: $, id: string, tool: string) {
 /** Host: a worker's report ends its task in the ledger; the full text goes to the task folder. */
 async function report($: $, t: Task, answer: string) {
   if (t.stopped) return late($, t, answer)
+  // Merged or discarded already: a last turn (a background test that ended) opens the task no more.
+  if (t.delivered) return
   const { state, summary } = parseReport(answer, t.kind)
   const log = `${await folder($, t.id)}/report.md`
   await $.fs.write(log, answer)
+  // What a ready report lacks (D12), as lines for the worker, then for the sender.
+  const missing: string[] = []
   const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
   if (isCode(t)) {
     // In the task's own repository: a harness task's sender folder (the run's worktree) may be gone before its worker ends.
@@ -510,10 +527,27 @@ async function report($: $, t: Task, answer: string) {
     fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(answer)?.[1]?.trim() || summary
     // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
     if (state === 'done' && (fields.ahead ?? 0) > 0) fields.state = 'ready'
+    if (fields.state === 'ready') {
+      const files = await uncommitted($, t)
+      const checks = notShown(t, answer)
+      if (checks.length > 0) missing.push(`Checks not shown: ${checks.join('; ')}`)
+      if (files !== 'none') {
+        missing.push(`Uncommitted: ${files}`)
+        fields.state = 'failed'
+      }
+      fields.report = [summary, ...missing].join('\n')
+    }
   }
   // A stop may have landed while the report was written: it stands, and the report is a late one.
   const fresh = (await $.store.get(TASK + t.id)) as Task
   if (fresh.stopped) return late($, fresh, answer)
+  if (missing.length > 0 && !fresh.sentBack) {
+    // The first time it goes back to the worker. After an earlier ready report the time since then was no work.
+    await save($, { ...fresh, state: 'working', report: undefined, sentBack: true, ...(fresh.state === 'working' ? {} : { claimed: await $.clock.now() }) })
+    const text = `Your report says ready, but:\n${missing.join('\n')}\nCommit every change on your branch, run each check and write it with its result in the Tests line, then send the whole report again.`
+    const sent = await $.session.send({ to: { agentId: fresh.agentId! }, text }).catch(() => undefined)
+    if (sent?.isDelivered) return refresh($)
+  }
   const done: Task = { ...fresh, ...fields }
   await save($, done)
   // A slot is free: start the tasks that wait for one.

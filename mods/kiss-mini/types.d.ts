@@ -25,6 +25,8 @@ export type Task = {
   claimed?: number
   /** Stopped by the owner, the time limit or a start that failed: the worker's tool calls are denied, a report after it is late. */
   stopped?: boolean
+  /** A ready report went back to the worker once, for uncommitted files or checks it did not show. */
+  sentBack?: boolean
   /** The report that came after the stop is saved and sent. */
   late?: boolean
   /** A code task: its worktree is made (the last stage a stop's message names). */

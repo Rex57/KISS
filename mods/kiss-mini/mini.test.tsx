@@ -1237,14 +1237,14 @@ const HANDOFF_BRIEF = [
   'Expected behaviour: add(2, 3) gives 5.',
   'Key interfaces: calc.py add()',
   'Acceptance checks:',
-  '- python3 -c "from calc import add; assert add(2, 3) == 5"',
+  '- pytest',
   'Out of scope: other functions.',
   'Suggested skills: diagnosing-bugs, tdd',
 ].join('\n')
 
-async function handoff($: any, w: ReturnType<typeof world>, back: boolean, answer = READY) {
+async function handoff($: any, w: ReturnType<typeof world>, back: boolean, answer = READY, brief = HANDOFF_BRIEF) {
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  const r = await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: back })
+  const r = await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief, base: 'kiss-run', return: back })
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' })
   await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer, durationMs: 1000, isAborted: false, turnId: 't1' })
@@ -1273,7 +1273,8 @@ for (const [name, tests, want] of [
 ] as const) {
   test(`a report's Tests field relays and shows the same text: ${name}`, async ($, on) => {
     const w = world(on)
-    await handoff($, w, true, reported(tests))
+    // A brief with no acceptance list: the Tests field alone is under test.
+    await handoff($, w, true, reported(tests), 'Summary: add() subtracts.')
     const text = w.sent.filter(m => !m.text.startsWith('KISS-MINI task'))[0]?.text ?? ''
     expect(text.split('\n')).toContain(`Tests: ${want}`)
     expect(w.store[`kiss-mini/task/${ID}`].tests).toBe(want)
@@ -2753,8 +2754,12 @@ for (const [why, opts] of [['no repository is left', {}], ['git fails in it', { 
   test(`a report when ${why} says unknown, never 0 commits or no change`, async ($, on) => {
     const w = world(on, { cwd: RUN, common: '/repo', ...(opts as Opts) })
     await started($, w)
-    if (why === 'no repository is left') w.gone.push(RUN, WT, '/repo')
-    await turnEnds($, NO_BRANCH)
+    if (why === 'no repository is left') {
+      // Its worktree is gone too, so its first ready report goes back to the worker (T-5).
+      w.gone.push(RUN, WT, '/repo')
+      await turnEnds($, NO_BRANCH)
+    }
+    await turnEnds($, NO_BRANCH, 't2')
     expect(entry(w, ID)).toMatchObject({ diff: 'unknown' })
     expect([entry(w, ID).ahead, entry(w, ID).head]).toEqual([undefined, undefined])
     expect((w.sent.at(-1)?.text ?? '').split('\n')).toContain(`Branch: mini/${ID} (unknown commits)`)
@@ -2779,3 +2784,148 @@ for (const [kind, args, prefix] of [['code', 'fix add --base main', `cd '${WT}' 
     }
   })
 }
+
+// T-5 (D12): "ready" means committed and checked; what is missing goes back to the worker once.
+const toWorker = (w: ReturnType<typeof world>) => w.sent.filter(m => m.to === 'w1').map(m => m.text)
+const toSender = (w: ReturnType<typeof world>) => w.sent.filter(m => m.to === 's1' && !m.text.startsWith('KISS-MINI ')).map(m => m.text)
+
+test('a ready report with a changed file is not sent: the worker gets one message that names the file, and the task stays working', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.dirty = ' M calc.py\n?? notes.md\n'
+  await turnEnds($, READY)
+  expect(entry(w, ID).state).toBe('working')
+  expect(toSender(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toWorker(w)[0]?.split('\n')).toContain('Uncommitted: calc.py, notes.md')
+  expect(toWorker(w)[0]).toMatch(/commit.*report/i)
+  expect(w.toasts).toEqual([])
+
+  // Committed, its next report is ready.
+  w.dirty = ''
+  await turnEnds($, READY, 't2')
+  expect(entry(w, ID).state).toBe('ready')
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w).length).toBe(1)
+  expect(toSender(w)[0]).not.toContain('Uncommitted:')
+})
+
+test('a second ready report with a changed file ends failed and names it; the worktree and the branch stay', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, READY)
+  await turnEnds($, READY, 't2')
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', worktree: WT, branch: `mini/${ID}` })
+  expect(removes(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w).length).toBe(1)
+  expect(toSender(w)[0]?.split('\n')).toContain('State: failed')
+  expect(toSender(w)[0]?.split('\n')).toContain('Uncommitted: calc.py')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Uncommitted: calc\.py/ })).toBeDefined()
+  expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+  await ui.unmount()
+})
+
+const CHECKS = ['Summary: add() subtracts.', 'Acceptance checks:', '- python3 -c "from calc import add; assert add(2, 3) == 5"', '- pytest -q `tests/a.py`', 'Out of scope: other functions.'].join('\n')
+const SHOWN = 'python3 -c "from calc import add; assert add(2, 3) == 5": ok'
+test('a hand-off whose Tests line lacks an acceptance check goes back once; the second time it is ready and the message names the check', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true, reported(`Tests: ${SHOWN}`), CHECKS)
+  expect(entry(w, ID).state).toBe('working')
+  expect(toSender(w)).toEqual([])
+  expect(toWorker(w).length).toBe(1)
+  expect(toWorker(w)[0]?.split('\n')).toContain('Checks not shown: pytest -q `tests/a.py`')
+  await turnEnds($, reported(`Tests: ${SHOWN}`), 't2')
+  expect(entry(w, ID).state).toBe('ready')
+  expect(toWorker(w).length).toBe(1)
+  expect(toSender(w)[0]?.split('\n')).toContain('State: ready')
+  expect(toSender(w)[0]?.split('\n')).toContain('Checks not shown: pytest -q `tests/a.py`')
+})
+
+for (const [name, tests] of [
+  ['other spaces and backticks', 'Tests: `python3  -c "from calc import add; assert add(2,3) == 5"`: ok; `pytest -q tests/a.py`: 1 passed'],
+  ['a list, one item wrapped', `Tests:\n- ${SHOWN}\n- pytest -q\n  tests/a.py: 1 passed`],
+  ['a place past the 600 characters the message shows', `Tests: ${'x'.repeat(700)}; ${SHOWN}; pytest -q tests/a.py: 1 passed`],
+] as const) {
+  test(`an acceptance check in the Tests field is shown: ${name}`, async ($, on) => {
+    const w = world(on)
+    await handoff($, w, true, reported(tests), CHECKS)
+    expect(entry(w, ID).state).toBe('ready')
+    expect(toWorker(w)).toEqual([])
+    expect(toSender(w)[0]).not.toContain('Checks not shown')
+  })
+}
+
+test('the seed\'s index folder alone is no change: the report is ready at once', async ($, on) => {
+  const w = world(on)
+  w.dirty = '?? .codegraph/\n'
+  await handoff($, w, true)
+  expect([entry(w, ID).state, toWorker(w)]).toEqual(['ready', []])
+})
+
+test('an owner\'s task, with no acceptance list, gets only the commit check', async ($, on) => {
+  const w = world(on)
+  await ready($, w, 'State: ready\nSummary: done.')
+  expect([entry(w, ID).state, toWorker(w)]).toEqual(['ready', []])
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, 'State: ready\nSummary: done.', 't2')
+  expect(entry(w, ID).state).toBe('working')
+  expect(toWorker(w)[0]).toContain('Uncommitted: calc.py')
+  expect(toWorker(w)[0]).not.toContain('Checks not shown')
+})
+
+for (const [how, opts] of [['throws', { hang: ['status'] }], ['exits 128', { fail: { status: { exitCode: 128 } } }]] as const) {
+  test(`a git status that ${how} is no clean worktree: the message says unknown`, async ($, on) => {
+    const w = world(on, opts as Opts)
+    await handoff($, w, true)
+    expect(entry(w, ID).state).toBe('working')
+    expect(toWorker(w)[0]?.split('\n')).toContain('Uncommitted: unknown')
+    await turnEnds($, READY, 't2')
+    expect(entry(w, ID).state).toBe('failed')
+    expect(toSender(w)[0]?.split('\n')).toContain('Uncommitted: unknown')
+  })
+}
+
+test('a worker the message cannot reach does not leave the task working: it ends as at a second report', async ($, on) => {
+  const w = world(on, { delivered: false })
+  await started($, w)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: `KISS-MINI task ${ID}` })
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed' })
+  expect(entry(w, ID).report.split('\n')).toContain('Uncommitted: calc.py')
+})
+
+test('a report sent back long after an earlier ready one starts its time limit new', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true)
+  entry(w, ID).claimed -= 100 * 60_000
+  w.dirty = ' M calc.py\n'
+  await turnEnds($, READY, 't2')
+  await w.clock.advance(60_000)
+  expect(entry(w, ID).state).toBe('working')
+})
+
+test('a stop that lands during the check of a ready report stands: the worker gets no message', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  w.dirty = ' M calc.py\n'
+  w.onRevList = () => Object.assign(entry(w, ID), { state: 'failed', report: 'stopped', stopped: true })
+  await turnEnds($, READY)
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(toWorker(w)).toEqual([])
+})
+
+test('a ready report of a task that is already merged changes nothing, and its worker gets no message', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true)
+  w.merged = true
+  await w.clock.advance(60_000)
+  const [sent, was] = [w.sent.length, JSON.stringify(entry(w, ID))]
+  await turnEnds($, READY, 't2')
+  expect(JSON.stringify(entry(w, ID))).toBe(was)
+  expect(w.sent.length).toBe(sent)
+})
