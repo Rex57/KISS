@@ -421,6 +421,8 @@ async function look($: $, t: Task): Promise<{ state: State; status: string }> {
 
 /** Host: ends a task's worker by denying its every tool call; its last report is ignored. A slot frees. */
 async function stop($: $, t: Task, why: string) {
+  // The first stop stands: a start that fails after it changes nothing.
+  if (t.stopped) return
   const stopped: Task = { ...t, state: 'failed', report: why, stopped: true, finished: await $.clock.now() }
   await save($, stopped)
   // A stopped waiting worker's work stays in its worktree: point the sender there, not at a redo from the base.
@@ -546,7 +548,8 @@ async function statusLine($: $, id: string, title: string, calls: string[]) {
   await refresh($)
 }
 
-/** Host: claims the task, then starts its worker (a watch: its first check); a task another host claimed is left alone. */
+/** Host: claims the task, then starts its worker (a watch: its first check); a task another host claimed is left alone. A
+ * step that throws or fails ends the task at once with its words. */
 async function run($: $, id: string) {
   const t = (await $.store.get(TASK + id)) as Task | undefined
   if (!t || t.host || t.state !== (t.kind === 'watch' ? 'watching' : 'working')) return
@@ -559,12 +562,24 @@ async function run($: $, id: string) {
   await save($, { ...t, host: await $.session.id(), claimed, ...(t.kind === 'watch' ? { next: claimed } : {}) })
   // The host's minute timer checks a watch: a check never runs inside the message that brought the task.
   if (t.kind === 'watch') return
+  try {
+    await startWorker($, t)
+  } catch (err) {
+    // The worktree and the branch stay on the task: a throw does not say whether they were made, and Discard clears both.
+    await stop($, (await $.store.get(TASK + id)) as Task, String((err as Error)?.message ?? err).slice(0, SUMMARY_MAX))
+  }
+}
+
+/** Host: a claimed task's worktree, seed and worker. */
+async function startWorker($: $, t: Task) {
+  const id = t.id
   if (isCode(t)) {
     await exclude($, t).catch(() => {})
     const made = await $.process.run(['git', '-C', t.cwd, 'worktree', 'add', '-b', t.branch!, t.worktree!, t.base!])
     // No worktree was made: nothing is left to Discard.
     if (made.exitCode !== 0) {
-      return save($, { ...t, state: 'failed', report: made.stderr.trim().slice(0, SUMMARY_MAX), worktree: undefined, branch: undefined, finished: await $.clock.now() })
+      const now = (await $.store.get(TASK + id)) as Task
+      return stop($, { ...now, worktree: undefined, branch: undefined }, made.stderr.trim().slice(0, SUMMARY_MAX))
     }
   }
   const rules = `${$.plugin.root}/skills/kiss-mini/references/handoff.md`
@@ -583,7 +598,7 @@ async function run($: $, id: string) {
   })
   // The worker's turn.start may have written the task meanwhile: build on the stored entry.
   const now = (await $.store.get(TASK + id)) as Task
-  if (r.deny !== undefined) await save($, { ...now, state: 'failed', report: r.deny, finished: await $.clock.now() })
+  if (r.deny !== undefined) await stop($, now, r.deny)
   else if (r.agentId) await save($, { ...now, agentId: r.agentId })
 }
 
@@ -613,7 +628,10 @@ async function wake($: $, text: string) {
   // --settings: a session started from a background session does not get the caller's environment.
   const settings = JSON.stringify({ env: { KISS_MINI_HOST: '1' } })
   const dir = (await installed($)) ? [] : ['--plugin-dir', $.plugin.root]
-  const r = await $.process.run(['claude', '--bg', '--name', HOST_NAME, '--model', 'haiku', ...dir, '--settings', settings])
+  // The host outlives this session's folder (a run's worktree): it starts in the main checkout.
+  const own = await $.session.cwd()
+  const cwd = (await mainOf($, own)) ?? own
+  const r = await $.process.run(['claude', '--bg', '--name', HOST_NAME, '--model', 'haiku', ...dir, '--settings', settings], { cwd })
   return r.exitCode === 0 ? 'started a new host' : `${NO_HOST}: ${`${r.stderr}\n${r.stdout}`.trim().replace(/\s*\n\s*/g, ' · ').slice(0, 300)}`
 }
 
@@ -755,12 +773,19 @@ async function deliverOnce($: $, id: string, how: Delivery) {
   }
 }
 
-/** Host: the shared key (for `wake`) and this session's own beat. */
+/** Host: the shared key (for `wake`) and this session's own beat; false, with both removed, once its own folder is gone. */
 async function beat($: $) {
   const me = await $.session.id()
+  // A run with no cwd starts in this session's folder: it rejects when that folder is deleted, and so would the host's work.
+  if (!(await $.process.run(['true']).catch(() => undefined))) {
+    await $.store.delete(BEAT + me)
+    if (((await $.store.get(HOST)) as { sessionId: string } | undefined)?.sessionId === me) await $.store.delete(HOST)
+    return false
+  }
   const b = { sessionId: me, beat: await $.clock.now() }
   await $.store.set(HOST, b)
   await $.store.set(BEAT + me, b)
+  return true
 }
 
 async function newId($: $) {
@@ -806,7 +831,7 @@ export const register: Register = on => {
       await prune($)
       await orphans($)
       $.clock.every(60_000, async () => {
-        await beat($)
+        if (!(await beat($))) return
         await prune($)
         await tick($)
       })

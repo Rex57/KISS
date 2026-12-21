@@ -23,7 +23,7 @@ export type Task = {
   key?: string
   /** When the host gave it a worker; a worker past 30 minutes is stopped. */
   claimed?: number
-  /** Stopped by the owner or the time limit: the worker's tool calls are denied, its last report ignored. */
+  /** Stopped by the owner, the time limit or a start that failed: the worker's tool calls are denied, its last report ignored. */
   stopped?: boolean
   /** Waiting for the owner because the worker waits for a permission in the host session (not a question). */
   wait?: 'permission'

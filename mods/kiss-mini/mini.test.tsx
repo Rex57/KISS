@@ -91,6 +91,12 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     ignored: true,
     /** A folder stands where the exclude file goes: its read and its write fail. */
     excludeFolder: false,
+    /** This session's own folder is deleted: a run with no cwd rejects, as the engine does (a live spike, 21 Dec). */
+    ownGone: false,
+    /** The folder each `claude --bg` started in. */
+    hostCwds: [] as (string | undefined)[],
+    /** The spawn of a worker throws, after this. */
+    spawnThrows: undefined as (() => void) | undefined,
     /** The git folder has no info/ folder (an empty `git init` template): an append there fails unless it makes the folder. */
     noInfo: false,
   }
@@ -117,11 +123,17 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   on('agent.spawn', ($, e) => {
     // Beneath the plugins the spawn is the Agent tool's call, spelled as the tool takes it.
     const call = e as unknown as { prompt: string; subagent_type?: string; cwd?: string }
+    if (w.spawnThrows) {
+      w.spawnThrows()
+      throw new Error('spawn failed')
+    }
     w.spawned.push({ prompt: call.prompt, subagentType: call.subagent_type, cwd: call.cwd })
     return { model: 'sonnet', agentId: `w${w.spawned.length}` }
   })
   on('process.run', async ($, e) => {
     w.runs.push([...e.argv])
+    if (w.ownGone && !e.init?.cwd) throw new Error(`kiss: $.process.run(${e.argv[0]}) failed to start: ENOENT: no such file or directory, posix_spawn '${e.argv[0]}'`)
+    if (e.argv.includes('--bg')) w.hostCwds.push(e.init?.cwd)
     if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
     // `hang` and `fail` name a command by `<verb> <next word>`, `<verb>`, argv[0] or `--git-common-dir`, checked first: a test
     // can make any command time out or fail.
@@ -1558,6 +1570,84 @@ test('ORPHAN: two live hosts run side by side: neither stops the other\'s worker
   expect(w.store['kiss-mini/task/a2'].host).toBe('h1')
   expect(w.store['kiss-mini/task/a3'].host).toBe('h1')
   expect(w.store['kiss-mini/beat/h2']).toBeDefined()
+})
+
+test('a hand-off from a run worktree starts the host in the main checkout; one from a folder in no repository, in that folder', async ($, on) => {
+  const w = world(on, { delivered: false, cwd: '/repo/.kiss/worktrees/run9', common: '/repo' })
+  await $.session.start({ cwd: '/repo/.kiss/worktrees/run9', surface: 'terminal', isInteractive: true } as never)
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'bug', title: 'add subtracts', brief: HANDOFF_BRIEF, base: 'kiss-run', return: true } as never)
+  expect(w.hostCwds).toEqual(['/repo'])
+  w.noRepo.push('/repo/.kiss/worktrees/run9')
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'question', title: 'why', brief: 'Summary: why?' } as never)
+  expect(w.hostCwds).toEqual(['/repo', '/repo/.kiss/worktrees/run9'])
+})
+
+test('a host whose own folder is gone ends its beat, so a hand-off starts a new host, which takes over its open tasks', async ($, on) => {
+  const w = world(on, { store: { 'kiss-mini/task/a1': other('a1', 's1') } })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect([w.store['kiss-mini/host']?.sessionId, 'kiss-mini/beat/s1' in w.store]).toEqual(['s1', true])
+  w.ownGone = true
+  await w.clock.advance(60_000)
+  expect(['kiss-mini/host', 'kiss-mini/beat/s1'].filter(k => k in w.store)).toEqual([])
+  await w.clock.advance(5 * 60_000)
+  expect(['kiss-mini/host', 'kiss-mini/beat/s1'].filter(k => k in w.store)).toEqual([])
+
+  // The next sender has its own folder: with no host's beat it sends to none and starts one.
+  w.ownGone = false
+  w.session = 'c1'
+  await $.command.run({ command: 'kiss:kiss-mini', args: 'ask why?' } as never)
+  expect([w.sent.length, w.hostCwds]).toEqual([0, ['/repo']])
+  w.session = 'h2'
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  expect(w.spawned.at(-1)?.prompt).toContain('why?')
+  expect(w.store['kiss-mini/task/a1']).toMatchObject({ state: 'failed', report: 'its host session ended' })
+})
+
+test('a host whose own folder is gone leaves the beat of the host that came after it', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false } as never)
+  w.store['kiss-mini/host'] = { sessionId: 'h2', beat: NOW }
+  w.store['kiss-mini/beat/h2'] = { sessionId: 'h2', beat: NOW }
+  w.ownGone = true
+  await w.clock.advance(60_000)
+  expect(w.store['kiss-mini/host']).toMatchObject({ sessionId: 'h2' })
+  expect(Object.keys(w.store).filter(k => k.startsWith('kiss-mini/beat/'))).toEqual(['kiss-mini/beat/h2'])
+})
+
+// The engine passes a throw beneath the mod as "no implementation for <the call>": that is the error's text here.
+for (const [step, hang, words] of [
+  ['the worktree step', ['worktree add'], /no implementation for process\.run/],
+  ['the spawn, after the worktree was made', [], /no implementation for agent\.spawn/],
+] as const) {
+  test(`a throw in ${step} ends the task failed at once with its words, sent to the sender; Discard is offered`, async ($, on) => {
+    const w = world(on, { hang: [...hang] })
+    w.spawnThrows = () => {}
+    await handoff($, w, true)
+    const t = w.store[`kiss-mini/task/${ID}`]
+    expect(t.state).toBe('failed')
+    expect(t.report).toMatch(words)
+    expect([t.worktree, t.branch]).toEqual([WT, `mini/${ID}`])
+    const back = w.sent.filter(s => s.text.includes('State: failed'))
+    expect(back.length).toBe(1)
+    expect(back[0]?.text).toMatch(words)
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
+    await ui.unmount()
+  })
+}
+
+test('a spawn that throws after the owner\'s stop leaves the stop as it is, with no second message', async ($, on) => {
+  const w = world(on)
+  w.spawnThrows = () => Object.assign(w.store[`kiss-mini/task/${ID}`], { state: 'failed', report: 'stopped', stopped: true })
+  await handoff($, w, true)
+  expect(w.store[`kiss-mini/task/${ID}`]).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(w.sent.length).toBe(1)
+})
+
+test('a worktree add git refuses is sent to a sender that asked for a return', async ($, on) => {
+  const w = world(on, { fail: { worktree: { stderr: 'fatal: invalid reference: kiss-run' } } })
+  await handoff($, w, true)
+  expect(w.sent.filter(s => s.text.includes('Summary: fatal: invalid reference: kiss-run')).length).toBe(1)
 })
 
 test('ORPHAN: a host with no beat for HOST_GONE loses its worker, ready task and watch; its stale beat key goes', async ($, on) => {
