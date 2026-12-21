@@ -74,10 +74,11 @@ async function exclude($: $, t: Task) {
   await $.process.run(['sh', '-c', 'mkdir -p "${1%/*}" && { [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ] && echo >> "$1"; echo .kiss/ >> "$1"; }', 'sh', path], { timeoutMs: 120_000 })
 }
 
+const STATE = /^State:\s*(ready|done|failed|waiting for you)\b/im
 /** The worker's report: its State line and its Summary (up to the next field), cut to 600 characters. */
 export function parseReport(answer: string, kind?: Task['kind']): { state: State; summary: string } {
   if (!answer.trim()) return { state: 'failed', summary: 'the worker returned no answer' }
-  const state = /^State:\s*(ready|done|failed|waiting for you)\b/im.exec(answer)?.[1]?.toLowerCase() as State | undefined
+  const state = STATE.exec(answer)?.[1]?.toLowerCase() as State | undefined
   const summary = /^Summary:\s*([\s\S]*?)(?=^\w[\w ]*:|\n\n|$(?![\s\S]))/im.exec(answer)?.[1]?.trim() ?? answer.trim()
   // A question answered with no State line is an answer: done. A change with none is not known to be done.
   return { state: state ?? (kind === 'question' ? 'done' : 'failed'), summary: summary.slice(0, SUMMARY_MAX) }
@@ -348,7 +349,7 @@ function reportMessage(t: Task, answer: string) {
     `kiss-mini task ${t.id} (${t.kind}): ${t.title.slice(0, 120)}`,
     `State: ${t.state}`,
     // D12: only the owner's press answers a worker; the sender must not start a redo while it waits.
-    ...(t.state === 'waiting for you' ? ['Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.'] : []),
+    ...(t.state !== 'waiting for you' ? [] : [t.wait === 'permission' ? `Answer: the owner allows or refuses it in the host session: claude attach ${(t.host ?? '').slice(0, 8)}` : 'Answer: the owner types it in the /kiss-mini pane; no agent can answer a worker.']),
     `Summary: ${t.report ?? ''}`,
     // A worker that names no branch: the task's own, with the commits counted at its report.
     line('Branch', isCode(t) && t.branch && t.ahead !== undefined ? `${t.branch} (${t.ahead} commits)` : 'none'),
@@ -462,16 +463,73 @@ async function late($: $, t: Task, answer: string) {
   await refresh($)
 }
 
-/** Host: a worker the engine lists as waiting (a permission ask in the host session) waits for the owner. */
-async function waits($: $) {
+/** The part of a tool call's input that says what it does: a command, a path, a pattern. */
+const argOf = (input: Record<string, unknown>) => [input.command, input.file_path, input.pattern, input.description, input.url].find(v => typeof v === 'string') as string | undefined
+const ASKS = 'asks permission for'
+
+/** Host: a worker's permission question: only a person at the host session can answer it. */
+async function asked($: $, agentId: string, tool: string, input: Record<string, unknown>) {
+  const t = (await tasks($)).find(x => x.agentId === agentId)
+  if (!t || (t.state !== 'working' && t.wait !== 'permission') || t.stopped) return
+  const waiting: Task = { ...t, state: 'waiting for you', wait: 'permission', notified: false, report: `${ASKS} ${tool}: ${(argOf(input) ?? JSON.stringify(input)).slice(0, 200)}` }
+  await save($, waiting)
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage({ ...waiting, log: t.log ?? 'none' }, '') }).catch(() => {})
+  await refresh($)
+}
+
+/** Host: the call the worker asked for ended, allowed or refused: it works again. The wait does not count toward the 90 minutes. */
+async function askEnded($: $, id: string, tool: string) {
+  const t = (await $.store.get(TASK + id)) as Task | undefined
+  if (t?.state !== 'waiting for you' || t.wait !== 'permission' || !t.report?.startsWith(`${ASKS} ${tool}: `)) return
+  await save($, { ...t, state: 'working', wait: undefined, report: undefined, notified: false, claimed: await $.clock.now() })
+  await refresh($)
+}
+
+/** Host: a worker's report ends its task in the ledger; the full text goes to the task folder. */
+async function report($: $, t: Task, answer: string) {
+  if (t.stopped) return late($, t, answer)
+  const { state, summary } = parseReport(answer, t.kind)
+  const log = `${await folder($, t.id)}/report.md`
+  await $.fs.write(log, answer)
+  const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
+  if (isCode(t)) {
+    const stat = await $.process.run(['git', '-C', t.cwd, 'diff', '--shortstat', `${t.base}...${t.branch}`])
+    fields.diff = stat.stdout.trim() || 'no change'
+    fields.ahead = Number((await $.process.run(['git', '-C', t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`])).stdout.trim()) || 0
+    // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
+    const head = await $.process.run(['git', '-C', t.cwd, 'rev-parse', t.branch!])
+    if (head.exitCode === 0) fields.head = head.stdout.trim()
+    fields.tests = reportTests(answer)
+    fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(answer)?.[1]?.trim() || summary
+    // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
+    if (state === 'done' && fields.ahead > 0) fields.state = 'ready'
+  }
+  // A stop may have landed while the report was written: it stands, and the report is a late one.
+  const fresh = (await $.store.get(TASK + t.id)) as Task
+  if (fresh.stopped) return late($, fresh, answer)
+  const done: Task = { ...fresh, ...fields }
+  await save($, done)
+  // A slot is free: start the tasks that wait for one.
+  for (const x of await tasks($)) if (!x.host) await run($, x.id)
+  if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage(done, answer) })
+  await refresh($)
+}
+
+// Host: each worker's last turn end that had no State line, until its next turn ends or its work is over.
+const ends = new Map<string, string>()
+
+/** Host: a turn end with no State line is the report once the engine lists the worker as ended. While it has background
+ * work the status is `waiting` (`running` for up to a second after the turn end), and the work's end starts a new turn. */
+async function settle($: $) {
+  if (ends.size === 0) return
   const agents = await $.agent.list()
-  for (const t of await tasks($)) {
-    const status = agents.find(a => a.id === t.agentId)?.status
-    if (t.state === 'working' && status === 'waiting') await save($, { ...t, state: 'waiting for you', wait: 'permission', notified: false })
-    else if (t.wait === 'permission' && t.state === 'waiting for you' && status === 'running') {
-      // The wait does not count toward the 90 minutes.
-      await save($, { ...t, state: 'working', wait: undefined, notified: false, claimed: await $.clock.now() })
-    }
+  for (const [agentId, answer] of [...ends]) {
+    const status = agents.find(a => a.id === agentId)?.status
+    if (status === 'running' || status === 'waiting') continue
+    ends.delete(agentId)
+    const t = (await tasks($)).find(x => x.agentId === agentId)
+    // Words after a report (a background test that ended later) do not change its state.
+    if (t && (t.state === 'working' || t.stopped)) await report($, t, answer)
   }
 }
 
@@ -869,7 +927,7 @@ export const register: Register = on => {
       for (const t of await tasks($)) if (!t.host) await run($, t.id)
     }
     $.clock.every(5_000, async () => {
-      if (await isHost($)) await waits($)
+      if (await isHost($)) await settle($)
       await refresh($)
     })
     await refresh($)
@@ -953,6 +1011,8 @@ export const register: Register = on => {
 
   // Host: each tool call of a worker is its last tool call; after a new one, at most every 30 s, a small model
   // writes the one-line status from the recent calls.
+  // The permission event names no call, only its tool: the question is over when no call of that tool is open any more.
+  const open = new Map<string, number>()
   on('tool.call', async ($, e, next) => {
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
@@ -972,11 +1032,16 @@ export const register: Register = on => {
     // the worker already started with the prefix stays as it is, as auto mode reviewed it.
     const prefix = t && String(e.tool) === 'Bash' ? bashPrefix(t) : undefined
     const command = String((e as { command?: string }).command ?? '')
-    const r = await next(prefix && !command.startsWith(prefix) ? { ...e, command: prefix + command } as typeof e : e)
+    const key = `${e.agentId} ${String(e.tool)}`
+    open.set(key, (open.get(key) ?? 0) + 1)
+    const r = await next(prefix && !command.startsWith(prefix) ? { ...e, command: prefix + command } as typeof e : e).finally(async () => {
+      const left = open.get(key)! - 1
+      if (left) open.set(key, left)
+      else open.delete(key)
+      if (t && !left) await askEnded($, t.id, String(e.tool))
+    })
     if (!t || String(e.tool) === 'mcp__kiss__progress') return r
-    const a = e as unknown as Record<string, unknown>
-    const arg = [a.command, a.file_path, a.pattern, a.description, a.url].find(v => typeof v === 'string') as string | undefined
-    const call = `${String(e.tool)} ${arg ?? ''}`.trim().slice(0, 100)
+    const call = `${String(e.tool)} ${argOf(e as unknown as Record<string, unknown>) ?? ''}`.trim().slice(0, 100)
     // The task may have changed while the tool ran (a stop, a timeout, an answer): build on the stored entry.
     const fresh = (await $.store.get(TASK + t.id)) as Task | undefined
     if (!fresh || fresh.stopped) return r
@@ -1021,44 +1086,21 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Host: a worker's report ends its task in the ledger; the full text goes to the task folder.
+  // Host: a worker asks for a permission; its status stays `running`, so only this event tells.
+  on('classic.PermissionRequest', async ($, e, next) => {
+    if (e.agent_id && (await isHost($))) await asked($, e.agent_id, e.tool_name, (e.tool_input ?? {}) as Record<string, unknown>)
+    return next(e)
+  })
+
+  // Host: a turn end with a State line is the worker's report; one with none waits for settle().
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
     // An aborted turn with no answer is no report (its host stopped): orphans() ends the task.
     if (!t || (e.isAborted && !e.answer.trim())) return next(e)
-    if (t.stopped) {
-      await late($, t, e.answer)
-      return next(e)
-    }
-    const { state, summary } = parseReport(e.answer, t.kind)
-    const log = `${await folder($, t.id)}/report.md`
-    await $.fs.write(log, e.answer)
-    const fields: Partial<Task> = { state, report: summary, log, finished: await $.clock.now() }
-    if (isCode(t)) {
-      const stat = await $.process.run(['git', '-C', t.cwd, 'diff', '--shortstat', `${t.base}...${t.branch}`])
-      fields.diff = stat.stdout.trim() || 'no change'
-      fields.ahead = Number((await $.process.run(['git', '-C', t.cwd, 'rev-list', '--count', `${t.base}..${t.branch}`])).stdout.trim()) || 0
-      // D2: the branch's last commit, so the host sees a merge after the branch is deleted.
-      const head = await $.process.run(['git', '-C', t.cwd, 'rev-parse', t.branch!])
-      if (head.exitCode === 0) fields.head = head.stdout.trim()
-      fields.tests = reportTests(e.answer)
-      fields.pr = /^## Pull request body\s*\n([\s\S]*)/m.exec(e.answer)?.[1]?.trim() || summary
-      // D13: a change with commits that says done is ready, so its sender can deliver it; with none it stays done.
-      if (state === 'done' && fields.ahead > 0) fields.state = 'ready'
-    }
-    // A stop may have landed while the report was written: it stands, and the report is a late one.
-    const fresh = (await $.store.get(TASK + t.id)) as Task
-    if (fresh.stopped) {
-      await late($, fresh, e.answer)
-      return next(e)
-    }
-    const done: Task = { ...fresh, ...fields }
-    await save($, done)
-    // A slot is free: start the tasks that wait for one.
-    for (const x of await tasks($)) if (!x.host) await run($, x.id)
-    if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: reportMessage(done, e.answer) })
-    await refresh($)
+    ends.delete(e.agentId)
+    if (STATE.test(e.answer)) await report($, t, e.answer)
+    else ends.set(e.agentId, e.answer)
     return next(e)
   })
 

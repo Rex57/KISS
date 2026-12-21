@@ -94,7 +94,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     /** This session's own folder is deleted: a run with no cwd rejects, as the engine does (a live spike, 21 Dec). */
     ownGone: false,
     /** Runs inside the next `git rev-list`: what lands while a report is written. */
-    onRevList: undefined as (() => void) | undefined,
+    onRevList: undefined as (() => unknown) | undefined,
     /** The time limit each `git worktree add` got. */
     addLimits: [] as (number | undefined)[],
     /** The folder each `claude --bg` started in. */
@@ -200,7 +200,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
     }
     // `git rev-parse mini/x` prints the branch's whole 40-character commit id, as a real run printed it.
     if (e.argv[3] === 'rev-parse' && e.argv[4]?.startsWith('mini/')) return { value: { exitCode: 0, stdout: '2eb2a3bec534f111af6b4a868fbfe2143848cac5\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-    if (e.argv.includes('rev-list')) w.onRevList?.()
+    if (e.argv.includes('rev-list')) await w.onRevList?.()
     if (e.argv.includes('rev-list')) return { value: { exitCode: 0, stdout: `${w.ahead}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--porcelain') && e.argv.includes('status')) return { value: { exitCode: 0, stdout: e.argv.includes('--untracked-files=normal') ? w.dirty : w.dirtyAll ?? w.dirty, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv.includes('--is-ancestor')) return { value: { exitCode: w.merged ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -240,6 +240,7 @@ function world(on: On, { delivered = true, branch = 'main', fail = {}, store, ha
   on('session.receive', ($, e) => ({ text: e.text }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
+  on('classic.PermissionRequest', () => ({}))
   // What Claude Code draws above the prompt without the mod.
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -1470,19 +1471,150 @@ test('a worker\'s question puts its row in waiting for you with one toast; the o
   expect(await status($)).toContain(`${ID} code ready`)
 })
 
-test('a worker the engine lists as waiting shows as waiting for you, with a way to open the host session', async ($, on) => {
+/** What the engine's agent list says of the worker w1. */
+const listed = (status: string) => [{ id: 'w1', description: 'mini', type: 'kiss:kiss-worker', status }]
+/** The engine's permission event, with the fields a live spike logged (21 Dec): the worker's status stays `running`. */
+const asks = ($: any, tool_name: string, tool_input: object, agent_id = 'w1') => $.classic.PermissionRequest({ hook_event_name: 'PermissionRequest', session_id: 's1', agent_id, agent_type: 'kiss:kiss-worker', tool_name, tool_input })
+/** Tool calls that stay open until released; `end` settles the oldest open one, as a refusal when told. */
+function openCalls(on: On) {
+  const open: ((v: unknown) => void)[] = []
+  on('tool.call', () => new Promise(res => { open.push(res as never) }) as never)
+  return { end: (refused = false) => open.shift()?.(refused ? { deny: 'The user refused' } : { result: {}, text: 'ok' }) }
+}
+
+for (const refused of [false, true]) {
+  test(`a worker's permission question waits for the owner until its tool call ends (${refused ? 'refused' : 'allowed'}), and the time limit starts new`, async ($, on) => {
+    const w = world(on)
+    const calls = openCalls(on)
+    await started($, w)
+    w.agents = listed('running')
+    const [toasts, sent] = [w.toasts.length, w.sent.length]
+    const call = $.tool.call({ tool: 'Bash', command: 'touch /tmp/asked.txt', agentId: 'w1' } as never)
+    await w.clock.settle()
+    await asks($, 'Bash', { command: `touch ${'x'.repeat(300)}`, description: 'Create it' })
+    const want = `asks permission for Bash: touch ${'x'.repeat(194)}`
+    expect(entry(w, ID)).toMatchObject({ state: 'waiting for you', report: want })
+    await w.clock.advance(20_000)
+    expect(w.toasts.length).toBe(toasts + 1)
+    expect(w.sent.length).toBe(sent + 1)
+    const lines = (w.sent.at(-1)?.text ?? '').split('\n')
+    expect(lines).toContain('State: waiting for you')
+    expect(lines).toContain(`Summary: ${want}`)
+    expect(lines).toContain('Answer: the owner allows or refuses it in the host session: claude attach s1')
+    expect(lines).toContain('Full log: none')
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Text', text: want })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /claude attach s1/ })).toBeDefined()
+    await ui.unmount()
+
+    entry(w, ID).claimed -= 90 * 60_000
+    await w.clock.advance(60_000)
+    expect(entry(w, ID).state).toBe('waiting for you')
+    calls.end(refused)
+    await call.catch(() => undefined)
+    expect(entry(w, ID)).toMatchObject({ state: 'working', claimed: w.clock.now() })
+    expect([entry(w, ID).wait, entry(w, ID).report]).toEqual([undefined, undefined])
+  })
+}
+
+test('a permission question stays while other calls of the worker end; it ends with the last call of its tool', async ($, on) => {
+  const w = world(on)
+  const calls = openCalls(on)
+  await started($, w)
+  const open = [['Grep', { pattern: 'x' }], ['Read', { file_path: '/a' }], ['Read', { file_path: '/etc/hosts' }]]
+    .map(([tool, arg]) => $.tool.call({ tool, ...(arg as object), agentId: 'w1' } as never))
+  await w.clock.settle()
+  await asks($, 'Read', { file_path: '/etc/hosts' })
+  expect(entry(w, ID).report).toBe('asks permission for Read: /etc/hosts')
+  for (const [i, state] of ['waiting for you', 'waiting for you', 'working'].entries()) {
+    calls.end()
+    await open[i]
+    expect(entry(w, ID).state).toBe(state)
+  }
+})
+
+test('a permission question of an agent that is no worker, or of a stopped worker, changes no task', async ($, on) => {
   const w = world(on)
   tools(on)
-  await working($, w)
-  w.agents = [{ id: 'w1', description: 'mini', type: 'kiss:kiss-worker', status: 'waiting' }]
-  await w.clock.advance(5_000)
-  expect(await status($)).toContain(`${ID} code waiting for you`)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /claude attach s1/ })).toBeDefined()
-  await ui.unmount()
-  w.agents = [{ id: 'w1', description: 'mini', type: 'kiss:kiss-worker', status: 'running' }]
-  await w.clock.advance(5_000)
-  expect(await status($)).toContain(`${ID} code working`)
+  await started($, w)
+  await asks($, 'Bash', { command: 'ls' }, 'someone')
+  expect(entry(w, ID).state).toBe('working')
+  await ownerStop($, w)
+  const sent = w.sent.length
+  await asks($, 'Bash', { command: 'ls' })
+  expect(entry(w, ID)).toMatchObject({ state: 'failed', report: 'stopped' })
+  expect(w.sent.length).toBe(sent)
+})
+
+/** A turn of w1 that ends with `answer`; its status is still `running` then, as the spike saw it. */
+const turnEnds = ($: any, answer: string, turnId = 't1') => $.turn.complete({ agentId: 'w1', reason: 'answer', answer, durationMs: 1, isAborted: false, turnId })
+
+test('a worker that ends its turn on its own background test stays working, and its next turn end is the one report', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  const sent = w.sent.length
+  w.agents = listed('running')
+  await turnEnds($, 'The tests run in the background.')
+  expect(entry(w, ID).state).toBe('working')
+  await w.clock.advance(1_000)
+  w.agents = listed('waiting')
+  await w.clock.advance(10 * 60_000)
+  expect(entry(w, ID).state).toBe('working')
+  await $.turn.start({ agentId: 'w1', text: '[SYSTEM NOTIFICATION - NOT USER INPUT]', turnId: 't2' })
+  w.agents = listed('running')
+  await w.clock.advance(30_000)
+  // The host's timer runs while the report's git calls do: the first turn's words are not a second report.
+  w.agents = listed('completed')
+  w.onRevList = () => w.clock.advance(5_000)
+  await turnEnds($, READY, 't2')
+  await w.clock.advance(30_000)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.sent.length).toBe(sent + 1)
+  expect(w.sent.at(-1)?.text).toContain('State: ready')
+})
+
+for (const [kind, args, state] of [['code', 'fix add so it returns the sum --base main', 'failed'], ['question', 'ask why?', 'done']] as const) {
+  test(`a ${kind} worker that ends with no State line and no background work ends ${state}`, async ($, on) => {
+    const w = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
+    await $.command.run({ command: 'kiss:kiss-mini', args } as never)
+    await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+    await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+    w.agents = listed('running')
+    await turnEnds($, 'Because add subtracts.')
+    w.agents = listed('completed')
+    await w.clock.advance(10_000)
+    expect(entry(w, ID)).toMatchObject({ state, report: 'Because add subtracts.' })
+  })
+}
+
+test('a turn with no State line after a ready report leaves the task ready', async ($, on) => {
+  const w = world(on)
+  await handoff($, w, true)
+  const sent = w.sent.length
+  await $.turn.start({ agentId: 'w1', text: '[SYSTEM NOTIFICATION - NOT USER INPUT]', turnId: 't2' })
+  await turnEnds($, 'The background test passed.', 't2')
+  w.agents = listed('completed')
+  await w.clock.advance(10_000)
+  expect(entry(w, ID).state).toBe('ready')
+  expect(w.sent.length).toBe(sent)
+})
+
+test('a stopped worker\'s turn end on background work is no late report; its last one is', async ($, on) => {
+  const w = world(on)
+  await started($, w)
+  await ownerStop($, w)
+  const sent = w.sent.length
+  await turnEnds($, 'The tests run in the background.')
+  w.agents = listed('waiting')
+  await w.clock.advance(10_000)
+  expect(w.sent.length).toBe(sent)
+  await $.turn.start({ agentId: 'w1', text: '[SYSTEM NOTIFICATION - NOT USER INPUT]', turnId: 't2' })
+  await turnEnds($, 'I stopped with two tests left.', 't2')
+  w.agents = listed('completed')
+  await w.clock.advance(10_000)
+  expect(w.sent.length).toBe(sent + 1)
+  expect(w.sent.at(-1)?.text).toContain('Summary: I stopped with two tests left.')
 })
 
 /** A returned hand-off whose worker has started its first turn. */
@@ -1607,6 +1739,7 @@ test('a stopped worker that ends with no words sends no late report', async ($, 
   const sent = w.sent.length
   await $.turn.complete({ agentId: 'w1', reason: 'aborted', answer: ' \n', durationMs: 1, isAborted: true, turnId: 't2' } as never)
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't3' } as never)
+  await w.clock.advance(5_000)
   expect(w.sent.length).toBe(sent)
 })
 
@@ -1832,6 +1965,7 @@ test('a question leaves no worktree; the pane names the full text; no State line
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: 'Because add subtracts.', durationMs: 1, isAborted: false, turnId: 't1' } as never)
+  await w.clock.advance(5_000)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('done')
   expect(git(w).some(line => line.includes('worktree'))).toBe(false)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -2096,6 +2230,7 @@ test('a question whose worker returns no answer ends failed: the worker returned
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
   await $.turn.complete({ agentId: 'w1', reason: 'answer', answer: ' \n', durationMs: 1, isAborted: false, turnId: 't1' } as never)
+  await w.clock.advance(5_000)
   expect([w.store[`kiss-mini/task/${ID}`].state, w.store[`kiss-mini/task/${ID}`].report]).toEqual(['failed', 'the worker returned no answer'])
 })
 
