@@ -182,7 +182,19 @@ const GIT_READS = ['status', 'log', 'diff', 'show', 'rev-parse', 'rev-list', 'ls
 /** The rule on a question's git, in the same words in its brief, its denial and handoff.md. */
 const QUESTION_GIT = `a question runs only these git commands: ${GIT_READS.join(', ')}`
 // A command whose words are text or names: `git` among them runs nothing (grep -rn git src).
-const TAKES_WORDS = /(?:^|\/)(?:[ef]?grep|rg|ag|ack|echo|printf|ls|cat|head|tail|wc|which|type|man|codegraph)$/
+const TAKES_WORDS = /(?:^|\/)(?:[ef]?grep|rg|ag|ack|echo|printf|ls|cat|head|tail|wc|which|type|man|codegraph|sed|diff|pytest|find)$/
+// What may stand before a segment's command word: a VAR=value, a redirection with its target, a shell word.
+const BEFORE_COMMAND = /^(?:\w+(?:\[.*\])?\+?=.*|(?:\d*|\{\w+\})[<>].*|if|then|elif|else|while|until|do|!|\{|time)$/s
+/** Whether the command word of `seg` only reads its words as names or text, and so does the header of a for or case; every
+ * other command (sudo, env, xargs, an unknown one) may run them. */
+function takesWords(seg: string[]): boolean {
+  let k = 0
+  // A redirection sign on its own has its target in the next word.
+  for (; k < seg.length && BEFORE_COMMAND.test(seg[k]!); k++) if (/^(?:\d*|\{\w+\})[<>]+[&|]?$/.test(seg[k]!)) k++
+  const word = seg[k] ?? ''
+  if (word === 'for' || word === 'case') return seg[k + 2] === 'in'
+  return TAKES_WORDS.test(word) && !(word.endsWith('find') && seg.some(a => /^-(?:exec|ok)(?:dir)?$/.test(a)))
+}
 const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 /** macOS's `/private/var|tmp` spelling (git's) read as `/var|tmp`. */
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
@@ -205,20 +217,27 @@ function resolve(base: string | undefined, p: string): string | undefined {
   return unprivate(`/${parts.join('/')}`)
 }
 const inside = (p: string | undefined, wt: string | undefined) => !!p && !!wt && (p === wt || p.startsWith(`${wt}/`))
-/** A shell command's words, cut into segments at each operator (; & | ( ) a backtick, a new line); quoted text is part
- * of a word, never an operator or a word of its own. */
-const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;&|()`\n])|(\s)|([^\s'"\\;&|()`]+)/.source].join('|'), 'g')
+/** A shell command's words, cut into segments at each operator (; & | ( ) a backtick, a new line; not the & or | of a
+ * redirection, >& <& >|); quoted text is part of a word, never an operator or a word of its own. What follows a $(...) or
+ * backtick text starts with an empty word: it goes on with that command and is none of its own. */
+const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;()`\n]|(?<![<>])&|(?<!>)\|)|(\s)|([^\s'"\\;&|()`]+|[&|])/.source].join('|'), 'g')
 function segments(command: string): string[][] {
   const all: string[][] = [[]]
   let word: string | undefined
+  // Each open parenthesis: whether it is a $(...), <(...) or >(...).
+  const subs: boolean[] = []
+  let ticks = false
   const end = () => {
     if (word !== undefined) all[all.length - 1]!.push(word)
     word = undefined
   }
-  for (const m of command.replace(/\\\n/g, '').matchAll(WORDS)) {
+  const joined = command.replace(/\\\n/g, '')
+  for (const m of joined.matchAll(WORDS)) {
     if (m[4]) {
       end()
-      all.push([])
+      if (m[4] === '(') subs.push(/[$<>]/.test(joined[m.index - 1] ?? ''))
+      if (m[4] === '`') ticks = !ticks
+      all.push((m[4] === ')' && subs.pop()) || (m[4] === '`' && !ticks) ? [''] : [])
     } else if (m[5]) end()
     else {
       // $(...) and backtick text inside double quotes runs, before the command that holds the word.
@@ -246,7 +265,7 @@ function gitOutside(command: string, dir: string | undefined, wt: string | undef
         const c = seg.findIndex((a, k) => k > i && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a))
         if (c > 0 && gitOutside(seg[c + 1] ?? '', dir, wt, { ...env })) return true
       } else if (w === 'eval' && gitOutside(seg.slice(i + 1).join(' '), dir, wt, { ...env })) return true
-      else if ((w === 'git' || w.endsWith('/git')) && !seg.slice(0, i).some(a => TAKES_WORDS.test(a))) {
+      else if ((w === 'git' || w.endsWith('/git')) && !takesWords(seg)) {
         const folders = Object.keys(env).map(k => env[k])
         let here = dir
         let sub: string | undefined
