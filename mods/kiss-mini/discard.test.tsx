@@ -1,6 +1,6 @@
 // kiss-mini: prune and Discard.
-import { expect, test } from 'claude-code/testing'
-import { NOW, ID, world, status, pin, PANE, WT, ready, git, ONLY, worker, call, DAY, ended, rmRuns, entry, RUN, discard, LOCKED, NOT_WT, handoff, working, started, other, removes } from './world'
+import { expect } from 'claude-code/testing'
+import { NOW, ID, world, status, pin, PANE, WT, ready, git, ONLY, worker, call, DAY, ended, rmRuns, entry, RUN, discard, LOCKED, NOT_WT, handoff, working, started, other, removes, test } from './world'
 
 test('a delivered task keeps no PR body, diff or tests', async ($, on) => {
   const w = world(on)

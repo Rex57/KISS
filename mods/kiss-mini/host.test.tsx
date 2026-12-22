@@ -1,6 +1,6 @@
 // kiss-mini: the host's start, the pane's presses and the worker guard.
-import { expect, test } from 'claude-code/testing'
-import { BAND, ID, world, status, CACHED, ROOT, hostStart, PANE, WT, ready, git, ONLY, worker, call, discard, tools, working, asks, started, other, removes } from './world'
+import { expect } from 'claude-code/testing'
+import { BAND, ID, world, status, CACHED, ROOT, hostStart, PANE, WT, ready, git, ONLY, worker, call, discard, tools, working, asks, started, other, removes, test } from './world'
 
 test('/kiss-mini ask records a working task and the band reads 1 working; the report makes it done with one toast', async ($, on) => {
   const w = world(on)

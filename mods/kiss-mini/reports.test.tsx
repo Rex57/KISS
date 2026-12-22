@@ -1,6 +1,6 @@
 // kiss-mini: question tasks, merged tasks, briefs, waiting and report checks.
-import { expect, test } from 'claude-code/testing'
-import { NOW, ID, type Opts, world, status, pin, PANE, WT, READY, ready, git, ONLY, worker, call, ended, rmRuns, entry, RUN, discard, LOCKED, HANDOFF_BRIEF, handoff, reported, tools, working, asks, turnEnds, started, other, seedHosts, ONLY_READS, asking, BEHIND, BAD_INDEX, LISTED, removed, PRESS, NO_BRANCH, codeTask, EXCLUDE, WAITING, ANSWER_LINE, keptLine, removes, daysLater, UNLINKED, LAST, mergedThenDeleted, toWorker, toSender, CHECKS, SHOWN } from './world'
+import { expect } from 'claude-code/testing'
+import { NOW, ID, type Opts, world, status, pin, PANE, WT, READY, ready, git, ONLY, worker, call, ended, rmRuns, entry, RUN, discard, LOCKED, HANDOFF_BRIEF, handoff, reported, tools, working, asks, turnEnds, started, other, seedHosts, ONLY_READS, asking, BEHIND, BAD_INDEX, LISTED, removed, PRESS, NO_BRANCH, codeTask, EXCLUDE, WAITING, ANSWER_LINE, keptLine, removes, daysLater, UNLINKED, LAST, mergedThenDeleted, toWorker, toSender, CHECKS, SHOWN, test } from './world'
 
 test('a question worker\'s git command that is no read is denied, also behind a cd, in bash -c and with -C; the denial names what it may run', async ($, on) => {
   const { ran } = await asking($, on)

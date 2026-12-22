@@ -1,6 +1,9 @@
 // The helpers the mod's test files share: the fake engine beneath the mod, and the steps tests repeat.
-import { mock } from 'claude-code/testing'
+import { mock, test as kit, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
+
+// Each test gets 60 s, not the kit's 5: under the load of the one test command a test of 0.1 s took 4 s.
+export const test = (name: string, body: TestBody) => kit(name, { timeoutMs: 60_000 }, body)
 
 export const BAND = {
   plugin: 'kiss',

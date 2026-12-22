@@ -1,6 +1,6 @@
 // kiss-mini: hand-off, watch, progress, stop and lost hosts.
-import { expect, test } from 'claude-code/testing'
-import { DAY, BAND, NOW, ID, type Opts, world, status, PANE, WT, READY, ready, git, worker, call, ended, entry, discard, HANDOFF_BRIEF, handoff, reported, LONG, CUT, watch, tools, working, listed, asks, openCalls, turnEnds, started, ownerStop, other, seedHosts, ONLY_READS, toWorker } from './world'
+import { expect } from 'claude-code/testing'
+import { DAY, BAND, NOW, ID, type Opts, world, status, PANE, WT, READY, ready, git, worker, call, ended, entry, discard, HANDOFF_BRIEF, handoff, reported, LONG, CUT, watch, tools, working, listed, asks, openCalls, turnEnds, started, ownerStop, other, seedHosts, ONLY_READS, toWorker, test } from './world'
 
 for (const [name, tests, want] of [
   ['a list', 'Tests:\n- pytest: 3 passed\n- mutant: caught', 'pytest: 3 passed; mutant: caught'],
