@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 417e8868b70d.
+Commit: 93cb8387a704.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 
@@ -119,8 +119,8 @@ Every script runs as `python3 -I <path> ...` and uses the standard library only.
 | `prompt.py handoff R [ROLE=...] ROUND=<n> ...` | A new agent's prompt for fix round n | 0. 1 on a wrong form | confirmed: skills/kiss-harness/scripts/prompt.py:8-17, skills/kiss-harness/scripts/prompt.py:311-312 |
 | `prompt.py wait R <seconds>` | Records one owner wait | 0. 1 on a bad number | confirmed: skills/kiss-harness/scripts/prompt.py:18, skills/kiss-harness/scripts/prompt.py:313-314 |
 | `prompt.py budget R <seconds>` | `recorded a budget of <n>s in <path>` | 0. 1 before `start` or on a bad number | confirmed: skills/kiss-harness/scripts/prompt.py:19, skills/kiss-harness/scripts/prompt.py:234-240 |
-| `proof.py R <sha>` | `Remote proof at <sha>: <result>`, and the same line in `R/decisions.md` | 0 pass. 1 fail, also `fail: the command pushed this commit to <branch or tag>, which no yes covers`. 3 could not run, also when origin does not list its branches after the command. 2 refused, the command did not run, also when origin does not list them before it | confirmed: skills/kiss-harness/scripts/proof.py:4-21, skills/kiss-harness/scripts/proof.py:238-240, skills/kiss-harness/scripts/proof.py:293-318 |
-| `proof.py R --yes` | Records the owner's yes to this run's pushes for the repo that origin names | 0. 2 when refused | confirmed: skills/kiss-harness/scripts/proof.py:18, skills/kiss-harness/scripts/proof.py:263-270 |
+| `proof.py R <sha>` | `Remote proof at <sha>: <result>`, and the same line in `R/decisions.md` | 0 pass. 1 fail, also `fail: the command pushed this commit to <branch or tag>, which no yes covers`. 3 could not run, also when origin does not list its branches after the command. 2 refused, the command did not run, also when origin does not list them before it | confirmed: skills/kiss-harness/scripts/proof.py:4-21, skills/kiss-harness/scripts/proof.py:246-248, skills/kiss-harness/scripts/proof.py:301-326 |
+| `proof.py R --yes` | Records the owner's yes to this run's pushes for the repo that origin names | 0. 2 when refused | confirmed: skills/kiss-harness/scripts/proof.py:18, skills/kiss-harness/scripts/proof.py:271-278 |
 | `tickets.py check RUN` | WARN lines, then `ok: <n> tickets, <p> pass`; or the problems | 0 on no problem (a WARN does not fail). 1 on a problem | confirmed: skills/kiss-harness/scripts/tickets.py:4-8, skills/kiss-harness/scripts/tickets.py:413-420 |
 | `tickets.py freeze RUN` | `frozen: <n> tickets`; copies `tickets.json` to `tickets.orig.json` | 0. 1 when `check` finds a problem (an assert) | confirmed: skills/kiss-harness/scripts/tickets.py:9, skills/kiss-harness/scripts/tickets.py:421-425 |
 | `tickets.py render RUN` | `rendered <n> issues`; writes `issues/<ID>.md` | 0 | confirmed: skills/kiss-harness/scripts/tickets.py:10, skills/kiss-harness/scripts/tickets.py:426-428 |

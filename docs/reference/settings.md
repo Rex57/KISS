@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 417e8868b70d.
+Commit: 93cb8387a704.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -47,7 +47,7 @@ These lines are read too, and no warning follows when they are missing.
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
 | `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:108-115), (confirmed: skills/kiss-harness/templates/project.md:24-26) |
-| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:260-262) |
+| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:268-270) |
 | `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>` | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:189-207) |
 | `Models:` | a model for each role, and an effort | the strongest model at medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:28-29) |
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |

@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 417e8868b70d.
+Commit: 93cb8387a704.
 
 Every file and store that KISS reads or writes: its form, who writes it, who reads it, and what you may delete. KISS has
 no database of its own: it keeps files in your repo's `.kiss/` folder, keys in Claude Code's plugin store (the mod only) and a
@@ -54,7 +54,7 @@ delete (confirmed: skills/kiss-harness/scripts/prompt.py:177-187, skills/kiss-ha
 | `tickets.orig.json` | A copy of `tickets.json` at the build start | `tickets.py freeze` | `tickets.py check` | (confirmed: skills/kiss-harness/scripts/tickets.py:413-425) |
 | `issues/<ID>.md` | One ticket as Markdown | `tickets.py render` | `briefs.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:172-182, skills/kiss-harness/scripts/briefs.py:98) |
 | `briefs/task-<ID>-brief.md`, `briefs/seed-<ID>.md` | The ticket's brief; CodeGraph's output for it | `briefs.py` | Implementer | (confirmed: skills/kiss-harness/scripts/briefs.py:95-121) |
-| `run.json` | JSON, see [below](#runjson) | `prompt.py start`, `wait`, `budget` | `prompt.py`, `tickets.py`, `metrics.py`, `proof.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:190-240, skills/kiss-harness/scripts/proof.py:256-257, skills/kiss-harness/scripts/metrics.py:629-633, skills/kiss-harness/scripts/tickets.py:440) |
+| `run.json` | JSON, see [below](#runjson) | `prompt.py start`, `wait`, `budget` | `prompt.py`, `tickets.py`, `metrics.py`, `proof.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:190-240, skills/kiss-harness/scripts/proof.py:264-265, skills/kiss-harness/scripts/metrics.py:629-633, skills/kiss-harness/scripts/tickets.py:440) |
 | `progress.md` | Markdown, see [below](#progressmd) | Controller (line 1), implementer | Agents, as the handoff | (confirmed: skills/kiss-harness/SKILL.md:100-101, skills/kiss-harness/templates/implementer.md:20, skills/kiss-harness/references/agents.md:21-22) |
 | `review-<n>.md` | The reviewer's last message; it ends with a JSON block of `findings`, `acceptance`, `checked`, `cannot_check` | Controller (`metrics.py --last`) | `prompt.py severity` | (confirmed: skills/kiss-harness/SKILL.md:151-155, skills/kiss-harness/templates/reviewer.md:29-30, skills/kiss-harness/scripts/prompt.py:61) |
 | `sort-<n>.json` | `{"fix": [], "owner": [{"id", "question"}], "log": [], "dropped": [{"id", "why"}]}` | Controller | Controller | (confirmed: skills/kiss-harness/templates/severity.md:13-16) |
@@ -108,8 +108,8 @@ People and agents read this file. A script or a search reads only these line for
 |---|---|---|---|
 | `Full check at <sha>: <result>` | Controller | `metrics.py --record` reads the last one: it must start with `pass`, and the sha (7 or more characters) must be `W`'s HEAD | (confirmed: skills/kiss-harness/references/close.md:20-21, skills/kiss-harness/scripts/metrics.py:639-647) |
 | `Full check at <sha>: pass (remote proof)` | Controller | The same, and HEAD must have a `Remote proof at <sha>: pass` line | (confirmed: skills/kiss-harness/scripts/metrics.py:648-649) |
-| `Remote proof at <40-character sha>: <result>` | `proof.py` only | `proof.py` and `metrics.py`. The result is `open` (`open; already on <names>` when a branch or tag that no yes covers held the commit before), `pass`, `fail`, `fail: the command pushed this commit to <names>, which no yes covers`, or `could not run: <why>`; a second proof of a sha replaces its line | (confirmed: skills/kiss-harness/scripts/proof.py:32, 59-72, 274-319, skills/kiss-harness/scripts/metrics.py:650-660) |
-| `Remote push yes for <host>/<owner>/<name>: this run (owner)` | `proof.py --yes` | `proof.py`: your yes to push test branches in this run | (confirmed: skills/kiss-harness/scripts/proof.py:36, 191, 263-270) |
+| `Remote proof at <40-character sha>: <result>` | `proof.py` only | `proof.py` and `metrics.py`. The result is `open` (`open; already on <names>` when a branch or tag that no yes covers held the commit before), `pass`, `fail`, `fail: the command pushed this commit to <names>, which no yes covers`, or `could not run: <why>`; a second proof of a sha replaces its line | (confirmed: skills/kiss-harness/scripts/proof.py:32, 59-72, 282-327, skills/kiss-harness/scripts/metrics.py:650-660) |
+| `Remote push yes for <host>/<owner>/<name>: this run (owner)` | `proof.py --yes` | `proof.py`: your yes to push test branches in this run | (confirmed: skills/kiss-harness/scripts/proof.py:36, 191, 271-278) |
 | `## Look back: open`, one line per question | Controller | Step 1 of the next run finds it with `grep` and asks each line; an answered line moves to `## Look back: answered` | (confirmed: skills/kiss-harness/SKILL.md:58-60, skills/kiss-harness/references/retro.md:25-27) |
 
 Lines for people and agents only: `D<n>. <question>: <answer> (owner, or recommended and accepted, or default)`
@@ -285,7 +285,7 @@ KISS asks for no password and stores none on purpose (not confirmed: no line of 
 - kiss-dream's folder holds the old notes, secrets too, until the Trash; the memory gate fails a new note with a secret
   (confirmed: skills/kiss-dream/SKILL.md:113-114, skills/kiss-dream/scripts/check_memory.py:20-22, 60-62).
 - A task's `key` is a random value for the mod's own messages, not a login (confirmed: mods/kiss-mini/register.tsx:1216-1217).
-- `proof.py` records only the host, owner and name of the repo, because its address can hold a token (confirmed: skills/kiss-harness/scripts/proof.py:113-120, 267-268).
+- `proof.py` records only the host, owner and name of the repo, because its address can hold a token (confirmed: skills/kiss-harness/scripts/proof.py:113-120, 275-276).
 
 ## Open questions
 
