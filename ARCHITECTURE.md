@@ -230,7 +230,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `claude-agents/` | The three named subagents | (confirmed: .claude-plugin/plugin.json:23-27) |
 | `rules/` | `codegraph.md`, the CodeGraph rule; `feedback.md`, the feedback rule | (confirmed: rules/codegraph.md:1, rules/feedback.md:1-4) |
 | `rules/feedback.py` | Prints a skill's feedback step, only when the mode is on | (confirmed: rules/feedback.py:1-10) |
-| `mods/kiss-mini/` | The mod's `hooks.json`, its types, its TypeScript config and its test | (confirmed: mods/kiss-mini/hooks.json:1-4, mods/kiss-mini/types.d.ts:5-6, mods/kiss-mini/mini.test.tsx:1-2) |
+| `mods/kiss-mini/` | The mod's `hooks.json`, its types, its TypeScript config, its four test files and their shared helpers | (confirmed: mods/kiss-mini/hooks.json:1-4, mods/kiss-mini/types.d.ts:5-6, mods/kiss-mini/world.tsx:1-3) |
 | `mods/kiss-mini/register.tsx` | The whole mod: ledger, host, workers, guards, pane and band | (confirmed: mods/kiss-mini/register.tsx:1-2, 1040) |
 | `skills/kiss-harness/` | `SKILL.md`: the flow of a run | (confirmed: skills/kiss-harness/SKILL.md:55-194) |
 | `skills/kiss-harness/references/` | The parts read at their step: agents, clock, close, remote proof, look back, side tasks, spec and tickets, traps | (confirmed: skills/kiss-harness/SKILL.md:14-15, 85, 137, 194, 199, 203, 237, skills/kiss-harness/references/close.md:23) |
