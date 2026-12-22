@@ -149,7 +149,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message
    to `R/review-<n>.md` (n = this round's number, from 1; a solo review's `t<n>`, step 6): on Claude Code by script,
    never through your context: `python3 -I "$HB/scripts/metrics.py" --last <the output file its Agent call names> >
-   R/review-<n>.md`; other agents save its last message. **Flake check:** when the run's test diff (`git -C W diff
+   R/review-<n>.md`; other agents save its last message. **Two reviewers:** the final review of a run with a `risky`
+   ticket starts two with that same prompt, at the same time (with "one at a time" in the facts file's `Shared test
+   resources:`, one after the other), on the models of the Models rule (with only one model, one reviewer, as before); save the second one's last message the same way
+   to `R/review-<n>b.md`. **Flake check:** when the run's test diff (`git -C W diff
    BASE..HEAD` of the test files) adds a time value (a timeout, a sleep, a wall-clock bound), start the facts file's
    `Flake check: <command> x <n>` in the background beside the final review; with "one at a time" in the facts file's `Shared test
    resources:`, after that review stops, or on CI. A failure, or a time bound under 2 times
@@ -160,7 +163,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    shared app container, tell the implementer to start it again from W. The full check never runs beside a review or a
    recheck (step 10.2), but a remote proof may.
 8. **Sort:** you sort (no subagent) by the rules `prompt.py severity R ROUND=<n>` prints, into `R/sort-<n>.json`
-   (with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
+   (both lists of two reviewers make one sort; with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
    then go on. Each owner finding is a decision. A review with no findings and no such fix-now line gets no sort file: go on as the
    sort's last step says for no "fix" finding.
 9. **Fix rounds:** write the fix list to `R/fix-<n>.md`, one fix per finding (never options for the implementer to
@@ -171,7 +174,8 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    test). Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
    `metrics.py --last <its output file> > R/answer-<n>.md`); a round that a handoff split has two answers: append the
    second to the same file (`>>`) under a heading of its own, so the recheck reads both. When the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
-   ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`).
+   ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`; with two reviewers, send it to both and save the
+   second's to `R/review-<n+1>b.md`).
    When an earlier round of the same review had no recheck, FIX_BASE is the head that review read, so the recheck covers
    that round too. After a recheck, a low finding that touches no guard, data or owner rule opens no fix round, also when
    it lies inside the round's own fix and at the cap: it joins the round that another finding opens, else the merge

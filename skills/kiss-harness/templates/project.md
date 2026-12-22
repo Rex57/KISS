@@ -24,7 +24,8 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   git removes after) or `clone (<why>)` (a project whose tests change git state in their own tree: they commit, switch
   a branch or set the config). With no line: `worktree`.
 - Models: implementer <model>, reviewer <model>, effort <level> (optional; with no line, the rule in the harness's
-  `references/agents.md` holds).
+  `references/agents.md` holds: the implementer's model follows the risky tickets). The final review of a run with a
+  risky ticket has two reviewers, with this line or without.
 - Build steps: which change needs which build, and what goes in the same commit (for example: a change under
   `web/` ends with `npm run build`, and the built files go in the same commit).
 - Commit trailer: the exact lines each commit message ends with, or "none".

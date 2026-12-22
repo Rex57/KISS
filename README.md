@@ -45,7 +45,8 @@ What KISS adds:
 
 - **Few agents.** One implementer and one reviewer, not one agent per ticket: fewer tokens, and each fix goes back
   to the agent that has the context. A long run gets a fresh implementer every few tickets, and a risky ticket gets a
-  review of its own.
+  review of its own. A run with a risky ticket ends with two reviewers, on two models.
+  An agent with one model uses one reviewer.
 - **Proof in the running product.** The reviewer uses the product (its UI, API or CLI), not only the diff, and
   each ticket has acceptance tests that name their seam.
 - **No missed caller.** The reviewer reads the code through CodeGraph first. CodeGraph's `callers` misses some calls: the measured blind spots are in the

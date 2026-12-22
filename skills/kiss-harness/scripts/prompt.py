@@ -22,7 +22,8 @@
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
 project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
-review-<ROUND>.md (the reviewer's findings), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
+review-<ROUND>.md (the reviewer's findings; with a
+second reviewer, review-<ROUND>b.md too, both in one sort), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
 implementer's answer); the sort writes sort-<ROUND>.json. Filled here: HB (the skill folder) and CLOCK (ELAPSED and
 BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget.", then what an agent past it does), COPY and DROP (how an agent makes and removes its own copy of W: a git worktree, or a
 clone by the facts file's `Review copy:` line). With no ELAPSED in the call, ELAPSED is now minus the
@@ -250,6 +251,12 @@ def handoff_text():
             + "\n".join(f"{n}. {i.split('. ', 1)[1]}" for n, i in enumerate(items, 1)) + "\n")
 
 
+def second_list(R, n):
+    """The path of round n's second review (a risky run's final review has two reviewers), or None."""
+    path = os.path.join(R, f"review-{n}b.md")
+    return path if os.path.exists(path) else None
+
+
 def handoff(R, keys, call, now=time.time):
     """A new agent's prompt for fix round ROUND. ROLE=implementer (the default): the implementer's standing rules, then
     the round's fix prompt; while tickets are open, its whole prompt instead of the standing rules, and after the fix
@@ -265,6 +272,9 @@ def handoff(R, keys, call, now=time.time):
         p = next((f for f in files if os.path.isfile(f)), None)
         if p is None:
             sys.exit(f"handoff: missing {' and '.join(files)}")
+        second = second_list(R, keys["ROUND"])
+        if second:
+            p += f" (the second reviewer's: {second})"
         call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
         return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
                           f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
@@ -299,6 +309,11 @@ def prompt(step, R, call, now=time.time):
         if not os.path.isfile(p):
             sys.exit(f"{step}: missing {p}")
         keys[name] = open(p).read().strip()
+        second = second_list(R, keys["ROUND"])
+        if step == "severity" and second:
+            with open(second) as f:
+                keys[name] = ("two reviewers' lists; sort them as one list: a fault that both found is one finding, and each id "
+                              f"of the second list takes the suffix b (F1b).\n\nFirst list:\n{keys[name]}\n\nSecond list:\n{f.read().strip()}")
         if step == "fix" and FULL_CHECK_ORDER.search(keys[name]):   # the implementer never runs it (T-7)
             print("WARN: the fix list asks for the full check: the controller runs it once at the end; name the tests instead",
                   file=sys.stderr)
@@ -376,6 +391,14 @@ def selftest():
         assert "REVIEW-T1" in solo["severity"] and os.path.join(R, "sort-t1.json") in solo["severity"], solo["severity"]
         assert "FIX-T1" in solo["fix"], solo["fix"]
         assert "ANSWER-T1" in solo["recheck"] and "review-t2" not in solo["recheck"], solo["recheck"]
+        # D8: the second reviewer of a risky run writes review-<n>b.md: one severity pass takes both lists
+        with open(os.path.join(R, "review-1b.md"), "w") as f:
+            f.write("REVIEW-SECOND")
+        both = run("severity", R, "ROUND=1")
+        assert both.index("REVIEW-ONE") < both.index("REVIEW-SECOND") and both.count("sort them as one list") == 1, both
+        assert os.path.join(R, "sort-1.json") in both and "REVIEW-SECOND" not in run("severity", R, "ROUND=t1"), both
+        os.remove(os.path.join(R, "review-1b.md"))
+        assert "sort them as one list" not in run("severity", R, "ROUND=1"), "one reviewer: its list as it is"
         for text, want in ((loop["recheck"], "1"), (solo["recheck"], "t1")):   # fix round 1, F5: valid JSON for every ROUND
             form = next(x for x in text.splitlines() if x.startswith('{"round"'))
             assert json.loads(form)["round"] == want, form
@@ -649,6 +672,10 @@ def selftest():
                                         "The implementer answered round 2 of your findings")]
         assert parts == sorted(parts) and "ANSWER-TWO" in rh and "a2..b3" in rh, rh[:300]
         assert not re.search(r"\$[A-Z_]+", rh), "no $NAME left"
+        open(os.path.join(R, "review-2b.md"), "w").close()
+        assert f"Your last findings: {R}/review-2.md (the second reviewer's: {R}/review-2b.md)" in at(
+            "handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3"), "a replaced second reviewer finds its list"
+        os.remove(os.path.join(R, "review-2b.md"))
         os.rename(os.path.join(R, "answer-2.md"), os.path.join(R, "answer-2.md-kept"))
         assert os.path.join(R, "answer-2.md") in refused("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
         os.rename(os.path.join(R, "answer-2.md-kept"), os.path.join(R, "answer-2.md"))
