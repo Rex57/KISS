@@ -60,7 +60,7 @@ Write `R/spec.md` from `templates/spec.md`. Read the code first, and use the pro
   every batch. When a batch cannot pass alone, end with one ticket that joins and checks them all.
 - **Acceptance lines** are the definition of done. Each one names its seam: `through <seam>: <what a person or a
   test sees>`. No file paths or code in a ticket's `spec` or `acceptance` (except the citation of a fact, by the rule "A fact you write" in SKILL.md); `files` and `symbols` are only hints for
-  the CodeGraph seed. A line that only the reviewer can check (the running product, or a reader's judgement) starts
+  the implementer and the reviewer. A line that only the reviewer can check (the running product, or a reader's judgement) starts
   with `(reviewer) `; the implementer runs every other line before it sets `passes`. A line that needs a live system is a `(reviewer)`
   line: the implementer never touches one. A `(reviewer)` line that needs a
   read-only command on a live system names its `D<n>`, and that ruling names the exact commands.

@@ -77,7 +77,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    no tests is a weak source. On a no, skip it. The **test seams** are one decision `D<n>`: each seam with what it
    catches and misses, asked once. Then write `R/spec.md` from `templates/spec.md` by the spec rules in that file.
 2. **Tickets** in `R/tickets.json`: a list of `{id, title, spec, acceptance: [...], passes: false}`, ids like `T-1`, and optional
-   `files`, `symbols`, `seeds` (CodeGraph queries), `depends_on`, `risky`, `weight`. Give a ticket `"weight": 2` when it
+   `files`, `symbols`, `depends_on`, `risky`, `weight`. Give a ticket `"weight": 2` when it
    adds a 3D view, a drag gesture or a drawer (a whole number from 1 to 3; none counts 1: 10 minutes each in the
    budget). Follow the ticket rules in
    [references/spec-and-tickets.md](references/spec-and-tickets.md): tracer bullets, a refactor first, blocking
