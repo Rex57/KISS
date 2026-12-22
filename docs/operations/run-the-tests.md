@@ -19,6 +19,20 @@ KISS has no CI service. The `.github/` folder holds only an issue template (conf
 
 No selftest needs the network. The one script that reads GitHub, `check_update.py`, tests its logic on fixture data (inferred: skills and rules scripts hold no network call, and `.claude/skills/kiss-check-update/scripts/check_update.py` line 195 builds its link from a fixture). Use `python3 -I` so no folder of the script lands on the import path (confirmed: rules/feedback.py:16).
 
+## One command
+
+```
+python3 -I tools/run_tests.py
+```
+
+It runs every script's `--selftest`, the mod tests, the plugin check and the docs gate at the same time, in about 25 seconds. A failed test prints a `FAIL` line and its last lines, and the exit code is 1. A test that runs past 10 minutes is ended. With files as arguments, it runs only the tests of those files, and it names each file that no test covers:
+
+```
+python3 -I tools/run_tests.py skills/kiss-harness/scripts/tickets.py docs/README.md
+```
+
+It does not run the leak scan or the type check, and it never starts itself: `python3 -I tools/run_tests.py --selftest` tests it.
+
 ## One script
 
 Each script has a `--selftest`. It plants its faults in a scratch folder, checks that the code catches each one, and prints `<name> selftest ok` (inferred: the last line of each of the 17 selftests at this commit). The exit code is 0 on a pass.

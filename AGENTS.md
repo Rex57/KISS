@@ -9,6 +9,8 @@ Code mod in TypeScript. The map of all docs is [docs/README.md](docs/README.md);
 Run them from the repo root. There is no build step and no CI: these commands are the whole test suite.
 
 ```bash
+python3 -I tools/run_tests.py [FILE...]                  # all tests at once, or only those of the changed files
+python3 -I tools/run_tests.py --selftest                 # its own test, which it never starts itself
 python3 -I skills/<skill>/scripts/<name>.py --selftest   # one script's test
 claude plugin test .                                     # the mod's tests (in mods/kiss-mini it finds nothing)
 claude plugin validate .                                 # the manifests and the skill files
