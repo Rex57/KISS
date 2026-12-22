@@ -232,6 +232,10 @@ def answer(command, sha, W, limit):
         if p and p.poll() is None:
             os.killpg(p.pid, signal.SIGKILL)
             p.wait()
+            try:                          # a child that the shell forked in the same instant as the kill
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
         for s, h in handlers.items():
             signal.signal(s, h)
         for n in stops[:1]:
@@ -403,21 +407,44 @@ def selftest():
             assert cli(a)[0] == 3 and lines(R)[0][1].startswith("could not run: "), lines(R)
         ruled("./no-such-command")
         assert "no-such-command" in cli(a)[1], "the reason names the command"
-        ruled("sh -c 'echo $$ > ran; sleep 60 & wait'")
-        # 1 s: the start of the command, the event this limit must leave time for, was seen to take under 0.1 s
-        assert cli(a, limit=1) == (3, f"Remote proof at {a}: could not run: no answer in 0.0166667 minutes\n"), lines(R)
+        # A command of a stop test: `ran` holds the shell's pid and its child's, written after the fork.
+        forked = "sleep 60 & echo $$ $! > ran.new; mv ran.new ran; wait"
+
+        def pids():
+            with open(ran) as f:
+                return [int(x) for x in f.read().split()]
+
+        def there(kill, pid):
+            try:
+                kill(pid, 0)
+            except (ProcessLookupError, PermissionError):         # macOS answers "not permitted" for a group of zombies
+                return False
+            return True
 
         def gone():
             """A killed group is there for some more milliseconds (up to 10 seen): 10 s is a backstop, its sleep runs 60 s."""
+            leader, *child = pids()
             until = time.monotonic() + 10
             while time.monotonic() < until:
-                try:
-                    os.killpg(int(open(ran).read().split()[0]), 0)
-                except (ProcessLookupError, PermissionError):     # macOS answers "not permitted" for a group of zombies
+                if not there(os.killpg, leader) and not any(there(os.kill, c) for c in child):
                     return True
                 time.sleep(0.01)
             return False
-        assert gone(), "past the limit the command and its children are ended"
+
+        def reap():
+            """The backstop of a stop test: its child ends, also after a failed assert."""
+            for c in (pids()[1:] if os.path.exists(ran) else []):
+                try:
+                    os.kill(c, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        ruled(f"sh -c '{forked}'")
+        try:
+            # 1 s: the start of the command, the event this limit must leave time for, was seen to take under 0.1 s
+            assert cli(a, limit=1) == (3, f"Remote proof at {a}: could not run: no answer in 0.0166667 minutes\n"), lines(R)
+            assert gone(), "past the limit the command and its children are ended"
+        finally:
+            reap()
 
         # after a "could not run": no more proofs, and a stopped proof does not hold the close
         ruled(noted % 0)
@@ -602,19 +629,22 @@ def selftest():
         def stopped(does, pushes, how, holds=()):
             """The line that is left when a proof is stopped after its command ran `does`."""
             origin_is(holds=holds)
-            ruled(f"sh -c '{does}; echo $$ > ran.new; mv ran.new ran; sleep 60 & wait'", pushes)
+            ruled(f"sh -c '{does}; {forked}'", pushes)
             if pushes == "ask":
                 assert cli("--yes")[0] == 0
             p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             until = time.monotonic() + 60                                      # a backstop: the start and the push take under a second
             while not os.path.exists(ran) and time.monotonic() < until:
                 time.sleep(0.02)
-            p.send_signal(how)
-            p.wait()
-            if how == signal.SIGKILL:
-                os.killpg(int(open(ran).read()), signal.SIGKILL)
-            os.remove(ran)
-            return lines(R)[0][1]
+            try:
+                p.send_signal(how)
+                p.wait()
+                if how == signal.SIGKILL:
+                    os.killpg(pids()[0], signal.SIGKILL)
+                return lines(R)[0][1]
+            finally:
+                reap()
+                os.remove(ran)
 
         def again(code=0):
             kept = open(book).read()
@@ -708,19 +738,23 @@ def selftest():
         # an interrupt: the open line stays, the metrics record names it, a new proof of the same sha replaces it
         g("remote", "add", "origin", "git@host.example:own/thing.git"), cloned()
         for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
-            ruled("sh -c 'echo $$ > ran; sleep 60 & wait'")
+            ruled(f"sh -c '{forked}'")
             write(book, f"Full check at {b}: pass\n")
             p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                  preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])   # also when this test runs under nohup, or behind an &
             until = time.monotonic() + 60                                      # a backstop: the start takes under a second
-            while not (os.path.exists(ran) and open(ran).read().strip()) and time.monotonic() < until:
+            while not os.path.exists(ran) and time.monotonic() < until:
                 time.sleep(0.02)
-            p.send_signal(stop)
-            assert p.wait() == {signal.SIGTERM: 143, signal.SIGHUP: 129}.get(stop, -stop), (stop, p.returncode)
-            if stop == signal.SIGKILL:                                        # nothing can run after it: end the command here
-                os.killpg(int(open(ran).read()), signal.SIGKILL)
-            assert gone(), stop
-            assert lines(R) == [(b, "open")] and f"Remote proof at {b}: open" in metrics.refusal(R), (lines(R), metrics.refusal(R))
+            try:
+                p.send_signal(stop)
+                assert p.wait() == {signal.SIGTERM: 143, signal.SIGHUP: 129}.get(stop, -stop), (stop, p.returncode)
+                if stop == signal.SIGKILL:                                    # nothing can run after it: end the command here
+                    os.killpg(pids()[0], signal.SIGKILL)
+                assert gone(), stop
+                assert lines(R) == [(b, "open")] and f"Remote proof at {b}: open" in metrics.refusal(R), (lines(R), metrics.refusal(R))
+            finally:
+                reap()
+            os.remove(ran)
         # ... also when it comes while the command starts: here Popen returns only after the signal
         go, stops = os.path.join(t, "go"), (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
         late = ("import os, subprocess, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\ngo, real = sys.argv.pop(1), subprocess.Popen\n"
@@ -730,9 +764,10 @@ def selftest():
 
         def late_stop(does, how, *sent):
             """The exit of a proof that gets the signals `sent` while its command starts; `how`: what they did before, as it was started."""
-            ruled(f"sh -c 'echo $$ > ran.new; mv ran.new ran; {does}'")
-            if os.path.exists(go):
-                os.remove(go)
+            ruled(f"sh -c '{does}'")
+            for old in (go, ran):
+                if os.path.exists(old):
+                    os.remove(old)
             p = subprocess.Popen([sys.executable, "-I", "-c", late, os.path.dirname(os.path.abspath(__file__)), go, R, b], stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, how) for s in stops])
             until = time.monotonic() + 60                                      # a backstop, as above
@@ -743,21 +778,27 @@ def selftest():
             with open(go, "w"):
                 return p.wait()
         for stop, code in zip(stops, (143, 129, -signal.SIGINT)):
-            assert late_stop("sleep 60 & wait", signal.SIG_DFL, stop) == code, stop
-            assert gone() and lines(R) == [(b, "open")], (stop, lines(R))
-        assert late_stop("exit 0", signal.SIG_IGN, *stops) == 0 and lines(R) == [(b, "pass")], "ignored at the start: it goes on"
+            try:
+                assert late_stop(forked, signal.SIG_DFL, stop) == code, stop
+                assert gone() and lines(R) == [(b, "open")], (stop, lines(R))
+            finally:
+                reap()
+        assert late_stop("echo $$ > ran.new; mv ran.new ran; exit 0", signal.SIG_IGN, *stops) == 0 and lines(R) == [(b, "pass")], "ignored at the start: it goes on"
         # two stops that wait together (the proof is halted while they come): the second cannot end it before the group
-        ruled("sh -c 'sleep 60 & echo $$ $! > ran.new; mv ran.new ran; wait'")
+        ruled(f"sh -c '{forked}'")
         write(book, f"Full check at {b}: pass\n")
         p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
         until = time.monotonic() + 60                                          # a backstop, as above
         while not os.path.exists(ran) and time.monotonic() < until:
             time.sleep(0.02)
-        for s in (signal.SIGSTOP, signal.SIGINT, signal.SIGTERM, signal.SIGCONT):
-            p.send_signal(s)
-        assert p.wait() in (-signal.SIGINT, 143), p.returncode
-        assert gone() and lines(R) == [(b, "open")], lines(R)
+        try:
+            for s in (signal.SIGSTOP, signal.SIGINT, signal.SIGTERM, signal.SIGCONT):
+                p.send_signal(s)
+            assert p.wait() in (-signal.SIGINT, 143), p.returncode
+            assert gone() and lines(R) == [(b, "open")], lines(R)
+        finally:
+            reap()
         # ... and a second stop in the moment before the kill of the group (here sent by the kill itself), after the first one
         hooked = ("import os, signal, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\nreal = os.killpg\n"
                   "def killpg(pid, sig):\n    if sig == signal.SIGKILL:\n        os.kill(os.getpid(), signal.SIGTERM)\n        time.sleep(0.2)\n"
@@ -768,9 +809,12 @@ def selftest():
         until = time.monotonic() + 60                                          # a backstop, as above
         while not os.path.exists(ran) and time.monotonic() < until:
             time.sleep(0.02)
-        p.send_signal(signal.SIGINT)
-        assert p.wait() == -signal.SIGINT, p.returncode
-        assert gone() and lines(R) == [(b, "open")], lines(R)
+        try:
+            p.send_signal(signal.SIGINT)
+            assert p.wait() == -signal.SIGINT, p.returncode
+            assert gone() and lines(R) == [(b, "open")], lines(R)
+        finally:
+            reap()
         ruled(noted % 0)
         write(book, f"Full check at {b}: pass\n- Remote proof at `{b}`: open\n\n## Triage\n")
         assert cli(b)[0] == 0 and metrics.refusal(R) == "", metrics.refusal(R)
