@@ -23,8 +23,6 @@ once, before step 4.
 | `codebase-design` | Matt Pocock's skills | step 1, when the run adds or changes a module's interface or a seam: its words (module, interface, seam, depth) and its deepening check | the spec in plain words, with no deepening check |
 | `prototype` | Matt Pocock's skills | step 1, a decision that needs an answer the owner can try (a state model, a UI): a throwaway prototype, never merged into the main branch | the question in words only |
 | `research` | Matt Pocock's skills | step 1, prior art on the owner's yes, when kiss-mini is not installed | kiss-mini's `ask`, or the same read by hand in this session |
-| `tdd` | Matt Pocock's skills | the implementer, every ticket | the implementer prompt's own test rules |
-| `diagnosing-bugs` | Matt Pocock's skills | the implementer, a failure it cannot explain | the implementer's own debugging |
 | `pr` | Matt Pocock's skills | step 10, the push gate: the body of a pull request the owner asks for | a body with the run's summary, tickets and tests |
 | `ponytail` | ponytail | the ticket cut (full level), the implementer, the reviewer | the same rules, as the prompts state them |
 | `ponytail-review` | ponytail | the reviewer: rubric G and its finding rules | rubric G as the reviewer prompt states it |
@@ -100,7 +98,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    on `check` refuses any change but `passes`); `R/progress.md` with one line: the skills of the table above that the
    run uses and their plugin versions (the version folder in each skill's base path).
 4. **Implementer:** write the run's values once: `prompt.py start R W=W BR=<branch> SCR=<repo>/.kiss/scratch/<run>/
-   MAIN=<main checkout> PROJECT=<facts file> TITLE=<title> BASE=<base sha> SMOKE="<a fast end-to-end test>"
+   MAIN=<main checkout> PROJECT=<facts file> TITLE=<title> BASE=<base sha>
    APP="<how to start the product, and its test data>"` (R/run.json, with the running KISS `VERSION`; add
    `BUDGET=<s>` when the owner set the run's budget). Write R's path in
    full in each `prompt.py` and `metrics.py` command, not a variable: `metrics.py` finds the run by it. Show the owner
@@ -114,10 +112,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    session restart can delete. `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file (a run that changes the facts file passes W's copy: the first lines of [references/close.md](references/close.md)).
 5. **When it stops:** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN
    status` (empty for the files the run's diff `git -C W diff --name-only BASE..HEAD` names; another session's files
-   do not stop the run), the commits, and `progress.md` (each ticket ends with what it skipped and any risk; read the log of each test group it says passed). **Triage** each new
+   do not stop the run), the commits, and `progress.md` (each ticket ends with its tests and their results, what it skipped and any risk). **Triage** each new
    `Skipped:` and `Risk:` line into one of three buckets: fix now (in the continue message), owner (a decision,
-   asked at once) or log; write each line and its bucket into the "Triage" part of `R/decisions.md`. Each
-   `Reviewer checks:` line is triaged like a `Skipped:` line; a ticket entry (`## <ID> <commit>`) with no `Mutants:` line is a fix-now line.
+   asked at once) or log; write each line and its bucket into the "Triage" part of `R/decisions.md`.
    A fix-now line on a frozen ticket whose acceptance it changes is written in decisions.md as your ruling, with the
    acceptance line it narrows.
    A triage claim about the base code or about the run's own diff cites its file and line, from a read or a search you ran in this step, never from memory. A fix-now line found after a review goes into that
@@ -234,4 +231,4 @@ to undo?
 
 ## Traps
 
-Read [references/traps.md](references/traps.md) once, before step 3; the implementer and reviewer read it too.
+Read [references/traps.md](references/traps.md) once, before step 3; the reviewer reads it too.

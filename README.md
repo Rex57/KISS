@@ -26,7 +26,7 @@ first idea to the upkeep of a running project:
 | Phase | KISS skill | What it brings in |
 |---|---|---|
 | Design | `kiss-system-design`, then step 1 of `kiss-harness`; `kiss-docs` for the documents people read | `grilling`, `domain-modeling`, `codebase-design`, `prototype`, `research`; kami and diagram-design (optional, for a PDF) |
-| Build | `kiss-harness`, with `kiss-mini` for side tasks | `research` (prior art, on your yes), `tdd`, `diagnosing-bugs`, `ponytail`, CodeGraph, `pr` |
+| Build | `kiss-harness`, with `kiss-mini` for side tasks | `research` (prior art, on your yes), `ponytail`, CodeGraph, `pr`; `tdd` and `diagnosing-bugs` in side tasks |
 | Review | the reviewer of `kiss-harness` | `ponytail-review`, CodeGraph callers |
 | Clean | `kiss-code-clean`, `kiss-housekeeping` | `ponytail-audit`, `ponytail-debt`, `writing-for-agents`, CodeGraph |
 | Maintain | `kiss-dream`, `kiss-doctor`, the docs Upkeep | agentmemory (optional) |
@@ -48,11 +48,10 @@ What KISS adds:
   review of its own.
 - **Proof in the running product.** The reviewer uses the product (its UI, API or CLI), not only the diff, and
   each ticket has acceptance tests that name their seam.
-- **No missed caller.** Every agent reads the code through CodeGraph first, and each ticket gets CodeGraph's
-  output in a seed file. CodeGraph's `callers` misses some calls: the measured blind spots are in the
+- **No missed caller.** The reviewer reads the code through CodeGraph first. CodeGraph's `callers` misses some calls: the measured blind spots are in the
   [CodeGraph rule](rules/codegraph.md) ("`callers` is incomplete"). So before a delete, rename or signature change,
-  the implementer and the reviewer run `cgcallers`, and `callcheck.py` runs it on each function the staged diff (or
-  a range of commits) removes, renames or re-signs. `cgcallers` syncs the index, shows each definition of the name
+  the reviewer runs `cgcallers`, and at each stop the controller runs `callcheck.py`, which runs it on each function
+  the new commits remove, rename or re-sign. `cgcallers` syncs the index, shows each definition of the name
   in its own block, and puts CodeGraph's callers beside a word search of the files that import the function's module
   or package (every file for a method; comments and strings left out, but not a name given to `getattr` as a
   string). It marks each call that CodeGraph missed (`[grep only]`) and each edge CodeGraph only guessed from the
@@ -72,7 +71,7 @@ What KISS adds:
 
 | Skill | What it does |
 |---|---|
-| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts, seed each ticket with CodeGraph and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
+| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
 | `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
 | `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
 | `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
@@ -114,9 +113,9 @@ yourself from its link, once per device, then run `kiss-doctor`: it checks the o
 | git | Worktrees, one commit per ticket | `kiss-doctor setup` (your package manager), or [git-scm.com](https://git-scm.com/downloads) |
 | Python 3.9 or later | The scripts (standard library only) | `kiss-doctor setup` (your package manager), or [python.org](https://www.python.org) or [uv](https://docs.astral.sh/uv/) |
 | Node.js and npm | CodeGraph runs on Node | `kiss-doctor setup` (your package manager), or [nodejs.org](https://nodejs.org) |
-| [CodeGraph](https://github.com/colbymchenry/codegraph) | The ticket seeds, the reviewer's caller checks, the global rule | `kiss-doctor setup`, or `npm install -g @colbymchenry/codegraph` (1.6.4 or later: `kiss-doctor` WARNs on an older one), then `codegraph init "<repo>" </dev/null` in each project (after an upgrade `kiss-doctor` WARNs when an index needs `codegraph index "<repo>"`) |
+| [CodeGraph](https://github.com/colbymchenry/codegraph) | The kiss-mini seeds, the reviewer's caller checks, the global rule | `kiss-doctor setup`, or `npm install -g @colbymchenry/codegraph` (1.6.4 or later: `kiss-doctor` WARNs on an older one), then `codegraph init "<repo>" </dev/null` in each project (after an upgrade `kiss-doctor` WARNs when an index needs `codegraph index "<repo>"`) |
 | [ponytail](https://github.com/DietrichGebert/ponytail) | `ponytail`: the smallest complete change per ticket and the reviewer's rubric F; `ponytail-review`: the reviewer's rubric G (risk, load, speed); `ponytail-debt`: the list of new `shortcut:` comments at the close; `ponytail-audit` and `ponytail-debt`: `kiss-code-clean`'s audit report and debt ledger | `kiss-doctor setup`, or see "Install ponytail" below |
-| [Matt Pocock's skills](https://github.com/mattpocock/skills) | `grilling`: the questions; `domain-modeling`: a glossary and ADRs, when the project turns domain docs on; `tdd`: the implementer's red-green loop; `codebase-design` and `prototype`: step 1, for an interface change and a decision the owner can try; `diagnosing-bugs`: the implementer, a failure it cannot explain; `pr`: a pull request body at the push gate; `research`: prior art in `kiss-harness` step 1 (on your yes), `kiss-system-design`'s research decisions and `kiss-mini`'s question task; `writing-for-agents`: `kiss-housekeeping`'s agent file | `kiss-doctor setup`, or see "Install Matt Pocock's skills" below |
+| [Matt Pocock's skills](https://github.com/mattpocock/skills) | `grilling`: the questions; `domain-modeling`: a glossary and ADRs, when the project turns domain docs on; `tdd`: a kiss-mini worker's red-green loop; `codebase-design` and `prototype`: step 1, for an interface change and a decision the owner can try; `diagnosing-bugs`: a kiss-mini worker, a failure it cannot explain; `pr`: a pull request body at the push gate; `research`: prior art in `kiss-harness` step 1 (on your yes), `kiss-system-design`'s research decisions and `kiss-mini`'s question task; `writing-for-agents`: `kiss-housekeeping`'s agent file | `kiss-doctor setup`, or see "Install Matt Pocock's skills" below |
 | `cgcallers` (in this repo) | CodeGraph's callers plus a word search of the importing files, before a delete or rename | `kiss-doctor setup` (into `~/.local/bin`, or the folder `KISS_BIN` names), or `install -m 755 skills/kiss-harness/scripts/cgcallers.py ~/.local/bin/cgcallers` (that folder on your `PATH`) |
 | [pyright](https://github.com/microsoft/pyright) (optional) | `cgcallers`' LSP pass for Python | `kiss-doctor setup` (for a repo with Python files), or `npm install -g pyright` |
 | [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) (optional) | `cgcallers`' LSP pass for JS/TS (it needs TypeScript 5 or 6: TypeScript 7 has no `tsserver.js`) | `kiss-doctor setup` (for a repo with JS/TS files), or `npm install -g typescript-language-server typescript@5` |
@@ -162,7 +161,7 @@ the first line of the run's `progress.md` records which skills the run used.
 2. **Spec and tickets**, by rules adapted from Matt Pocock's `to-spec` and `to-tickets`: user stories, test seams,
    thin slices through every layer, a refactor first, blocking links. Each acceptance line names its seam. You
    answer the test seams once, as a decision, and approve the tickets.
-3. **Build:** one implementer, one ticket at a time, with ponytail and `tdd`, in a worktree under the git-ignored
+3. **Build:** one implementer, one ticket at a time, with ponytail, in a worktree under the git-ignored
    `.kiss/worktrees/`. Each ticket ends with what it skipped
    and any risk. When your full check is slow and your repo has CI, a `Remote proof:` line in `.kiss/project.md` names
    your own command that tests one commit there: the controller starts it at each stop, beside the work, and the run
