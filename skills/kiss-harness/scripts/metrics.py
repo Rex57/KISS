@@ -11,7 +11,8 @@
                                        the folder that holds R (a second record of a run replaces its line);
                                        refused unless the last `Full check at <sha>: <result>` line of
                                        R/decisions.md is a pass at the HEAD of R/run.json's W, and while a
-                                       `Remote proof at <sha>:` line is open, or failed at that HEAD; it also writes
+                                       `Remote proof at <sha>:` line is open (`open; already on <names>` too),
+                                       or failed at that HEAD; it also writes
                                        R/calls.jsonl, one line per subagent tool call (role, tool, its command or
                                        path, blocked), replaced whole like metrics.md, before metrics.md. It fills
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
@@ -1026,7 +1027,10 @@ def selftest():
             assert why in refusal(d) and bool(why) == bool(refusal(d)) and "wait for" not in refusal(d), (text, refusal(d))
         for proofs, why in ((f"Remote proof at {head}: open\n", f"Remote proof at {head}: open"),            # D5: a remote proof
                             (f"Remote proof at {old}: open\nRemote proof at {head}: pass\n", f"Remote proof at {old}: open"),
+                            (f"Remote proof at {head}: open; already on branch main\n", "already on branch main` in "),
                             (f"Remote proof at {head}: fail\n", f"Remote proof at {head}: fail"),
+                            (f"Remote proof at {head}: fail: the command pushed this commit to branch main, which no yes covers\n",
+                             "branch main, which no yes covers` in "),
                             (f"Remote proof at {old}: fail\nRemote proof at {head}: pass\n", ""), (f"Remote proof at {old}: fail\n", ""),
                             (f"Remote proof at {old}: could not run: exit 2\n", ""), (f"Remote proof at {head}: could not run: exit 2\n", ""), ("", "")):
             run_folder(d, f"Full check at {head}: pass\n" + proofs)

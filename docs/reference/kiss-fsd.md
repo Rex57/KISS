@@ -2,8 +2,8 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 0b0c4b0c964c.
-IDs: REQ-1 to REQ-70, KEEP-1 to KEEP-13; shared with none.
+Commit: 93cb8387a704.
+IDs: REQ-1 to REQ-72, KEEP-1 to KEEP-13; shared with none.
 
 This page says what KISS does for the person who uses it. The words are in the [glossary](glossary.md). Every command and option is in [commands.md](commands.md), every file KISS writes is in [data.md](data.md), and every setting is in [settings.md](settings.md). How the parts fit is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -13,7 +13,7 @@ This page says what KISS does for the person who uses it. The words are in the [
 - The main skill, kiss-harness, builds a feature from a spec and tickets. One implementer at a time builds, a reviewer uses the running product, and each fix goes back to the implementer. (confirmed: skills/kiss-harness/SKILL.md:9-11, 151-155, 172-174)
 - The other skills plan a product, do side tasks, write and clean up docs, tidy an agent's memory, list code to clean up, and check the device. (confirmed: skills/kiss-system-design/SKILL.md:10-12, skills/kiss-mini/SKILL.md:10-12, skills/kiss-docs/SKILL.md:10-13, skills/kiss-housekeeping/SKILL.md:9, skills/kiss-dream/SKILL.md:9-15, skills/kiss-code-clean/SKILL.md:10-12, skills/kiss-doctor/SKILL.md:10-11)
 - The owner decides. A choice that is costly to undo is a question, and each fixed checkpoint waits for the owner's go. (confirmed: skills/kiss-harness/SKILL.md:205-222, 233)
-- What must stay: no push without a yes, checks in scripts for the risky steps, and a run that works with a skill missing. (confirmed: skills/kiss-harness/SKILL.md:33-35, 216-220, skills/kiss-harness/scripts/proof.py:136-159, skills/kiss-harness/scripts/metrics.py:624-660, skills/kiss-dream/scripts/guard.py:98-107)
+- What must stay: no push without a yes, checks in scripts for the risky steps, and a run that works with a skill missing. (confirmed: skills/kiss-harness/SKILL.md:33-35, 216-220, skills/kiss-harness/scripts/proof.py:183-207, skills/kiss-harness/scripts/metrics.py:625-661, skills/kiss-dream/scripts/guard.py:98-107)
 
 ## Users and journeys
 
@@ -23,12 +23,12 @@ The owner is the person who runs the agent. The other users act for the owner or
 |---|---|---|---|
 | Owner | Build a feature | Ask for it "with the harness", answer the questions, approve the tickets, wait for the build, review and fixes, read the merge gate, say "merge" | (confirmed: skills/kiss-harness/SKILL.md:3, 57-97, 216-220) |
 | Owner | Plan a product too big for one run | Start kiss-system-design, agree on the brief, settle one decision at a time, approve the design page and the run plan, start each run | (confirmed: skills/kiss-system-design/SKILL.md:21-80) |
-| Owner | Get a side task done | Type `/kiss-mini <task>`, go on with the main work, open the pane, answer a question if there is one, press a delivery button | (confirmed: mods/kiss-mini/register.tsx:1003-1035, 1205-1253) |
+| Owner | Get a side task done | Type `/kiss-mini <task>`, go on with the main work, open the pane, answer a question if there is one, press a delivery button | (confirmed: mods/kiss-mini/register.tsx:1090-1122, 1294-1342) |
 | Owner | Set up a device | Run `kiss-doctor setup`, read the plan, answer with numbers, do the steps by hand, start a new session | (confirmed: skills/kiss-doctor/SKILL.md:20-44, skills/kiss-doctor/scripts/doctor.py:671-706) |
 | Owner | Write or clean up docs | Start kiss-docs with a word, or ask to "clean up the docs"; answer the questions; correct the pages | (confirmed: skills/kiss-docs/SKILL.md:15-27, 137-147, skills/kiss-housekeeping/SKILL.md:13-16, 56-59) |
 | Owner | Tidy an agent's memory | Say "tidy up memory", wait, read the report, decide the notes that wait | (confirmed: skills/kiss-dream/SKILL.md:12-13, 109-117) |
 | Owner | Find code to clean up | Start kiss-code-clean, read the ranked list, pick lines; each pick becomes a run or a side task | (confirmed: skills/kiss-code-clean/SKILL.md:27-79) |
-| An agent session | Hand off work outside its tickets | Call the hand-off tool with a brief, go on, get one report as a message | (confirmed: skills/kiss-harness/references/side-tasks.md:3-14, mods/kiss-mini/register.tsx:1042-1067) |
+| An agent session | Hand off work outside its tickets | Call the hand-off tool with a brief, go on, get one report as a message | (confirmed: skills/kiss-harness/references/side-tasks.md:3-14, mods/kiss-mini/register.tsx:1129-1154) |
 | KISS maintainer | Get feedback | The owner turns the feedback mode on, reads the block, then posts it with the issue form | (confirmed: rules/feedback.md:6-23, .github/ISSUE_TEMPLATE/kiss-feedback.md:1-9) |
 
 ```mermaid
@@ -58,7 +58,7 @@ The exact form for each agent is in [commands.md](commands.md).
 | Skill | What starts it | Can the agent start it alone? | Evidence |
 |---|---|---|---|
 | kiss-harness | `build <feature> with the harness`, "with KISS", "harness run" | yes, when the request asks for it | (confirmed: skills/kiss-harness/SKILL.md:1-5) |
-| kiss-mini | `/kiss-mini` with a task, `ask`, `watch`, `stop`, `status` or nothing; "mini task" | yes | (confirmed: skills/kiss-mini/SKILL.md:1-6, 39-50, mods/kiss-mini/register.tsx:1003-1038) |
+| kiss-mini | `/kiss-mini` with a task, `ask`, `watch`, `stop`, `status` or nothing; "mini task" | yes | (confirmed: skills/kiss-mini/SKILL.md:1-6, 39-51, mods/kiss-mini/register.tsx:1090-1125) |
 | kiss-housekeeping | "clean up the docs", "housekeeping", "docs gate", "make our CLAUDE.md better" | yes | (confirmed: skills/kiss-housekeeping/SKILL.md:1-5) |
 | kiss-dream | "tidy up memory" | yes; it shows the plan first unless the words are these or its command | (confirmed: skills/kiss-dream/SKILL.md:1-5, 12-13) |
 | kiss-doctor | its command, with nothing, agent names, `setup` or `feedback on` and `off` | no | (confirmed: skills/kiss-doctor/SKILL.md:1-6, 13, 20, 46-47) |
@@ -91,28 +91,28 @@ A gate has a name and no number. It is one message with what is ready, the evide
 
 ### The /kiss-mini pane (Claude Code)
 
-`/kiss-mini` alone opens it. It lists the tasks that wait for the owner first, then the working, ready and watched ones, then the last 10 ended ones. With no task it says "No kiss-mini tasks." (confirmed: mods/kiss-mini/register.tsx:28-29, 1008-1011, 1205-1222)
+`/kiss-mini` alone opens it. It lists the tasks that wait for the owner first, then the working, ready and watched ones, then the last 10 ended ones. With no task it says "No kiss-mini tasks." (confirmed: mods/kiss-mini/register.tsx:28-29, 1095-1098, 1294-1311)
 
 | Field | Type | When it shows | Rules | Example | Evidence |
 |---|---|---|---|---|---|
-| Task line | text | always | id, kind, state, title, step, age | `1102-143005 code working: fix add · step 2 of 5 · 4m` | (confirmed: mods/kiss-mini/register.tsx:1216-1225) |
-| Summary | text | when the task has a report | REQ-36 | the worker's summary | (confirmed: mods/kiss-mini/register.tsx:1226) |
-| Full text | path | an ended task with a saved report | REQ-36 | `full text: <path>` | (confirmed: mods/kiss-mini/register.tsx:1227) |
-| Slot line | text | a task that no worker has yet | REQ-30 | `waits for a slot` | (confirmed: mods/kiss-mini/register.tsx:1228) |
-| Status and last call | text | a task that works | a small model writes the status, at most every 30 seconds | one short line, then the last tool call | (confirmed: mods/kiss-mini/register.tsx:24, 689-699, 1229-1230) |
-| Permission line | text | a worker waits for a permission | REQ-35 | `waits for a permission in the host session: claude attach <id>` | (confirmed: mods/kiss-mini/register.tsx:1231-1233) |
-| Answer box | text, with Send | a worker waits for an answer; not on mobile | REQ-35 | placeholder `your answer` | (confirmed: mods/kiss-mini/register.tsx:1207-1208, 1237-1239) |
-| Change | text | a ready code task | REQ-37 | the branch, its base and the size of the diff | (confirmed: mods/kiss-mini/register.tsx:1240) |
-| Tests | text | a ready code task | REQ-37 | `tests: python3 -m pytest: 3 passed` | (confirmed: mods/kiss-mini/register.tsx:1241, mods/kiss-mini/mini.test.tsx:436-441) |
+| Task line | text | always | id, kind, state, title, step, age | `1102-143005 code working: fix add · step 2 of 5 · 4m` | (confirmed: mods/kiss-mini/register.tsx:1305-1314) |
+| Summary | text | when the task has a report | REQ-36 | the worker's summary | (confirmed: mods/kiss-mini/register.tsx:1315) |
+| Full text | path | an ended task with a saved report | REQ-36 | `full text: <path>` | (confirmed: mods/kiss-mini/register.tsx:1316) |
+| Slot line | text | a task that no worker has yet | REQ-30 | `waits for a slot` | (confirmed: mods/kiss-mini/register.tsx:1317) |
+| Status and last call | text | a task that works | a small model writes the status, at most every 30 seconds | one short line, then the last tool call | (confirmed: mods/kiss-mini/register.tsx:24, 773-783, 1318-1319) |
+| Permission line | text | a worker waits for a permission | REQ-35 | `waits for a permission in the host session: claude attach <id>` | (confirmed: mods/kiss-mini/register.tsx:1320-1322) |
+| Answer box | text, with Send | a worker waits for an answer; not on mobile | REQ-35 | placeholder `your answer` | (confirmed: mods/kiss-mini/register.tsx:1296-1297, 1326-1328) |
+| Change | text | a ready code task | REQ-37 | the branch, its base and the size of the diff | (confirmed: mods/kiss-mini/register.tsx:1329) |
+| Tests | text | a ready code task | REQ-37 | `tests: python3 -m pytest: 3 passed` | (confirmed: mods/kiss-mini/register.tsx:1330, mods/kiss-mini/mini.test.tsx:436-441) |
 
 | Button | Shows on | What a press does | Evidence |
 |---|---|---|---|
-| Merge into the base | a ready task of the owner's own | REQ-34; then the worktree goes | (confirmed: mods/kiss-mini/register.tsx:808-816, 886-897, 906-915) |
-| Push | a ready task of the owner's own | pushes the branch to `origin`; opens no pull request; then the worktree goes | (confirmed: mods/kiss-mini/register.tsx:898-900, 906-915, mods/kiss-mini/mini.test.tsx:538) |
-| Draft PR | a ready task of the owner's own | pushes, then opens a draft pull request with the report's text; then the worktree goes | (confirmed: mods/kiss-mini/register.tsx:898-904, 906-915, mods/kiss-mini/mini.test.tsx:525) |
-| Discard | each code or bug task that is not working and still holds a worktree or a branch | removes the worktree and deletes the branch | (confirmed: mods/kiss-mini/register.tsx:810-816, 916-921, mods/kiss-mini/mini.test.tsx:445, 550) |
+| Merge into the base | a ready task of the owner's own | REQ-34; then a clean worktree goes, and one with uncommitted files, or that git cannot read, stays | (confirmed: mods/kiss-mini/register.tsx:892-900, 970-981, 990-1002) |
+| Push | a ready task of the owner's own | pushes the branch to `origin`; opens no pull request; then the worktree goes or stays as after a merge | (confirmed: mods/kiss-mini/register.tsx:982-984, 990-1002, mods/kiss-mini/mini.test.tsx:538) |
+| Draft PR | a ready task of the owner's own | pushes, then opens a draft pull request with the report's text; then the worktree goes or stays as after a merge | (confirmed: mods/kiss-mini/register.tsx:982-988, 990-1002, mods/kiss-mini/mini.test.tsx:525) |
+| Discard | each code or bug task that is not working and still holds a worktree or a branch | removes the worktree and deletes the branch | (confirmed: mods/kiss-mini/register.tsx:894-900, 1003-1008, mods/kiss-mini/mini.test.tsx:445, 550) |
 
-A task that a run handed off shows only Discard, because the run merges it. (confirmed: mods/kiss-mini/register.tsx:813-816, mods/kiss-mini/mini.test.tsx:2036, skills/kiss-harness/references/side-tasks.md:12-14)
+A task that a run handed off shows only Discard, because the run merges it. (confirmed: mods/kiss-mini/register.tsx:897-900, mods/kiss-mini/mini.test.tsx:2070, skills/kiss-harness/references/side-tasks.md:12-14)
 
 ```mermaid
 stateDiagram-v2
@@ -134,18 +134,18 @@ Figure: the states of a kiss-mini task; the table below holds each one.
 
 | State | Means | Evidence |
 |---|---|---|
-| working | a worker has the task, or the task waits for a slot | (confirmed: mods/kiss-mini/register.tsx:1228, 1257-1262) |
-| waiting for you | the worker asked a question, or waits for a permission | (confirmed: skills/kiss-mini/references/handoff.md:15-16, mods/kiss-mini/register.tsx:490-501) |
-| ready | a code or bug task has commits to deliver | (confirmed: mods/kiss-mini/register.tsx:533-536, skills/kiss-mini/references/handoff.md:15-16) |
-| watching | a watch goes on | (confirmed: mods/kiss-mini/register.tsx:1021-1023, 641-659) |
-| done | an answer came, a branch was delivered or found merged, a task was discarded, or a watch ended well or expired | (confirmed: mods/kiss-mini/register.tsx:426, 434-436, 635, 641-643, 923) |
-| failed | the worker failed, was stopped or lost its session, or the watched check failed | (confirmed: mods/kiss-mini/register.tsx:426, 436, 458-463, 639, 685) |
+| working | a worker has the task, or the task waits for a slot | (confirmed: mods/kiss-mini/register.tsx:1317, 1346-1351) |
+| waiting for you | the worker asked a question, or waits for a permission | (confirmed: skills/kiss-mini/references/handoff.md:15-16, mods/kiss-mini/register.tsx:582-593) |
+| ready | a code or bug task has commits to deliver | (confirmed: mods/kiss-mini/register.tsx:625-628, skills/kiss-mini/references/handoff.md:15-16) |
+| watching | a watch goes on | (confirmed: mods/kiss-mini/register.tsx:1108-1110, 725-743) |
+| done | an answer came, a branch was delivered or found merged, a task was discarded, or a watch ended well or expired | (confirmed: mods/kiss-mini/register.tsx:506, 514-516, 719, 725-727, 1010) |
+| failed | the worker failed, was stopped or lost its session, or the watched check failed | (confirmed: mods/kiss-mini/register.tsx:506, 516, 550-555, 723, 769) |
 
 ### The band and the toasts (Claude Code)
 
-The band stands above the prompt. It shows the count of each open state, for example `kiss-mini: 1 waiting for you · 2 working`, and a press opens the pane. It draws nothing when no task is open. (confirmed: mods/kiss-mini/register.tsx:1255-1274, mods/kiss-mini/mini.test.tsx:390, 1431)
+The band stands above the prompt. It shows the count of each open state, for example `kiss-mini: 1 waiting for you · 2 working`, and a press opens the pane. It draws nothing when no task is open. (confirmed: mods/kiss-mini/register.tsx:1344-1363, mods/kiss-mini/mini.test.tsx:390, 1465)
 
-A toast tells the session that started the task when it is done, ready, waiting or failed, and when a watched status changes. (confirmed: mods/kiss-mini/register.tsx:15, 374-389, mods/kiss-mini/mini.test.tsx:267)
+A toast tells the session that started the task when it is done, ready, waiting or failed, and when a watched status changes. (confirmed: mods/kiss-mini/register.tsx:15, 454-469, mods/kiss-mini/mini.test.tsx:267)
 
 ### The doctor's report and setup plan
 
@@ -173,7 +173,7 @@ The skill's last message ends with it, only when the feedback mode is on. (confi
 | Skill | What the owner gets at the end | Evidence |
 |---|---|---|
 | kiss-dream | a table with one row per step (step, met, reason) as its first lines, then the counts before and after, and the notes that wait for the owner | (confirmed: skills/kiss-dream/SKILL.md:109-117) |
-| kiss-housekeeping | for a full clean-up, one line per step, met or not met with the reason, then the green results | (confirmed: skills/kiss-housekeeping/SKILL.md:103-104) |
+| kiss-housekeeping | for a full clean-up, one line per step, met or not met with the reason, then the green results | (confirmed: skills/kiss-housekeeping/SKILL.md:104) |
 | kiss-code-clean | the saved list with number, kind, place, evidence, strength, the build it needs and a hot-spot mark | (confirmed: skills/kiss-code-clean/SKILL.md:66-76, skills/kiss-code-clean/scripts/rank.py:27-34) |
 | kiss-docs | the path of each page written, and each missing tool with its install command | (confirmed: skills/kiss-docs/SKILL.md:146-147) |
 | kiss-system-design | a design page and a run plan, each with the owner's yes | (confirmed: skills/kiss-system-design/SKILL.md:60-77) |
@@ -188,7 +188,7 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 - **REQ-2** The first run in a project drafts the facts file `.kiss/project.md` from the repo and asks only about the gaps. Acceptance: given a repo with a README and tests, when the first run starts, then the file holds their commands, and a command that did not run yet ends with `(draft)`. (confirmed: skills/kiss-harness/SKILL.md:42-48)
 - **REQ-3** Only a choice that is costly to undo becomes a question. It has a number `D<n>` and a recommended answer. A choice that is cheap to undo takes the recommended answer, and the tickets gate shows it. Acceptance: given an answered round, when the run's `decisions.md` is read, then it holds one `D<n>` line per question and one with `(default)` per cheap choice. (confirmed: skills/kiss-harness/SKILL.md:93, 210-215, skills/kiss-harness/references/spec-and-tickets.md:14-16, 23-24)
 - **REQ-4** In a run that adds a feature, the run asks once whether to look at how other projects build it. The research only reads, and it never clones or runs their code. Acceptance: given a no, when the run goes on, then there is no `prior-art.md` in the run folder. (confirmed: skills/kiss-harness/SKILL.md:71-79)
-- **REQ-5** Each ticket has at least one acceptance line, and it starts as not passed. A line that only the reviewer can check starts with `(reviewer) `. Acceptance: given a ticket with no acceptance line, when `tickets.py check` runs, then it exits 1 and names the ticket. (confirmed: skills/kiss-harness/SKILL.md:81-82, 88-90, skills/kiss-harness/references/spec-and-tickets.md:60-65, skills/kiss-harness/scripts/tickets.py:47-79, 403-410)
+- **REQ-5** Each ticket has at least one acceptance line, and it starts as not passed. A line that only the reviewer can check starts with `(reviewer) `. Acceptance: given a ticket with no acceptance line, when `tickets.py check` runs, then it exits 1 and names the ticket. (confirmed: skills/kiss-harness/SKILL.md:81-82, 88-90, skills/kiss-harness/references/spec-and-tickets.md:61-66, skills/kiss-harness/scripts/tickets.py:47-79, 413-420)
 - **REQ-6** No build starts before the owner's yes at the tickets gate. Acceptance: given open tickets with no yes, when the run folder is read, then there is no `tickets.orig.json` and no worktree of the run. (confirmed: skills/kiss-harness/SKILL.md:93-101)
 - **REQ-7** After the freeze, only the `passes` value of a ticket can change. Acceptance: given a frozen list, when a title changes and `tickets.py check` runs, then it exits 1 with `only passes may`. (confirmed: skills/kiss-harness/scripts/tickets.py:80-88, 198-200)
 
@@ -202,14 +202,16 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 - **REQ-13** Each fix goes to the implementer that built the code, or to a new one with the handoff. It names a test that failed before and passes now, or the line when no test can show it. Acceptance: given a fix answer, when it is read, then each item has a `test`, a `before` and an `after`. (confirmed: skills/kiss-harness/SKILL.md:172-174, 226-228, skills/kiss-harness/templates/fix.md:4-5, skills/kiss-harness/references/agents.md:14-22)
 - **REQ-14** The same reviewer rechecks in the product each critical, high or reproduced finding, and each work item from an owner decision. Acceptance: given a fix round with one high and one low finding, when the recheck answer is read, then it has the high one only. (confirmed: skills/kiss-harness/SKILL.md:176-179, skills/kiss-harness/templates/recheck.md:4-5)
 - **REQ-15** A review has at most 2 fix rounds and a run at most 3. Past the cap a gate opens, but not when only low or medium findings are left that touch no guard, data or owner rule. Acceptance: given a third round needed in one review for a high finding, when the round before it ends, then the run asks the owner first. (confirmed: skills/kiss-harness/SKILL.md:187-193, skills/kiss-harness/templates/severity.md:3)
-- **REQ-16** A run has a time budget: the owner's, or else one computed from the ticket weights and the full check time. Past the budget, the owner is asked before the next round. Acceptance: given 11 tickets of weight 1 and no full check time, when the budget is read, then it is 13,800 seconds. (confirmed: skills/kiss-harness/scripts/prompt.py:45, 63-81, 339-341, skills/kiss-harness/references/clock.md:14-22)
-- **REQ-17** On "pause", the run writes its state and the next command into `decisions.md`, and its clock stops. Acceptance: given a pause of 600 seconds, when `prompt.py wait` records it, then the elapsed time does not grow by those 600 seconds. (confirmed: skills/kiss-harness/references/clock.md:3-8, 17-20, skills/kiss-harness/scripts/prompt.py:84-86, 203-216)
-- **REQ-18** A CI proof of a commit runs only when the facts file names a command for it. It needs the owner's yes for the run, or a standing yes for that repo on that host. Acceptance: given `Remote pushes: ask` and no recorded yes, when `proof.py` runs, then it exits 2 and no command runs. (confirmed: skills/kiss-harness/references/remote-proof.md:3-14, 25-37, skills/kiss-harness/scripts/proof.py:136-159, 201-222)
+- **REQ-16** A run has a time budget: the owner's, or else one computed from the ticket weights and the full check time. Past the budget, the owner is asked before the next round. Acceptance: given 11 tickets of weight 1 and no full check time, when the budget is read, then it is 13,800 seconds. (confirmed: skills/kiss-harness/scripts/prompt.py:46, 82-96, 341-343, skills/kiss-harness/references/clock.md:14-22)
+- **REQ-17** On "pause", the run writes its state and the next command into `decisions.md`, and its clock stops. Acceptance: given a pause of 600 seconds, when `prompt.py wait` records it, then the elapsed time does not grow by those 600 seconds. (confirmed: skills/kiss-harness/references/clock.md:3-8, 17-20, skills/kiss-harness/scripts/prompt.py:99-101, 214-223)
+- **REQ-18** A CI proof of a commit runs only when the facts file names a command for it. It needs the owner's yes for the run, or a standing yes for that repo on that host. Acceptance: given `Remote pushes: ask` and no recorded yes, when `proof.py` runs, then it exits 2 and no command runs. (confirmed: skills/kiss-harness/references/remote-proof.md:3-14, 24-47, skills/kiss-harness/scripts/proof.py:183-207, 262-303)
+- **REQ-71** A CI proof fails when its command put the commit on a main branch, on a tag or on a branch that the yes does not cover. The result names it, also when the proof was stopped and run again. KISS sees such a push and does not stop it. Acceptance: given a command that pushes the commit to `main` and exits 0, when the proof ends, then its result is a failure that names `main`. (confirmed: skills/kiss-harness/scripts/proof.py:153-180, 300-326, skills/kiss-harness/references/remote-proof.md:30-41)
+- **REQ-72** A damaged run record stops each command that reads it. The command names the file and changes nothing. Acceptance: given a `run.json` that is cut off, when `prompt.py wait` runs, then it exits 1 and the file is the same. (confirmed: skills/kiss-harness/scripts/prompt.py:64-79, 214-223, skills/kiss-harness/scripts/tickets.py:440)
 
 ### kiss-harness: the close
 
 - **REQ-19** The controller runs the full check itself, at the last commit, after every agent has stopped. The result goes into `decisions.md`. Acceptance: given a closed run, when the file is read, then its last `Full check at` line names the commit that merged. (confirmed: skills/kiss-harness/references/close.md:12-21, 26-30)
-- **REQ-20** The run's metrics line is refused when the last full check is not a pass at the head, or when a CI proof is open or failed at the head. Acceptance: given a new commit after the check, when `metrics.py --record` runs, then it stops with `refused` and writes no line. (confirmed: skills/kiss-harness/scripts/metrics.py:624-660, 699-701)
+- **REQ-20** The run's metrics line is refused when the last full check is not a pass at the head, or when a CI proof is open or failed at the head. Acceptance: given a new commit after the check, when `metrics.py --record` runs, then it stops with `refused` and writes no line. (confirmed: skills/kiss-harness/scripts/metrics.py:625-661, 700-702)
 - **REQ-21** The merge gate shows each logged item, each fix that passed the cap and each commit made after the full check. The word "merge" passes it. The facts line `Merge: after a green close` passes it without the ask, but only when no decision is open. Acceptance: given a green close and `Merge: ask`, when the owner has not answered, then the main branch has not moved. (confirmed: skills/kiss-harness/references/close.md:40-46, skills/kiss-harness/SKILL.md:216-220, skills/kiss-harness/templates/project.md:32-33)
 - **REQ-22** The merge is built in a temporary worktree. The main branch then moves only by a fast-forward to that tested commit. Acceptance: given a main checkout whose own changes touch the same files, when the fast-forward is refused, then a gate opens and the main branch stays. (confirmed: skills/kiss-harness/references/close.md:47-57)
 - **REQ-23** The run removes its own worktree and merged branch with no force. It asks about each uncommitted file, and about each git-ignored file that no build, install or test made. Acceptance: given an uncommitted file in the worktree, when the close runs, then the worktree and the branch stay and the owner gets the file's name. (confirmed: skills/kiss-harness/references/close.md:58-70)
@@ -219,19 +221,19 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 
 ### kiss-mini
 
-- **REQ-27** `/kiss-mini <task>` starts a worker on a new branch `mini/<id>` in its own worktree. The base is `--base <branch>`, else the current branch. Acceptance: given a checkout on no branch and no `--base`, when the command runs, then no task starts and the reply says why. (confirmed: mods/kiss-mini/register.tsx:1024-1035, mods/kiss-mini/mini.test.tsx:428, 480, 489)
-- **REQ-28** `/kiss-mini ask <question>` gives an answer and changes no file. The mod denies the file tools. A shell command is held back only by the worker's rules. Acceptance: given a question task, when the worker calls Write, then the call is denied. (confirmed: mods/kiss-mini/register.tsx:1088-1094, skills/kiss-mini/references/handoff.md:113-115, mods/kiss-mini/mini.test.tsx:2079)
-- **REQ-29** `/kiss-mini watch` checks a pull request, a CI run or a test command with no model. The checks are 1 to 10 minutes apart, and the watch ends as expired after 24 hours. Acceptance: given a CI run that passes, when the next check runs, then the task is done with one toast. (confirmed: mods/kiss-mini/register.tsx:20-22, 420-437, 641-659, mods/kiss-mini/mini.test.tsx:1345, 1357, 1368)
-- **REQ-30** On one device, one code task from the owner and three handed-off ones can work at the same time. The next one waits for a slot. Acceptance: given three handed-off code tasks that work, when a fourth starts, then it waits, and an owner's task still starts. (confirmed: mods/kiss-mini/register.tsx:2, 25-26, 706-710, mods/kiss-mini/mini.test.tsx:1451)
-- **REQ-31** A code or bug task stops as failed after 90 minutes of work. The time it waits for a person does not count. Acceptance: given a stop by the limit, when the sender gets the message, then it names the last stage, the branch, the uncommitted files and the worktree. (confirmed: mods/kiss-mini/register.tsx:23, 448-456, 639, 1137-1139, mods/kiss-mini/mini.test.tsx:1673, 1683, 1961)
-- **REQ-32** A code worker writes only in its worktree. It cannot push, merge or open a pull request. Acceptance: given a worker, when it runs `git push` or edits a file outside its worktree, then the call is denied with the reason. (confirmed: mods/kiss-mini/register.tsx:1172-1198, mods/kiss-mini/mini.test.tsx:583, 625, 730)
-- **REQ-33** A finished branch of the owner's own task is delivered by a press in the pane: Merge into the base, Push, Draft PR or Discard. Acceptance: given a ready task, when a message from another session or an agent asks for a push, then nothing changes. (confirmed: mods/kiss-mini/register.tsx:808-818, 1242-1248, mods/kiss-mini/mini.test.tsx:428, 468)
-- **REQ-34** "Merge into the base" merges locally and pushes nothing. It needs the base branch checked out and no other merge under way, and a conflict is undone. Acceptance: given a conflict, when the button is pressed, then the merge is aborted, a toast shows the words of git, and the task stays ready. (confirmed: mods/kiss-mini/register.tsx:886-897, mods/kiss-mini/mini.test.tsx:456, 498, 512, 931)
-- **REQ-35** A worker's question is answered in the pane, and the same worker goes on. A permission is answered only in the background host session. Acceptance: given a question, when the owner sends the answer, then that worker gets it and the task works again. (confirmed: mods/kiss-mini/register.tsx:490-509, 1136-1142, 1231-1239, mods/kiss-mini/mini.test.tsx:1473, 1508)
-- **REQ-36** A task that a session handed off with `return: true` sends its report to that session as one message, with a summary of at most 600 characters. Acceptance: given a hand-off that ends, when the sender reads its messages, then there is one report with a state, a summary, a branch, tests and the path of the full log. (confirmed: mods/kiss-mini/register.tsx:358-372, 562, mods/kiss-mini/mini.test.tsx:1314, 1332)
-- **REQ-37** A ready report with uncommitted files, or without a named acceptance check, goes back to the worker once. Acceptance: given a second report with uncommitted files, when it comes, then the task ends failed and the message names the files. (confirmed: mods/kiss-mini/register.tsx:536-557, mods/kiss-mini/mini.test.tsx:2813, 2834, 2854)
-- **REQ-38** The task list forgets an ended task after 7 days. A task that still holds a worktree or a branch stays until its Discard. Acceptance: given a task that ended 8 days ago with a worktree, when the clean-up runs, then its row stays. (confirmed: mods/kiss-mini/register.tsx:406-412, 810-811, mods/kiss-mini/mini.test.tsx:772, 808)
-- **REQ-39** On an agent without the mod, the skill does the same flow by its own steps. A watch is then checked only when the owner asks for `status`. Acceptance: given Codex and a watch, when nobody asks for the status, then no check runs. (confirmed: skills/kiss-mini/SKILL.md:14-24, 52-77)
+- **REQ-27** `/kiss-mini <task>` starts a worker on a new branch `mini/<id>` in its own worktree. The base is `--base <branch>`, else the current branch. Acceptance: given a checkout on no branch and no `--base`, when the command runs, then no task starts and the reply says why. (confirmed: mods/kiss-mini/register.tsx:1111-1122, mods/kiss-mini/mini.test.tsx:428, 480, 489)
+- **REQ-28** `/kiss-mini ask <question>` gives an answer and changes no file and no git state. The mod denies the file tools and each git command that does not read. Any other shell command is held back only by the worker's rules. Acceptance: given a question task, when the worker calls Write or runs `git stash`, then the call is denied. (confirmed: mods/kiss-mini/register.tsx:189-191, 1174-1181, 1266-1270, skills/kiss-mini/references/handoff.md:113-116, mods/kiss-mini/mini.test.tsx:2113, 2149)
+- **REQ-29** `/kiss-mini watch` checks a pull request, a CI run or a test command with no model. The checks are 1 to 10 minutes apart, and the watch ends as expired after 24 hours. Acceptance: given a CI run that passes, when the next check runs, then the task is done with one toast. (confirmed: mods/kiss-mini/register.tsx:20-22, 500-517, 725-743, mods/kiss-mini/mini.test.tsx:1379, 1391, 1402)
+- **REQ-30** On one device, one code task from the owner and three handed-off ones can work at the same time. The next one waits for a slot. Acceptance: given three handed-off code tasks that work, when a fourth starts, then it waits, and an owner's task still starts. (confirmed: mods/kiss-mini/register.tsx:2, 25-26, 790-794, mods/kiss-mini/mini.test.tsx:1485)
+- **REQ-31** A code or bug task stops as failed after 90 minutes of work. The time it waits for a person does not count. Acceptance: given a stop by the limit, when the sender gets the message, then it names the last stage, the branch, the uncommitted files and the worktree. (confirmed: mods/kiss-mini/register.tsx:23, 540-548, 723, 1224-1226, mods/kiss-mini/mini.test.tsx:1707, 1717, 1995)
+- **REQ-32** A code worker writes only in its worktree. It cannot push, merge or open a pull request. Acceptance: given a worker, when it runs `git push` or edits a file outside its worktree, then the call is denied with the reason. (confirmed: mods/kiss-mini/register.tsx:1257-1287, mods/kiss-mini/mini.test.tsx:583, 626, 764)
+- **REQ-33** A finished branch of the owner's own task is delivered by a press in the pane: Merge into the base, Push, Draft PR or Discard. Acceptance: given a ready task, when a message from another session or an agent asks for a push, then nothing changes. (confirmed: mods/kiss-mini/register.tsx:892-902, 1331-1337, mods/kiss-mini/mini.test.tsx:428, 468)
+- **REQ-34** "Merge into the base" merges locally and pushes nothing. It needs the base branch checked out and no other merge under way, and a conflict is undone. Acceptance: given a conflict, when the button is pressed, then the merge is aborted, a toast shows the words of git, and the task stays ready. (confirmed: mods/kiss-mini/register.tsx:970-981, mods/kiss-mini/mini.test.tsx:456, 498, 512, 965)
+- **REQ-35** A worker's question is answered in the pane, and the same worker goes on. A permission is answered only in the background host session. Acceptance: given a question, when the owner sends the answer, then that worker gets it and the task works again. (confirmed: mods/kiss-mini/register.tsx:582-601, 1223-1229, 1320-1328, mods/kiss-mini/mini.test.tsx:1507, 1542)
+- **REQ-36** A task that a session handed off with `return: true` sends its report to that session as one message, with a summary of at most 600 characters. Acceptance: given a hand-off that ends, when the sender reads its messages, then there is one report with a state, a summary, a branch, tests and the path of the full log. (confirmed: mods/kiss-mini/register.tsx:438-452, 654, mods/kiss-mini/mini.test.tsx:1348, 1366)
+- **REQ-37** A ready report with uncommitted files, or without a named acceptance check, goes back to the worker once. Acceptance: given a second report with uncommitted files, when it comes, then the task ends failed and the message names the files. (confirmed: mods/kiss-mini/register.tsx:628-649, mods/kiss-mini/mini.test.tsx:3022, 3043, 3063)
+- **REQ-38** The task list forgets an ended task after 7 days. A task that still holds a worktree or a branch stays until its Discard. Acceptance: given a task that ended 8 days ago with a worktree, when the clean-up runs, then its row stays. (confirmed: mods/kiss-mini/register.tsx:486-492, 894-895, mods/kiss-mini/mini.test.tsx:806, 842)
+- **REQ-39** On an agent without the mod, the skill does the same flow by its own steps. A watch is then checked only when the owner asks for `status`. Acceptance: given Codex and a watch, when nobody asks for the status, then no check runs. (confirmed: skills/kiss-mini/SKILL.md:14-24, 53-78)
 
 ### kiss-doctor
 
@@ -290,18 +292,19 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 | Case | What the user sees | Rule | Evidence |
 |---|---|---|---|
 | A skill that KISS calls is not installed | the step uses KISS's own copy of the rule; the run's record says which skills it used | KEEP-3 | (confirmed: skills/kiss-harness/SKILL.md:19-35) |
-| A newer KISS is installed than the one that runs | `KISS <new> is installed`, with the advice to start the run in a new session | none | (confirmed: skills/kiss-harness/scripts/prompt.py:150-159, skills/kiss-harness/SKILL.md:57-58, 108-110) |
-| The facts file lacks a line the run reads | one WARN per line, with what no line means; the run goes on | REQ-2 | (confirmed: skills/kiss-harness/scripts/prompt.py:41-43, 193-200, skills/kiss-harness/SKILL.md:106-108) |
-| A CI proof could not run | one line with the reason; no more proofs in this run, and the close uses the local full check | REQ-18 | (confirmed: skills/kiss-harness/references/remote-proof.md:31-38, skills/kiss-harness/scripts/proof.py:216-219) |
+| A newer KISS is installed than the one that runs | `KISS <new> is installed`, with the advice to start the run in a new session | none | (confirmed: skills/kiss-harness/scripts/prompt.py:165-174, skills/kiss-harness/SKILL.md:57-58, 108-110) |
+| The facts file lacks a line the run reads | one WARN per line, with what no line means; the run goes on | REQ-2 | (confirmed: skills/kiss-harness/scripts/prompt.py:42-44, 204-211, skills/kiss-harness/SKILL.md:106-108) |
+| A CI proof could not run | one line with the reason; no more proofs in this run, and the close uses the local full check | REQ-18 | (confirmed: skills/kiss-harness/references/remote-proof.md:42-43, skills/kiss-harness/scripts/proof.py:281-298) |
+| A CI proof pushed to a branch it may not use | at once, the name of the branch or tag; you decide how to undo it | REQ-71 | (confirmed: skills/kiss-harness/references/remote-proof.md:36-41) |
 | The main branch moved during the run | the build step and the checks of the files both sides changed run on the merge result; a failure is a gate | REQ-22 | (confirmed: skills/kiss-harness/references/close.md:50-54) |
-| An agent's context is nearly full, or a long run (more than 8 tickets) had two turns | a new agent takes over from the run's record; the owner has nothing to do | REQ-13 | (confirmed: skills/kiss-harness/SKILL.md:130-134, skills/kiss-harness/references/agents.md:14-22, skills/kiss-harness/scripts/metrics.py:608-621) |
-| `/kiss-mini` with no words after `ask` or `watch` | one line that says what to type; no task starts | REQ-28, REQ-29 | (confirmed: mods/kiss-mini/register.tsx:1021-1023, 1032) |
-| The background session of kiss-mini cannot start | "failed: could not start a host" with the reason; the task is failed | REQ-27 | (confirmed: mods/kiss-mini/register.tsx:792-806, mods/kiss-mini/mini.test.tsx:1998) |
-| That session ends while a worker works | the task fails with "its host session ended"; the worktree and the branch stay for Discard | REQ-38 | (confirmed: mods/kiss-mini/register.tsx:667-687, mods/kiss-mini/mini.test.tsx:1917, 2554) |
-| A second press while a delivery runs | nothing: the first press has the task | REQ-33 | (confirmed: mods/kiss-mini/register.tsx:819-830, 850-851, mods/kiss-mini/mini.test.tsx:561) |
-| A branch was merged by hand or by a run | the task goes to done and its worktree goes, but a worktree with uncommitted changes stays, with a toast | REQ-38 | (confirmed: mods/kiss-mini/register.tsx:602-637, mods/kiss-mini/mini.test.tsx:2036, 2110) |
-| A report comes after the task was stopped | it is sent once, marked "late report, after its stop"; the task stays failed | REQ-31 | (confirmed: mods/kiss-mini/register.tsx:475-484, mods/kiss-mini/mini.test.tsx:1725) |
-| A hand-off brief is over 1,500 characters | refused with the count; the owner's own long text is cut in the brief and saved whole beside it | REQ-36 | (confirmed: mods/kiss-mini/register.tsx:88, 296-310, 746, 1055, mods/kiss-mini/mini.test.tsx:571) |
+| An agent's context is nearly full, or a long run (more than 8 tickets) had two turns | a new agent takes over from the run's record; the owner has nothing to do | REQ-13 | (confirmed: skills/kiss-harness/SKILL.md:130-134, skills/kiss-harness/references/agents.md:14-22, skills/kiss-harness/scripts/metrics.py:609-622) |
+| `/kiss-mini` with no words after `ask` or `watch` | one line that says what to type; no task starts | REQ-28, REQ-29 | (confirmed: mods/kiss-mini/register.tsx:1108-1110, 1119) |
+| The background session of kiss-mini cannot start | "failed: could not start a host" with the reason; the task is failed | REQ-27 | (confirmed: mods/kiss-mini/register.tsx:876-890, mods/kiss-mini/mini.test.tsx:2032) |
+| That session ends while a worker works | the task fails with "its host session ended"; the worktree and the branch stay for Discard | REQ-38 | (confirmed: mods/kiss-mini/register.tsx:751-771, mods/kiss-mini/mini.test.tsx:1951, 2763) |
+| A second press while a delivery runs | nothing: the first press has the task | REQ-33 | (confirmed: mods/kiss-mini/register.tsx:903-914, 934-935, mods/kiss-mini/mini.test.tsx:561) |
+| A branch was merged by hand or by a run | the task goes to done and its worktree goes, but a worktree with uncommitted changes, or that git cannot read, stays; a toast and a message to the sender say where | REQ-38 | (confirmed: mods/kiss-mini/register.tsx:694-721, mods/kiss-mini/mini.test.tsx:2070, 2225, 2248) |
+| A report comes after the task was stopped | it is sent once, marked "late report, after its stop"; the task stays failed | REQ-31 | (confirmed: mods/kiss-mini/register.tsx:567-576, mods/kiss-mini/mini.test.tsx:1759) |
+| A hand-off brief is over 1,500 characters | refused with the count; the owner's own long text is cut in the brief and saved whole beside it | REQ-36 | (confirmed: mods/kiss-mini/register.tsx:88, 376-390, 830, 1142, mods/kiss-mini/mini.test.tsx:571) |
 | An older or edited copy of the CodeGraph rule | a WARN; setup offers to replace that section after a backup | REQ-45 | (confirmed: skills/kiss-doctor/scripts/doctor.py:165-194, 584-593) |
 | A settings file that is not valid JSON | "cannot read it as a JSON object"; the file is untouched | REQ-45 | (confirmed: skills/kiss-doctor/scripts/doctor.py:509-524) |
 | kiss-doctor on Antigravity | it cannot see the plugin folders and says so; the agent's own skill list decides | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:122-127, skills/kiss-doctor/SKILL.md:59-60) |
@@ -310,23 +313,20 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 
 ## Keep list
 
-- **KEEP-1** WHEN a run or a side task ends THE SYSTEM SHALL CONTINUE TO push nothing without the owner's yes, a standing yes for a CI proof's test branch, or the owner's press. (confirmed: skills/kiss-harness/SKILL.md:219-220, skills/kiss-harness/references/close.md:45-46, skills/kiss-harness/references/remote-proof.md:10-14, skills/kiss-harness/templates/implementer.md:7, mods/kiss-mini/register.tsx:1191-1198)
-- **KEEP-2** WHEN a step can lose data or record a false result THE SYSTEM SHALL CONTINUE TO check it in a script, not only in the skill's text. (confirmed: skills/kiss-dream/scripts/guard.py:98-107, skills/kiss-harness/scripts/metrics.py:624-660, 699-701, skills/kiss-harness/scripts/proof.py:136-159, skills/kiss-doctor/scripts/doctor.py:757-762, skills/kiss-harness/scripts/tickets.py:80-88)
+- **KEEP-1** WHEN a run or a side task ends THE SYSTEM SHALL CONTINUE TO push nothing without the owner's yes, a standing yes for a CI proof's test branch, or the owner's press. (confirmed: skills/kiss-harness/SKILL.md:219-220, skills/kiss-harness/references/close.md:45-46, skills/kiss-harness/references/remote-proof.md:10-14, skills/kiss-harness/templates/implementer.md:7, mods/kiss-mini/register.tsx:1280-1287)
+- **KEEP-2** WHEN a step can lose data or record a false result THE SYSTEM SHALL CONTINUE TO check it in a script, not only in the skill's text. (confirmed: skills/kiss-dream/scripts/guard.py:98-107, skills/kiss-harness/scripts/metrics.py:625-661, 700-702, skills/kiss-harness/scripts/proof.py:183-207, skills/kiss-doctor/scripts/doctor.py:757-762, skills/kiss-harness/scripts/tickets.py:80-88)
 - **KEEP-3** WHEN a skill from another plugin is missing THE SYSTEM SHALL CONTINUE TO do the run by its own copy of the rule. (confirmed: skills/kiss-harness/SKILL.md:17-35, skills/kiss-code-clean/SKILL.md:19-25, skills/kiss-mini/SKILL.md:26-37)
-- **KEEP-4** WHEN an agent sends a message THE SYSTEM SHALL CONTINUE TO refuse it as the owner's yes. (confirmed: skills/kiss-harness/references/side-tasks.md:24-25, skills/kiss-mini/SKILL.md:89-91, mods/kiss-mini/register.tsx:1129-1136, mods/kiss-mini/mini.test.tsx:468, 1974)
+- **KEEP-4** WHEN an agent sends a message THE SYSTEM SHALL CONTINUE TO refuse it as the owner's yes. (confirmed: skills/kiss-harness/references/side-tasks.md:24-25, skills/kiss-mini/SKILL.md:90-92, mods/kiss-mini/register.tsx:1216-1223, mods/kiss-mini/mini.test.tsx:468, 2008)
 - **KEEP-5** WHEN a run merges THE SYSTEM SHALL CONTINUE TO move the main branch only by a fast-forward to a tested commit, and never by force. (confirmed: skills/kiss-harness/references/close.md:47-57, 71-73)
 - **KEEP-6** WHEN a run's worktree has uncommitted work THE SYSTEM SHALL CONTINUE TO leave it in place and ask. (confirmed: skills/kiss-harness/references/close.md:58-62)
 - **KEEP-7** WHEN something is missing on a device THE SYSTEM SHALL CONTINUE TO install it only on the owner's request, after the owner sees the command. (confirmed: skills/kiss-doctor/SKILL.md:10-11, 32-37)
 - **KEEP-8** WHEN the feedback mode is off THE SYSTEM SHALL CONTINUE TO print nothing about it in a skill's run, except in kiss-doctor's report. (confirmed: rules/feedback.py:20-22, skills/kiss-doctor/scripts/doctor.py:469-472)
-- **KEEP-9** WHEN KISS runs on Claude Code, Codex, Gemini CLI or Antigravity THE SYSTEM SHALL CONTINUE TO give the same flow, with each agent's own way to start a subagent. (confirmed: skills/kiss-harness/references/agents.md:3-12, skills/kiss-mini/SKILL.md:69-70, skills/kiss-doctor/scripts/doctor.py:27)
+- **KEEP-9** WHEN KISS runs on Claude Code, Codex, Gemini CLI or Antigravity THE SYSTEM SHALL CONTINUE TO give the same flow, with each agent's own way to start a subagent. (confirmed: skills/kiss-harness/references/agents.md:3-12, skills/kiss-mini/SKILL.md:70-71, skills/kiss-doctor/scripts/doctor.py:27)
 - **KEEP-10** WHEN a memory note is replaced or removed THE SYSTEM SHALL CONTINUE TO keep the old one until it is in the Trash. (confirmed: skills/kiss-dream/SKILL.md:14-15, 74-84, 113-117, skills/kiss-dream/scripts/guard.py:121-132, 179-183)
-- **KEEP-11** WHEN a kiss-mini worker waits for the owner THE SYSTEM SHALL CONTINUE TO keep its worktree and its branch until the answer or a Discard. (confirmed: skills/kiss-mini/references/handoff.md:131-135, mods/kiss-mini/mini.test.tsx:2524)
+- **KEEP-11** WHEN a kiss-mini worker waits for the owner THE SYSTEM SHALL CONTINUE TO keep its worktree and its branch until the answer or a Discard. (confirmed: skills/kiss-mini/references/handoff.md:132-136, mods/kiss-mini/mini.test.tsx:2733)
 - **KEEP-12** WHEN kiss-code-clean looks for work THE SYSTEM SHALL CONTINUE TO change no tracked file. (confirmed: skills/kiss-code-clean/SKILL.md:14-17, 76-77)
 - **KEEP-13** WHEN the owner starts a KISS skill that is for rare use THE SYSTEM SHALL CONTINUE TO let only the owner start it. (confirmed: skills/kiss-doctor/SKILL.md:4, skills/kiss-docs/SKILL.md:4, skills/kiss-system-design/SKILL.md:4, skills/kiss-code-clean/SKILL.md:4)
 
 ## Open questions
 
-- Merge, Push and Draft PR in the pane remove the task's worktree by force, "whatever it holds"; a run's close never does. Is that difference wanted?, owner: Rex57. (confirmed: mods/kiss-mini/register.tsx:906-909, skills/kiss-harness/references/close.md:58-70)
-- The setup step for Antigravity says "eight skill folders", but the skill tables name nine of Matt Pocock's skills (`writing-for-agents` is the ninth). Which one is right?, owner: Rex57. (confirmed: skills/kiss-doctor/scripts/doctor.py:621-622, skills/kiss-harness/SKILL.md:21-28, skills/kiss-housekeeping/SKILL.md:20-24)
 - On Gemini CLI and Antigravity, how to continue a subagent is "not documented", so each fix round starts a new agent. Has a whole run been tried there?, owner: Rex57. (confirmed: skills/kiss-harness/references/agents.md:7-14)
-- A question task can still write in the owner's checkout through a shell command. Is the rule enough, or must the mod deny it?, owner: Rex57. (confirmed: mods/kiss-mini/register.tsx:1088-1094)

@@ -594,7 +594,8 @@ test('the host refuses a worker\'s git push, git merge and gh pr; other commands
     'git -c alias.p=push p origin x', 'bash -lc "git push origin x"', 'gh api -X PUT repos/o/r/pulls/12/merge',
     "bash -e -c 'git push origin x'", "/bin/bash -x -c 'git push'", 'echo "$(git push origin x)"',
     'echo "$(git push origin "x")"', "bash <<'EOF'\ngit push origin x\nEOF", 'cat <<EOF | sh\ngit push\nEOF',
-    'git commit -m "n=$(( (1) ))" && git push origin "x"']) {
+    'git commit -m "n=$(( (1) ))" && git push origin "x"',
+    'git push>out.txt', 'git merge x>out.txt', 'git push</dev/null', 'git merge>>out.txt', 'echo `git push`']) {
     const r = await $.tool.call({ tool: 'Bash', command, agentId: 'w1' } as never)
     expect(JSON.stringify(r)).toContain('press in the /kiss-mini pane')
   }
@@ -665,6 +666,39 @@ test('a code worker\'s git commands inside its worktree, and its git reads anywh
   expect(ran).toEqual(allowed.map(c => `Bash cd '${WT}' && ${c}`))
 })
 
+test('a shell comment and a heredoc body hide no git command after them, and a git command in one runs nothing', async ($, on) => {
+  const { ran } = await worker($, on)
+  for (const command of ['# don\'t lose it\ngit push origin x\n# it\'s done', '# see <<EOF\ngit push\nEOF', 'cat <<EOF\nit\'s\nEOF\ngit push origin x # don\'t',
+    "echo '# not a comment'; git push", 'ls a#b; git push', "git log --grep='#12' && git push",
+    // No comment: a # in ${...}, $# and $(( )), and one that a quote or a backslash holds.
+    "echo ${x#y} it\\'s; git push", 'echo ${x/ #/}; git push', 'echo "${x:-a # b}"; git push', 'echo $#; git push', 'echo $(ls)#a; git push', 'echo `ls`#a; git push', 'echo $((2 # 3)); git push',
+    'echo \\# x; git push', 'ls \\\n#a\ngit push', "echo $'it\\'s # x'; git push",
+    // A comment ends with its line, or with the backtick it stands in; one in $(...) and in bash -c text is one too.
+    'echo "$(ls # it\'s\ngit push)"', 'echo `ls # x`; git push', "bash -c '# \"\ngit push\n# \"'", 'bash -c "# don\'t\ngit push # it\'s"',
+    // A heredoc with a quoted name, two on one line, one that a shell runs, one that feeds a script text with an odd quote.
+    'cat <<\\EOF\nit\'s\nEOF\ngit push # don\'t', "cat <<'THE END'\nit's\nTHE END\ngit push # don't", 'cat <<A <<B\nit\'s\nA\n# x "\nB\ngit push # don\'t "',
+    // A body whose name has no quote: its $(...) and backtick text run, whatever quote stands around them, also for a script.
+    'cat <<EOF\n$(git push)\nEOF', 'cat <<EOF\n`git push`\nEOF', "cat <<-EOF\n\tit's '$(git push)' \"\n\tEOF", 'cat <<EOF\n${x:-$(ls; git push)}\nEOF',
+    'cat <<EOF\n$(( $(git push) ))\nEOF', 'cat <<EOF\n$(echo ")"; git push)\nEOF', 'cat <<EOF\n$(ls # it\'s\ngit push)\nEOF', 'git commit -m "$(cat <<EOF\n$(git push)\nEOF\n)"',
+    "bash <<EOF\necho '$(git push)'\nEOF", "bash -c 'cat <<EOF\n$(git push)\nEOF'", 'cat <<EOF\n$(date) it\'s "\nEOF\ngit push # don\'t "',
+    // No line ends the body (a name only partly quoted is read in part): the rest is read as commands.
+    'cat <<E"OF"\nx\nEOF\ngit push', 'cat <<"E"OF\nx\nEOF\ngit push', 'cat <<E"OF"\nit\'s\nEOF\ngit push # don\'t', 'cat <<EOF\nx\n\ngit push',
+    "bash<<'EOF'\ngit push\nEOF", 'sh<<EOF\ngit push\nEOF',
+    'bash <<EOF\n# don\'t\ngit push\n# it\'s\nEOF', 'bash x.sh <<EOF\nit\'s\nEOF\ngit push # don\'t', "bash x.sh <<EOF\nit's\nEOF\ngit push; echo 'x'"]) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain('press in the /kiss-mini pane')
+  }
+  for (const command of ['# don\'t lose it\ngit stash\n# it\'s done', 'cat <<EOF\nit\'s\nEOF\ngit stash # don\'t', "bash -c '# \"\ngit stash\n# \"'",
+    'eval "# don\'t\ngit stash\n# it\'s"', "bash<<'EOF'\ngit -C /repo stash\nEOF", 'cat <<E"OF"\nx\nEOF\ngit -C /repo stash', 'cat <<EOF\n$(git -C /repo stash)\nEOF', 'cat <<EOF\n`git -C /repo stash`\nEOF', '# see <<EOF\ngit stash\nEOF']) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY)
+  }
+  const allowed = ['# Check git history for the file\ngit log -3 a.py', 'git log -3 # shows git history', '# git push comes later\nls', 'ls # then git stash',
+    "bash -c '# git push comes later\nls'", 'cat <<EOF # git push\ngit push\nEOF', 'bash <<EOF\n# git push comes later\nls\nEOF', "cat <<'THE END'\ngit push\nTHE END",
+    "cat <<'EOF'\n$(git push)\nEOF", "cat <<'EOF'\ngit push\nEOF", 'cat <<"EOF"\n$(git push) `git stash`\nEOF', 'cat <<\\EOF\n$(git push)\nEOF', 'cat <<EOF\nplease git push later\nEOF', 'cat <<EOF\na 5" disk, git push later\nEOF',
+    'cat <<EOF\n\\$(git push) \\`git push\\` it\'s $(date) git push\nEOF', 'git commit -F - <<EOF\nSee (git push) and $HOME, ${x:-git push}\nEOF']
+  for (const command of allowed) await call($, 'Bash', { command })
+  expect(ran).toEqual(allowed.map(c => `Bash cd '${WT}' && ${c}`))
+})
+
 test('a double quote that never closes, with 30 $(...) after it, is read at once; a quoted word with \\" and a $(...) that holds quotes is one word', async ($, on) => {
   // A $ before ( matches one branch of the double-quote pattern only, so a quote that never closes cannot backtrack for long.
   const { ran } = await worker($, on)
@@ -683,7 +717,7 @@ test('a double quote that never closes, with 30 $(...) after it, is read at once
 test('a code worker\'s git stash, git worktree change and --output outside are denied, also from its worktree', async ($, on) => {
   const { ran } = await worker($, on)
   // refs/stash and the worktree list are shared by every worktree; --output writes a file, also from a read verb.
-  for (const command of ['git stash', 'git stash pop', `git -C ${WT}/sub stash push -m wip`,
+  for (const command of ['git stash', 'git stash>x', 'git stash>>x 2>&1', 'git stash<x', 'git -C /repo commit>x -m y', 'git stash pop', `git -C ${WT}/sub stash push -m wip`,
     'git worktree remove --force /repo', 'git worktree add ../other main', 'git worktree prune',
     'git -C /repo diff --output=/repo/calc.py', 'git diff --output /repo/calc.py', `git log --output=${WT}/../x.txt`]) {
     expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY)
@@ -2088,13 +2122,94 @@ test('a question may not write a file, and its commands leave no Python or pytes
   expect(JSON.stringify(r)).toContain('changes no file')
   expect(JSON.stringify(r)).not.toContain('only in its worktree')
   await $.tool.call({ tool: 'Bash', command: 'pytest -q', agentId: 'w1' } as never)
-  // The worktree guard leaves a question alone: its command runs in its checkout.
-  await $.tool.call({ tool: 'Bash', command: 'git -C /repo commit -m x', agentId: 'w1' } as never)
+  // A git read in its checkout runs (its git writes: the tests on ONLY_READS).
+  await $.tool.call({ tool: 'Bash', command: 'git -C /repo log', agentId: 'w1' } as never)
   const quiet = `export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"; cd '/repo' && `
   // The brief names the whole prefix; a command that holds it is left as it is.
   expect(w.spawned[0]?.prompt).toContain(`\nBash: ${quiet.replace("'/repo'", "'<Checkout>'")}<command>\n`)
   await $.tool.call({ tool: 'Bash', command: `${quiet}ls`, agentId: 'w1' } as never)
-  expect(ran).toEqual([`${quiet}pytest -q`, `${quiet}git -C /repo commit -m x`, `${quiet}ls`])
+  expect(ran).toEqual([`${quiet}pytest -q`, `${quiet}git -C /repo log`, `${quiet}ls`])
+})
+
+// D4, D12: a question's git only reads. The words are in its brief, its denial and the worker's rules page.
+const ONLY_READS = 'a question runs only these git commands: status, log, diff, show, rev-parse, rev-list, ls-files, cat-file, blame, grep, merge-base, describe'
+/** A working question whose worker is w1, and each command that reached beneath the mod without the mod's prefix. */
+async function asking($: any, on: On) {
+  const w = world(on)
+  const ran: string[] = []
+  const quiet = `export PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"; cd '/repo' && `
+  on('tool.call', ($, e) => (ran.push(String((e as { command?: string }).command).replace(quiet, '')), { result: {}, text: 'ok' }) as never)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'kiss:kiss-mini', args: 'ask does it hold?' } as never)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
+  await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
+  return { w, ran }
+}
+
+test('a question worker\'s git command that is no read is denied, also behind a cd, in bash -c and with -C; the denial names what it may run', async ($, on) => {
+  const { ran } = await asking($, on)
+  for (const verb of ['stash', 'checkout main', 'commit -m x', 'reset --hard', 'branch -D x']) {
+    for (const command of [`git ${verb}`, `cd /repo/sub && git ${verb}`, `bash -c "git ${verb}"`, `git -C /repo ${verb}`, `grep -q x a || git ${verb}`, `ls | xargs git ${verb}`]) {
+      expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY_READS)
+    }
+  }
+  for (const command of ['git push origin x', 'git worktree remove /repo/x', 'git diff --output=/repo/x', 'git add a.py']) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY_READS)
+  }
+  // Monitor runs a shell command too.
+  expect(JSON.stringify(await call($, 'Monitor', { description: 'watch', command: 'git stash' }))).toContain(ONLY_READS)
+  expect(ran).toEqual([])
+})
+
+test('a question worker\'s git reads, its commands with no git and those that only name git run as before', async ($, on) => {
+  const { ran } = await asking($, on)
+  const allowed = ['git status', 'git log -3', 'git diff main', 'git show HEAD', 'git blame a.py', 'git -C /repo log', 'cd /repo/sub && git log', 'bash -c "git log"',
+    'pytest -q', 'ls -la', 'git --version', 'rg -n "git stash" src', 'grep -rn git src', 'if rg git docs; then ls .git hooks; fi', 'echo git stash', 'codegraph explore -p "$PWD" git stash',
+    'find . -name git -type d', 'sed -n 1,20p docs/git README.md', 'diff a/git b/git', 'for d in git hooks; do ls $d; done', 'pytest tests/git tests/x',
+    'LC_ALL=C grep -rn git src', '>&2 echo git stash', '2>/dev/null ls git hooks', 'x=$(date); ls git hooks', 'case git in git) echo git stash;; esac',
+    'while read l; do echo git $l; done', '{ time ls git hooks; }', 'git log 2>&1 | head', 'git log >| out.txt',
+    'git log>x', 'git log>|x', 'git log>&2', 'git diff a<b', 'grep>x -rn git src', '2>&1 ls git hooks']
+  for (const command of allowed) await call($, 'Bash', { command })
+  await call($, 'Monitor', { description: 'watch', command: 'tail -f build.log' })
+  expect(ran).toEqual([...allowed, 'tail -f build.log'])
+})
+
+// The first two name a reader before git, the rest run git through another command or after a shell word.
+const BEHIND = ['GIT_EDITOR=/bin/cat git commit --amend', 'PAGER=/bin/cat git stash', 'find . -name cat -exec git checkout main {} +', 'xargs -a /tmp/head git checkout',
+  'sudo -u man git stash', '< /tmp/cat git stash', 'if git stash; then ls; fi', '! git stash', '2> /tmp/cat git stash', '>| /tmp/cat git stash', '>& /tmp/cat git stash',
+  'env PAGER=cat git stash', 'for x do git stash; done', 'PAGER=$(which less)/cat git stash', 'xargs -a $(pwd)/head git stash', 'xargs -a `pwd`/head git stash',
+  'find . -name cat -ok git stash \\;', 'find . -execdir git stash \\;', 'case a in a) git stash;; esac', 'while ! git stash; do ls; done',
+  'echo a \\>| git stash', 'grep -c \\>& git stash']
+test('a git command behind a word that names a reader is denied, for a question and for a code worker', async ($, on) => {
+  const { ran } = await asking($, on)
+  for (const command of BEHIND) expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY_READS)
+  expect(ran).toEqual([])
+})
+
+test('a code worker\'s git command in the sender\'s checkout is denied behind a word that names a reader', async ($, on) => {
+  const { ran } = await worker($, on)
+  for (const command of BEHIND.map(c => c.replace('git ', 'git -C /repo '))) expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain(ONLY)
+  expect(ran).toEqual([])
+})
+
+test('an error inside the guard denies a question worker\'s git write; its git read still runs', async ($, on) => {
+  const { w, ran } = await asking($, on)
+  w.storeDown = true
+  for (const command of ['git stash', 'git -C /repo commit -m x', 'cd /repo && git checkout main']) {
+    expect(JSON.stringify(await call($, 'Bash', { command })), command).toContain('its guard failed')
+  }
+  expect(JSON.stringify(await call($, 'Monitor', { description: 'watch', command: 'git stash' }))).toContain('its guard failed')
+  await call($, 'Bash', { command: 'git log' })
+  expect(ran).toEqual(['git log'])
+})
+
+// A mod test can read no file: prompt.py's selftest compares these words with the worker's rules page (handoff.md).
+test('a question\'s brief, asked by the owner or handed off, names the git commands it may run', async ($, on) => {
+  const { w } = await asking($, on)
+  expect(w.spawned[0]?.prompt).toContain(`\nGit: ${ONLY_READS}\n`)
+  await $.tool.call({ tool: 'mcp__kiss__handoff', kind: 'question', title: 'why', brief: 'Summary: why?' } as never)
+  await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent.at(-1)?.text ?? '' } as never)
+  expect(w.spawned[1]?.prompt).toContain(`\nGit: ${ONLY_READS}\n`)
 })
 
 test('a ready task with no commit is not taken as merged', async ($, on) => {
@@ -2118,6 +2233,100 @@ test('a merged task whose worktree has uncommitted changes ends done and keeps t
   expect(git(w).some(line => line.includes('worktree remove'))).toBe(false)
   expect(w.toasts.at(-1)).toContain(`uncommitted changes: ${WT}`)
 })
+
+// D2, D3: a delivered task's worktree goes only when git says it is clean. `git -C <wt> status --porcelain --untracked-files=normal` with
+// a damaged index, and `git worktree list --porcelain` beside it, as real git 2 answers them: exit 128, no output, and still listed.
+const BAD_INDEX = { stderr: `fatal: /repo/.git/worktrees/mini-${ID}/index: index file smaller than expected\n`, exitCode: 128 }
+const LISTED = `worktree /repo\nHEAD daa948e4769c15cc7c625e7959849608dc2b90b9\nbranch refs/heads/main\n\nworktree ${WT}\nHEAD daa948e4769c15cc7c625e7959849608dc2b90b9\nbranch refs/heads/mini/${ID}\n\n`
+const removed = (w: ReturnType<typeof world>) => git(w).some(l => l.includes('worktree remove'))
+
+for (const [name, fails, hangs] of [
+  ['fails while git still lists it', { 'status --porcelain': BAD_INDEX }, []],
+  ['fails, and so does the worktree list', { 'status --porcelain': BAD_INDEX, 'worktree list': { stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 } }, []],
+  ['times out while git still lists it', {}, ['status --porcelain']],
+] as [string, NonNullable<Opts['fail']>, string[]][]) {
+  test(`a merged task whose git status ${name} ends done and keeps its worktree; the toast and the message say why and where`, async ($, on) => {
+    const fail: NonNullable<Opts['fail']> = {}
+    const hang: string[] = []
+    const w = world(on, { fail, hang })
+    await handoff($, w, true)
+    const before = w.sent.length
+    w.worktrees = LISTED
+    Object.assign(fail, fails)
+    hang.push(...hangs)
+    w.merged = true
+    await w.clock.advance(60_000)
+    expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', WT])
+    expect(removed(w)).toBe(false)
+    const said = `kiss-mini ${ID}: merged into kiss-run; worktree kept, git could not read it: ${WT}; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5`
+    expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([said])
+    expect(w.sent.slice(before)).toEqual([{ to: 's1', text: said }])
+  })
+}
+
+// `git -C <main> worktree remove --force <a worktree whose .git file names another worktree>`, as real git answers it; its status works.
+test('a merged task with a clean worktree whose remove fails keeps it; the toast and the message say that and where', async ($, on) => {
+  const w = world(on, { fail: { 'worktree remove': { stderr: `fatal: validation failed, cannot remove working tree: '${WT}' does not point back to '.git/worktrees/mini-${ID}'\n`, exitCode: 128 } } })
+  await handoff($, w, true)
+  const before = w.sent.length
+  w.worktrees = LISTED
+  w.merged = true
+  await w.clock.advance(60_000)
+  expect([entry(w, ID).state, entry(w, ID).worktree, removed(w)]).toEqual(['done', WT, true])
+  const said = `kiss-mini ${ID}: merged into kiss-run; worktree kept, git could not read it: ${WT}; branch mini/${ID} at 2eb2a3bec534f111af6b4a868fbfe2143848cac5`
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([said])
+  expect(w.sent.slice(before)).toEqual([{ to: 's1', text: said }])
+})
+
+test('a merged task whose git status fails and that a working worktree list no longer names forgets its worktree', async ($, on) => {
+  const fail: NonNullable<Opts['fail']> = {}
+  const w = world(on, { fail })
+  await handoff($, w, false)
+  fail['status --porcelain'] = BAD_INDEX
+  w.merged = true
+  await w.clock.advance(60_000)
+  expect([entry(w, ID).state, entry(w, ID).worktree, removed(w)]).toEqual(['done', undefined, false])
+})
+
+const PRESS = { merge: `merge --no-edit mini/${ID}`, push: `push -u origin mini/${ID}`, pr: `push -u origin mini/${ID}` }
+for (const how of ['merge', 'push', 'pr'] as const) {
+  for (const [name, dirty, why] of [['an uncommitted file', '?? notes.txt\n', 'it has uncommitted changes'], ['a git status that fails', '', 'git could not read it']] as const) {
+    test(`a press on ${how} with ${name} in the worktree delivers and keeps the worktree; Discard then removes it`, async ($, on) => {
+      const fail: NonNullable<Opts['fail']> = {}
+      const w = world(on, { fail })
+      await ready($, w)
+      w.dirty = dirty
+      w.worktrees = LISTED
+      if (!dirty) fail['status --porcelain'] = BAD_INDEX
+      const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+      await ui.press({ key: `${how}-${ID}` })
+      expect(git(w)).toContain(`git -C /repo ${PRESS[how]}`)
+      expect(w.runs.some(argv => argv[0] === 'gh')).toBe(how === 'pr')
+      expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree, removed(w)]).toEqual(['done', how, WT, false])
+      expect(w.toasts.filter(t => t.includes('worktree kept'))).toEqual([`kiss-mini ${ID}: ${how} done; worktree kept, ${why}: ${WT}`])
+      // The task is still there to Discard, which removes the worktree whatever it holds.
+      await ui.press({ key: `discard-${ID}` })
+      expect(git(w).slice(-2)).toEqual([`git -C /repo worktree remove --force ${WT}`, `git -C /repo branch -D mini/${ID}`])
+      expect([entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['discard', undefined])
+      await ui.unmount()
+    })
+  }
+  for (const [name, dirty] of [['a clean worktree', ''], ['only the CodeGraph index in the worktree', '?? .codegraph/\n']] as const) {
+    test(`a press on ${how} with ${name} removes it, after a look between the delivery and the remove`, async ($, on) => {
+      const w = world(on)
+      await ready($, w)
+      w.dirty = dirty
+      const before = git(w).length
+      const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+      await ui.press({ key: `${how}-${ID}` })
+      const ran = git(w).slice(before)
+      expect(ran.slice(-3)).toEqual([`git -C /repo ${PRESS[how]}`, `git -C ${WT} status --porcelain --untracked-files=normal`, `git -C /repo worktree remove --force ${WT}`])
+      expect([entry(w, ID).state, entry(w, ID).worktree]).toEqual(['done', undefined])
+      expect(w.toasts.some(t => t.includes('worktree kept'))).toBe(false)
+      await ui.unmount()
+    })
+  }
+}
 
 test('the live host takes over a ready task of a gone host, so its merge is seen', async ($, on) => {
   const t = { id: 'r1', kind: 'code', title: 'r', sender: 's0', cwd: '/repo', state: 'ready', started: NOW, host: 'gone', agentId: 'x', base: 'main', branch: 'mini/r1', worktree: '/tmp/r1', ahead: 1 }
@@ -2743,7 +2952,7 @@ test('a merged task with a deleted branch whose worktree remove fails ends done,
   await w.clock.advance(60_000)
   expect(git(w)).toContain(`git -C /repo worktree remove --force ${WT}`)
   expect([entry(w, ID).state, entry(w, ID).delivered, entry(w, ID).worktree]).toEqual(['done', 'merge', WT])
-  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run`])
+  expect(w.toasts.filter(t => t.includes('merged into'))).toEqual([`kiss-mini ${ID}: merged into kiss-run; branch mini/${ID} is deleted, its last commit ${LAST} is in kiss-run; worktree kept, git could not read it: ${WT}`])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: `discard-${ID}` })).toBeDefined()
   await ui.unmount()

@@ -15,6 +15,41 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-35 (2026-12-21): The leak scan and the version check are scripts
+
+- **Decided:** `tools/leak_scan.py` reads each new commit for private words before a push. The words stay in a local file that git ignores, and with no list the script refuses. A selftest compares the version of the four manifests.
+- **Why:** The scan was typed by hand for each push. A list in the public repo would publish the words.
+- **Rejected:** The word list or generic patterns in the script.
+- **Evidence:** the owner's answers of 2026-12-21; commits 117d3aa and 62bb817, not released yet.
+
+## DEC-34 (2026-12-21): Which safety rules are code
+
+- **Decided:** A guard that code can decide, and whose failure loses data or publishes work, is code with a test: a script, or the kiss-mini mod. The other safety rules stay text that the agent follows.
+- **Why:** The damage behind the text rules can be undone, or something else already protects the work. For a push without a yes, the weak one, no failure was seen.
+- **Rejected:** A script for each text rule, and a block of every push by the harness's own agents (Claude Code only).
+- **Evidence:** the owner's answer of 2026-12-21; commits 62bb817 and ffc4ef6, not released yet.
+
+## DEC-33 (2026-12-21): A remote proof checks where its command pushed
+
+- **Decided:** The script lists the branches and tags of origin before and after the project's command. The commit on a main branch, on a tag or on a branch outside the yes makes the proof fail, and it stays failed until the owner takes the commit off.
+- **Why:** A push to the main branch is public at once and can start a deploy.
+- **Rejected:** The rule as text only, and a git hook that stops the push (more complicated, and it replaces the project's own hooks).
+- **Evidence:** the owner's answer of 2026-12-21; commits 0f14c4c, 5314068 and d6c4381, not released yet.
+
+## DEC-32 (2026-12-21): A question worker runs only git commands that read
+
+- **Decided:** The mod denies each other git command of a question worker, and the denial names the allowed ones.
+- **Why:** The worker reads the owner's own folder, where a stash or a checkout changes the owner's work.
+- **Rejected:** A full sandbox, and a copy of the checkout for each question. Other shell writes stay a known limit.
+- **Evidence:** the owner's answer of 2026-12-21; commits f3bfb44, 976a31e and 5d7b3f2, not released yet.
+
+## DEC-31 (2026-12-21): A read that fails deletes and overwrites nothing
+
+- **Decided:** A damaged run record stops the command and stays as it is. A task's worktree goes after a merge, a push or a draft pull request only when git says that it is clean. Discard still removes everything.
+- **Why:** A record read as empty lost the run's clock. A git status that failed read as clean, and the forced remove deleted files that nobody had committed.
+- **Rejected:** To remove a delivered task's worktree whatever it holds (the form since v2.0.0).
+- **Evidence:** the owner's answers of 2026-12-21; commits cbfe683 and f3bfb44, not released yet.
+
 ## DEC-30 (2026-12-21): The full test can run on CI, as a remote proof
 
 - **Decided:** A project can name its own command that tests one commit on CI. The controller starts it at each stop, beside the work. It pushes only to a test branch, on the owner's yes for the run or a standing yes for one repo on one host.

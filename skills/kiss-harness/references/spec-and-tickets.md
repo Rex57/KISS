@@ -51,7 +51,8 @@ Write `R/spec.md` from `templates/spec.md`. Read the code first, and use the pro
 - **Size:** each ticket fits one fresh context window.
 - **Refactor first:** "make the change easy, then make the easy change". A refactor that makes later tickets easy is
   its own ticket, first.
-- **Blocking links:** `depends_on` lists the tickets that must be done first. A ticket with none can start first.
+- **Blocking links:** `depends_on` names only a ticket whose result this one needs, never the order you prefer: a
+  ticket behind a risky one waits for its whole review. A ticket with none can start first.
   The implementer works in file order, so put each ticket after the tickets it depends on.
 - **A wide refactor** (one mechanical change that breaks many callers at once, such as a renamed column) is not a
   tracer bullet. Do it in three stages: add the new form beside the old one; move the callers in batches sized by

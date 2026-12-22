@@ -90,7 +90,7 @@ const NO_HOST = 'could not start a host'
 const HOST_GONE = 3 * 60_000
 // A command that pushes, merges or opens a pull request: git's push or merge subcommand after any options (quoted
 // text, such as a commit message, is not read), gh pr create|merge|ready, or a gh api call that writes to `pulls`.
-const GIT_DELIVERS = /\bgit(?:\s+(?:-C\s*\S+|-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(?:subtree\s+)?(?:push|merge)(?=\s|$|[;&|)'"])/
+const GIT_DELIVERS = /\bgit(?:\s+(?:-C\s*\S+|-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(?:subtree\s+)?(?:push|merge)(?=\s|$|[;&|)'"`<>])/
 // A git alias that is push or merge under another name.
 const GIT_ALIAS = /\bgit\b[^;&|]*-c\s*['"]?alias\.[\w-]+=[^;&|]*\b(?:push|merge)\b/
 const GH_DELIVERS = /\bgh\s+pr\s+(?:create|merge|ready)\b|\bgh\s+api\b(?=[^;&|]*pulls\/\d+\/merge)|\bgh\s+api\b(?=[^;&|]*pulls)(?=[^;&|]*(?:-X\s*POST|--method[\s=]POST|\s-[fF]\s|--(?:raw-)?field|--input))/
@@ -104,35 +104,105 @@ const SUB = /\$\((?:[^()'"]|'[^']*'|"(?:[^"\\]|\\.)*"|\([^()]*\))*\)/.source
 // quote that never closes cannot backtrack for long.
 const DQ = new RegExp(`"((?:[^"\\\\$\`]|\\\\.|${SUB}|\`[^\`]*\`|(?!${SUB})\\$)*)"`)
 // A line that feeds a heredoc to a shell or eval (bash <<EOF, cat <<EOF | sh): its body runs.
-const RUNS_SHELL = /(?:^|[\s;&|(`])(?:[^\s;&|()`]*\/)?(?:bash|sh|zsh|eval)(?=$|[\s;&|)`])/
-/** `command` without its heredoc bodies (text, such as a commit message), except a body a shell or eval runs; each
- * delimiter line stays. A << inside (( )) is a shift. */
-function unheredoc(command: string): string {
-  const lines = command.split('\n')
-  const out: string[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    out.push(line)
-    if (RUNS_SHELL.test(line)) continue
-    for (const m of line.matchAll(/(?<!<)<<(?!<)(-?)[ \t]*(['"]?)([A-Za-z_][\w.-]*)\2/g)) {
-      const before = line.slice(0, m.index)
-      if ((before.match(/\(\(/g) ?? []).length > (before.match(/\)\)/g) ?? []).length) continue
-      while (i + 1 < lines.length && (m[1] ? lines[i + 1]!.replace(/^\t+/, '') : lines[i + 1]) !== m[3]) i++
-      if (i + 1 < lines.length) out.push(lines[++i]!)
+const RUNS_SHELL = /(?:^|[\s;&|(`])(?:[^\s;&|()`]*\/)?(?:bash|sh|zsh|eval)(?=$|[\s;&|)`<>])/
+// One step of shellText: an escaped character, quoted text in '...' or $'...', an opening $((, ((, $( or ${, a <<<, a
+// heredoc's << with its name, or any other character.
+const PIECE = /\\[\s\S]|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|\$?\(\(|\$[({]|<<<|<<(-?)[ \t]*(?:(['"])(.+?)\2|\\?([A-Za-z_][\w.-]*))|[\s\S]/y
+/** `command` without its comments and its heredoc bodies (text, such as a commit message), except a body a shell or eval
+ * runs, and the $(...) and backtick text of a body whose name has no quote; each delimiter line stays. One pass reads quotes, comments and heredocs, so none hides another. */
+function shellText(command: string, body?: 'runs' | 'expands'): string {
+  let out = ''
+  // What closes each part that is open: ) and $) (a subshell and $(...)), + (each parenthesis of arithmetic, where << is a
+  // shift and # no comment), }, "} (a ${...} inside double quotes), << (a body that only expands), and the quote characters.
+  const open: string[] = body === 'expands' ? ['<<'] : []
+  const depth = open.length
+  // Of a body that only expands, just what a shell runs in it is kept.
+  const kept = () => body !== 'expands' || open.includes('$)') || open.includes('`')
+  const heredocs: { name: string; tabs: boolean; expands: boolean; runs?: boolean }[] = []
+  let wordStart = true
+  for (let i = 0; i < command.length; ) {
+    const top = open[open.length - 1]
+    const inCommand = top === undefined || [')', '$)', '`'].includes(top)
+    if (inCommand && wordStart && command[i] === '#') {
+      // A comment in backticks ends with them.
+      while (i < command.length && command[i] !== '\n' && !(command[i] === '`' && open.includes('`'))) i++
+      continue
     }
+    PIECE.lastIndex = i
+    const m = PIECE.exec(command)!
+    const name = m[3] ?? m[4]
+    const quoted = top === '"' || top === '"}' || top === '<<'
+    // In double quotes ' (( and << are characters; outside a command << starts no heredoc.
+    const piece = (quoted && /^(?:\$?'|\(\(|<<)/.test(m[0])) || (name !== undefined && !inCommand) ? m[0][0]! : m[0]
+    const before = kept()
+    if (before) out += piece
+    i += piece.length
+    let starts = /^(?:[\s;&|(]|\$\()$/.test(piece)
+    if (piece === '"') {
+      if (top === '"') open.pop()
+      else if (top !== '<<') open.push('"')
+    } else if (piece === '`') {
+      starts = !open.includes('`')
+      if (starts) open.push('`')
+      else open.length = open.lastIndexOf('`')
+    } else if (piece === "'" && !quoted) open.push("'")
+    else if (piece === '${') open.push(quoted ? '"}' : '}')
+    else if (piece === '$(') open.push('$)')
+    else if (piece === '$((' || (piece === '((' && (inCommand || top === '+'))) open.push('+', '+')
+    else if (piece === '(' && (inCommand || top === '+')) open.push(top === '+' ? '+' : ')')
+    else if (piece === '}' && (top === '}' || top === '"}')) open.pop()
+    else if (piece === ')' && !quoted) {
+      // After $(...) the word goes on: a # there is a character.
+      starts = top !== '$)' && top !== '+'
+      if (top === ')' || !starts) open.pop()
+    } else if (name !== undefined && inCommand) heredocs.push({ name, tabs: m[1] === '-', expands: !m[2] && !piece.includes('\\') })
+    else if (piece === '\n' && inCommand && heredocs.length > 0) {
+      const runs = RUNS_SHELL.test(out.slice(out.lastIndexOf('\n', out.length - 2) + 1))
+      for (const h of heredocs) h.runs ??= runs
+      // One body; the new line after its delimiter starts the next one.
+      const h = heredocs.shift()!
+      const lines = command.slice(i).split('\n')
+      const n = lines.findIndex(l => (h.tabs ? l.replace(/^\t+/, '') : l) === h.name)
+      // No line ends it: its name was not read as the shell reads it, so all the rest may be commands, whatever quotes it holds.
+      if (n < 0) return out + command.slice(i).replace(/['"`]/g, ' ')
+      const body = lines.slice(0, n).map(l => `${l}\n`).join('')
+      if (h.expands) out += shellText(body, 'expands')
+      if (h.runs) out += shellText(body, 'runs')
+      out += lines[n]!
+      i += body.length + lines[n]!.length
+    }
+    if (piece !== '\\\n') wordStart = starts
+    if (before !== kept()) out += before ? '\n' : piece
   }
-  return out.join('\n')
+  // A body with a quote that never closes is data (bash x.sh <<EOF): with no quote left in it, it hides nothing after it.
+  return body && open.length > depth ? command.replace(/['"`]/g, ' ') : out
 }
 function delivers(raw: string) {
-  const command = unheredoc(raw)
+  const command = shellText(raw)
   return GIT_DELIVERS.test(command.replace(new RegExp(`'[^']*'|${DQ.source}`, 'g'), "''")) ||
-    [...command.matchAll(RUNS_TEXT)].some(m => GIT_DELIVERS.test(m[1] ?? m[2] ?? '')) ||
+    [...command.matchAll(RUNS_TEXT)].some(m => GIT_DELIVERS.test(shellText(m[1] ?? m[2]!.replace(/\\(.)/g, '$1')))) ||
     [...command.matchAll(new RegExp(DQ.source, 'g'))].some(m => RUNS_IN_QUOTES.test(m[1]!) && GIT_DELIVERS.test(m[1]!)) ||
     GIT_ALIAS.test(command) || GH_DELIVERS.test(command)
 }
 // D1, D2: a code or bug worker writes only in its worktree; outside it, git only reads.
 const ONLY_WORKTREE = 'kiss-mini: a worker writes only in its worktree'
 const GIT_READS = ['status', 'log', 'diff', 'show', 'rev-parse', 'rev-list', 'ls-files', 'cat-file', 'blame', 'grep', 'merge-base', 'describe']
+/** The rule on a question's git, in the same words in its brief, its denial and handoff.md. */
+const QUESTION_GIT = `a question runs only these git commands: ${GIT_READS.join(', ')}`
+// A command whose words are text or names: `git` among them runs nothing (grep -rn git src).
+const TAKES_WORDS = /(?:^|\/)(?:[ef]?grep|rg|ag|ack|echo|printf|ls|cat|head|tail|wc|which|type|man|codegraph|sed|diff|pytest|find)$/
+// What may stand before a segment's command word: a VAR=value, a redirection with its target, a shell word.
+const BEFORE_COMMAND = /^(?:\w+(?:\[.*\])?\+?=.*|(?:\d*|\{\w+\})[<>].*|if|then|elif|else|while|until|do|!|\{|time)$/s
+/** Whether the command word of `seg` only reads its words as names or text, and so does the header of a for or case; every
+ * other command (sudo, env, xargs, an unknown one) may run them. */
+function takesWords(seg: string[]): boolean {
+  let k = 0
+  // A redirection sign on its own has its target in the next word.
+  for (; k < seg.length && BEFORE_COMMAND.test(seg[k]!); k++) if (/^(?:\d*|\{\w+\})[<>]+[&|]?$/.test(seg[k]!)) k++
+  const word = seg[k] ?? ''
+  if (word === 'for' || word === 'case') return seg[k + 2] === 'in'
+  return TAKES_WORDS.test(word) && !(word.endsWith('find') && seg.some(a => /^-(?:exec|ok)(?:dir)?$/.test(a)))
+}
 const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 /** macOS's `/private/var|tmp` spelling (git's) read as `/var|tmp`. */
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
@@ -155,25 +225,34 @@ function resolve(base: string | undefined, p: string): string | undefined {
   return unprivate(`/${parts.join('/')}`)
 }
 const inside = (p: string | undefined, wt: string | undefined) => !!p && !!wt && (p === wt || p.startsWith(`${wt}/`))
-/** A shell command's words, cut into segments at each operator (; & | ( ) a backtick, a new line); quoted text is part
- * of a word, never an operator or a word of its own. */
-const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;&|()`\n])|(\s)|([^\s'"\\;&|()`]+)/.source].join('|'), 'g')
+/** A shell command's words, cut into segments at each operator (; & | ( ) a backtick, a new line; not the & or | of a
+ * redirection, >& <& >|); an unquoted < or > starts a word, with the number before it; quoted text is part of a word, never
+ * an operator or a word of its own. What follows a $(...) or backtick text starts with an empty word: it goes on with that
+ * command and is none of its own. */
+const WORDS = new RegExp([/'([^']*)'/.source, DQ.source, /\\(.)|([;&|()`\n])|(\s)|([^\s'"\\;&|()`<>]+)|([<>]*>[&|]?|<+&?)/.source].join('|'), 'g')
 function segments(command: string): string[][] {
   const all: string[][] = [[]]
   let word: string | undefined
+  // Each open parenthesis: whether it is a $(...), <(...) or >(...).
+  const subs: boolean[] = []
+  let ticks = false
   const end = () => {
     if (word !== undefined) all[all.length - 1]!.push(word)
     word = undefined
   }
-  for (const m of command.replace(/\\\n/g, '').matchAll(WORDS)) {
+  const joined = command.replace(/\\\n/g, '')
+  for (const m of joined.matchAll(WORDS)) {
     if (m[4]) {
       end()
-      all.push([])
+      if (m[4] === '(') subs.push(/[$<>]/.test(joined[m.index - 1] ?? ''))
+      if (m[4] === '`') ticks = !ticks
+      all.push((m[4] === ')' && subs.pop()) || (m[4] === '`' && !ticks) ? [''] : [])
     } else if (m[5]) end()
     else {
       // $(...) and backtick text inside double quotes runs, before the command that holds the word.
       if (m[2] && RUNS_IN_QUOTES.test(m[2])) all.splice(all.length - 1, 0, ...segments(m[2]))
-      word = (word ?? '') + (m[1] ?? m[2]?.replace(/\\(.)/g, '$1') ?? m[3] ?? m[6])
+      if (m[7] && !/^(?:\d+|\{\w+\})$/.test(word ?? '')) end()
+      word = (word ?? '') + (m[1] ?? m[2]?.replace(/\\(.)/g, '$1') ?? m[3] ?? m[6] ?? m[7])
     }
   }
   end()
@@ -182,7 +261,7 @@ function segments(command: string): string[][] {
 /** Whether a git command in `command`, run from `dir`, writes in a folder outside `wt`: its -C folders (each from the one
  * before), --git-dir, --work-tree, GIT_DIR= and GIT_WORK_TREE=, after a cd or pushd; bash|sh|zsh -c and eval text runs too. */
 function gitOutside(command: string, dir: string | undefined, wt: string | undefined, env: Record<string, string | undefined> = {}): boolean {
-  for (const seg of segments(unheredoc(command))) {
+  for (const seg of segments(shellText(command))) {
     for (let i = 0; i < seg.length; i++) {
       const w = seg[i]!
       const set = /^(GIT_DIR|GIT_WORK_TREE)=(.*)$/s.exec(w)
@@ -196,7 +275,7 @@ function gitOutside(command: string, dir: string | undefined, wt: string | undef
         const c = seg.findIndex((a, k) => k > i && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a))
         if (c > 0 && gitOutside(seg[c + 1] ?? '', dir, wt, { ...env })) return true
       } else if (w === 'eval' && gitOutside(seg.slice(i + 1).join(' '), dir, wt, { ...env })) return true
-      else if (w === 'git' || w.endsWith('/git')) {
+      else if ((w === 'git' || w.endsWith('/git')) && !takesWords(seg)) {
         const folders = Object.keys(env).map(k => env[k])
         let here = dir
         let sub: string | undefined
@@ -228,12 +307,12 @@ function gitOutside(command: string, dir: string | undefined, wt: string | undef
   }
   return false
 }
-/** Whether a worker's tool call writes outside its worktree `wt`; with no `wt` known, every write does. A Bash command
+/** Whether a worker's tool call writes outside its worktree `wt`; with no `wt` known, every write does. A Bash or Monitor command
  * starts in the host's folder, unknown here: only the mod's cd before it puts it in the worktree. */
 function writesOutside(e: Record<string, unknown>, worktree?: string): boolean {
   const wt = worktree === undefined ? undefined : resolve('/', worktree)
   if (FILE_TOOLS.includes(String(e.tool))) return !inside(resolve(wt, String(e.file_path ?? e.notebook_path ?? '')), wt)
-  return String(e.tool) === 'Bash' && gitOutside(String(e.command ?? ''), undefined, wt)
+  return ['Bash', 'Monitor'].includes(String(e.tool)) && gitOutside(String(e.command ?? ''), undefined, wt)
 }
 // A GitHub tool of an MCP server that writes (a pull request, a merge, a push).
 const GITHUB_WRITES = /^mcp__.*github.*__.*(?:create|merge|update|push|delete)/i
@@ -258,6 +337,7 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
     : [`Checkout: ${t.cwd} (read only)    Task folder: ${dir}`]),
   // The folder by its field's name: the path is on the line above, and a second copy would cost the task text its length.
   `Bash: ${bashPrefix(t, isCode(t) ? "'<Worktree>'" : "'<Checkout>'")}<command>`,
+  ...(isCode(t) ? [] : [`Git: ${QUESTION_GIT}`]),
   // $PWD is W: the worker starts in its worktree (a question: its checkout); after a cd into the Checkout, -p "$PWD"
   // would query the base branch's index. Two full paths here would cost the task text 150 characters.
   ...(seed ? ['CodeGraph (never cd first): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder'] : [])]
@@ -445,6 +525,18 @@ async function uncommitted($: $, t: Task) {
   return status === undefined ? 'unknown' : changed(status).map(l => l.slice(3)).join(', ').slice(0, SUMMARY_MAX) || 'none'
 }
 
+/** What a delivered task's worktree holds, asked right before its remove: `git worktree remove --force` deletes any file in it.
+ * Uncommitted and unknown keep it; gone: a list that worked, in `repo`, no longer names it. */
+async function heldBy($: $, repo: string, wt: string): Promise<'clean' | 'uncommitted' | 'unknown' | 'gone'> {
+  // `normal` whatever status.showUntrackedFiles says.
+  const status = await gitOut($, wt, ['status', '--porcelain', '--untracked-files=normal'])
+  if (status !== undefined) return changed(status).length > 0 ? 'uncommitted' : 'clean'
+  const list = await gitOut($, repo, ['worktree', 'list', '--porcelain'])
+  return list !== undefined && !lists(list, wt) ? 'gone' : 'unknown'
+}
+/** Why and where a delivered task's worktree stays. */
+const keptWords = (held: 'uncommitted' | 'unknown', wt: string) => `worktree kept, ${held === 'unknown' ? 'git could not read it' : 'it has uncommitted changes'}: ${wt}`
+
 /** Host: how far a task came, as lines for its stop's message; "unknown" for what git does not give. */
 async function howFar($: $, t: Task) {
   const stage = `Last stage: ${t.agentId ? 'worker started' : t.made ? 'worktree made' : 'claimed'}`
@@ -612,27 +704,19 @@ async function tick($: $) {
       const ref = deleted ? t.head : t.branch
       const into = repo && ref ? await mergedInto($, repo, ref, t.base!) : undefined
       if (into) {
-        // A worktree with changes nobody committed is never forced away.
-        // `normal` whatever status.showUntrackedFiles says.
-        const status = await $.process.run(['git', '-C', t.worktree, 'status', '--porcelain', '--untracked-files=normal'])
-        const dirty = changed(status.stdout).length > 0
-        // A worktree folder that is gone and that git no longer lists is not removed again; only a list that worked says so.
-        const list = status.exitCode === 0 ? undefined : await git('worktree', 'list', '--porcelain')
-        const gone = list?.exitCode === 0 && !lists(list.stdout, t.worktree!)
-        // A remove that fails keeps the worktree's path on the task, so Discard still offers it.
-        let removed = false
-        if (dirty) $.ui.toast(`kiss-mini ${t.id}: merged; worktree kept, it has uncommitted changes: ${t.worktree}`)
-        else {
-          const sha = deleted ? t.head : (await git('rev-parse', t.branch)).stdout.trim()
-          removed = !gone && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
-          // The owner and the sender learn who removed the worktree, and where the branch stands.
-          const said = deleted
-            ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${removed ? '; its worktree is removed' : ''}`
-            : `kiss-mini ${t.id}: merged into ${into}${removed ? '; its worktree is removed' : ''}; branch ${t.branch} at ${sha}`
-          $.ui.toast(said)
-          if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
-        }
-        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(removed || gone ? { worktree: undefined } : {}) })
+        const sha = deleted ? t.head : (await git('rev-parse', t.branch)).stdout.trim()
+        // A worktree with changes nobody committed, or that git cannot read, is never forced away; one whose remove fails
+        // keeps its path on the task too, so Discard still offers it.
+        const held = await heldBy($, repo!, t.worktree)
+        const removed = held === 'clean' && (await git('worktree', 'remove', '--force', t.worktree)).exitCode === 0
+        // The owner and the sender learn what became of the worktree, and where the branch stands.
+        const end = removed ? '; its worktree is removed' : held === 'gone' ? '' : `; ${keptWords(held === 'clean' ? 'unknown' : held, t.worktree)}`
+        const said = deleted
+          ? `kiss-mini ${t.id}: merged into ${into}; branch ${t.branch} is deleted, its last commit ${sha} is in ${into}${end}`
+          : `kiss-mini ${t.id}: merged into ${into}${end}; branch ${t.branch} at ${sha}`
+        $.ui.toast(said)
+        if (t.return) await $.session.send({ to: { sessionId: t.sender }, text: said }).catch(() => {})
+        await save($, { ...t, state: 'done', delivered: 'merge', deliveredAt: now, ...(removed || held === 'gone' ? { worktree: undefined } : {}) })
         continue
       }
     }
@@ -903,9 +987,12 @@ async function deliverOnce($: $, id: string, how: Delivery) {
       }
     }
     if (r.exitCode !== 0) return failed(`${how === 'pr' && pushed ? 'pushed; draft PR failed: ' : ''}${[r.stdout, r.stderr].map(x => x.trim()).filter(Boolean).join('\n')}`)
-    // The delivered work is the branch (or, for a discard, nothing): the worktree goes, whatever it holds. A worktree
-    // git no longer lists (its folder deleted, then pruned) is gone too; only a list that worked says so.
-    if (t.worktree) {
+    // A discard's worktree goes, whatever it holds; a delivered branch's goes only when nothing in it is lost.
+    const held = t.worktree && how !== 'discard' ? await heldBy($, t.cwd, t.worktree) : 'clean'
+    if (held === 'uncommitted' || held === 'unknown') $.ui.toast(`kiss-mini ${id}: ${how} done; ${keptWords(held, t.worktree!)}`)
+    else if (held === 'gone') left = { ...left, worktree: undefined }
+    else if (t.worktree) {
+      // A worktree git no longer lists (its folder deleted, then pruned) is gone too; only a list that worked says so.
       const removed = await git('worktree', 'remove', '--force', t.worktree)
       const list = removed.exitCode === 0 ? removed : await git('worktree', 'list', '--porcelain')
       const listed = lists(list.stdout, t.worktree)
@@ -1086,9 +1173,9 @@ export const register: Register = on => {
     // Monitor's shell command would start in the host's folder, past the cd below and the worktree guard.
     if (t && isCode(t) && String(e.tool) === 'Monitor') return { deny: 'kiss-mini: a code worker runs shell commands only with Bash, in its worktree. Use Bash.' }
     // A question reads the owner's own working tree: it writes no file there, and its commands leave no caches.
-    // shortcut: read-only by rule; only Edit, Write and NotebookEdit are denied and the Python and pytest caches are
-    // off, so a Bash command (cargo test, pytest --cov, sed -i, git stash) can still write in the checkout; upgrade:
-    // deny write verbs in Bash, or run the question in a copy of the working tree.
+    // shortcut: read-only by rule; only Edit, Write, NotebookEdit and git writes (the guard below) are denied and the
+    // Python and pytest caches are off, so a Bash command (cargo test, pytest --cov, sed -i) can still write in the
+    // checkout; upgrade: deny write verbs in Bash, or run the question in a copy of the working tree.
     if (t?.kind === 'question' && FILE_TOOLS.includes(String(e.tool))) {
       return { deny: 'kiss-mini: a question changes no file. Answer from what you read.' }
     }
@@ -1169,16 +1256,18 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Host: a code or bug worker's git writes and file writes stay in its worktree; its git reads may look outside. It
+  // Host: a code or bug worker's git writes and file writes stay in its worktree; its git reads may look outside. A
+  // question has no worktree, so each git write is outside, in Bash and in Monitor's shell command. It
   // runs before the push guard, so a command that does both gets one deny that names both rules.
   // shortcut: symlinks are not followed; Bash writes other than git (sed -i, >), git run by a script, xargs or env -C,
   // and a git output path other than --output (format-patch -o) are not caught; a cd in eval text does not carry to
   // the commands after it, and one in a subshell does; upgrade: run the worker in a sandbox that allows writes only in
   // its worktree.
-  on('tool.call', { tool: ['Bash', 'Edit', 'Write', 'NotebookEdit'] }, async ($, e, next) => {
+  on('tool.call', { tool: ['Bash', 'Monitor', 'Edit', 'Write', 'NotebookEdit'] }, async ($, e, next) => {
     const a = e as unknown as Record<string, unknown>
     if (e.agentId === undefined || !(await isHost($))) return next(e)
     const t = (await tasks($)).find(x => x.agentId === e.agentId)
+    if (t?.kind === 'question' && gitOutside(String(a.command ?? ''), undefined, undefined)) return { deny: `kiss-mini: ${QUESTION_GIT}. Answer from what you read.` }
     if (!t || !isCode(t) || !writesOutside(a, t.worktree)) return next(e)
     const alsoDelivers = String(e.tool) === 'Bash' && delivers(String(a.command))
     return { deny: `${ONLY_WORKTREE}${alsoDelivers ? ", and only the owner's press in the /kiss-mini pane pushes, merges or opens a pull request" : ''}. Commit on your branch and report.` }

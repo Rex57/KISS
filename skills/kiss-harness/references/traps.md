@@ -36,3 +36,5 @@ A project's own traps are in its facts file (`.kiss/project.md`).
 - A GUI app: before a click or a key, refuse while another copy of the product runs (the owner's own app gets the
   click), and check which app is in front through a second source (its process id or window title), not the
   screenshot alone.
+- Code Mode: a loop left running stops when its script returns. Put a long check in one shell command with a short
+  timeout, so it moves to the background.

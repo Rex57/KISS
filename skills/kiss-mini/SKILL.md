@@ -40,7 +40,8 @@ skipped, and the worker does what the "Without it" column says.
 
 - `<task>`: a code task (`bug` when it reports a failure). `--base <branch>` names its base; else the checkout's
   current branch.
-- `ask <question>`: a question task.
+- `ask <question>`: a question task: its worker changes no file and no git state, and runs only the git commands that rule 3
+  of the worker's rules names.
 - `watch <pull request | CI run | test command>`: a watch task.
 - `status`: the task list.
 - `stop <id>`: stop that task's worker with your agent's own stop (Claude Code: `TaskStop`, or `claude stop` for a

@@ -39,7 +39,7 @@ Suggested skills: <the skills for this kind, from the table below>
 
 A worktree or a task folder inside the checkout may be written from `<Checkout>`, as `<Checkout>/.kiss/worktrees/mini-<id>`. A question task leaves out
 `Base`, `Branch` and `Worktree`; its `Bash` line is `export PYTHONDONTWRITEBYTECODE=1
-PYTEST_ADDOPTS="-p no:cacheprovider"; cd '<Checkout>' && <command>`. The `CodeGraph` line is there only when the checkout
+PYTEST_ADDOPTS="-p no:cacheprovider"; cd '<Checkout>' && <command>`, and a `Git:` line below it holds rule 3's words on its git commands. The `CodeGraph` line is there only when the checkout
 has a CodeGraph index. `W`, the worker's starting folder (`$PWD`), is the worktree (a question: the checkout); the
 mod indexes it, and `T/seed.md` holds `codegraph explore -p "W"` on the task's words. Run the commands from that folder: after a
 `cd` into the Checkout, `-p "$PWD"` reads the base branch's index, with no warning. Read code with `codegraph explore|node|callers -p "W"` (one
@@ -110,9 +110,10 @@ With the mod, three more things can come:
    elsewhere. Start every Bash command as the brief's `Bash` line shows, with the folder's path in single quotes: a
    worker's shell starts in the host's folder, and the mod puts that prefix before a command without it, which makes
    auto mode review the command again. A code or bug worker's Monitor is denied (its shell command would start
-   outside the worktree): use Bash. A question task changes no file in the checkout outside T: it runs in the owner's own working tree, read-only by this rule;
-   the mod denies only Edit, Write and NotebookEdit and turns off the Python and pytest caches, so a Bash command can
-   still write there. A file the task makes for the main checkout's git-ignored folder (such as `.kiss/`) is made in
+   outside the worktree): use Bash. A question task changes no file in the checkout outside T and no git state: it runs in the owner's own working tree, and
+   a question runs only these git commands: status, log, diff, show, rev-parse, rev-list, ls-files, cat-file, blame, grep, merge-base, describe
+   (without `--output`). The mod denies every other git command of a question, its Edit, Write and NotebookEdit, and turns off the Python and
+   pytest caches; any other Bash command can still write there, so the rule holds without the mod too. A file the task makes for the main checkout's git-ignored folder (such as `.kiss/`) is made in
    the worktree's same folder, with paths that name the main checkout; the receiver copies it over after the merge.
 4. **Conduct:** ask one concrete question at a time. Stop at a design choice and ask it. Mark a draft as unfinished.
    A question about a running product: check each claim about its screens in the product itself, or mark the claim

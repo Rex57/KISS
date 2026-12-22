@@ -28,14 +28,23 @@ and the `Remote pushes:` choice. A no goes into the facts file as `Remote proof:
 2. **When:** one proof at each stop of the implementer and one after each fix round, at W's HEAD: `python3 -I
    "$HB/scripts/proof.py" R <the full sha of HEAD>`, in the background, outside a sandbox that blocks the network. Send the
    next tickets at once. You start it; the implementer never pushes.
-3. **The result** is one line in `R/decisions.md`, which only the script writes: `Remote proof at <sha>: open`, then `pass`,
-   `fail` or `could not run: <why>`.
+3. **The result** is one line in `R/decisions.md`, which only the script writes: `Remote proof at <sha>: open` (`open; already on <names>`
+   when a branch or tag that no yes covers held the commit before the command), then `pass`,
+   `fail` or `could not run: <why>`. The script lists origin's branches and tags before and after the command, also when the
+   command failed or ran out of time. It sees a wrong push at the end; it does not stop it, and it does not see a push that the
+   command took back.
    - `fail`: read the command's output, and put the failed tests as a fix-now line in the next message to the implementer.
+   - `fail: the command pushed this commit to <branch or tag>, which no yes covers`: the commit is on a main branch, on a tag, or
+     on a branch outside the standing yes's pattern (a yes for the run covers any branch but the main ones), and was not there
+     before. Tell the owner at once, with the name. The owner decides how to undo it; you remove nothing on origin. Start no
+     other proof until the project's command is corrected. A new proof of that commit gives this failure again while the commit is
+     still there; once the owner has taken it off, the command's own result counts.
    - `could not run`: tell the owner in one line. It is no pass and no skip: the script starts no more proofs in this run, and
      the close runs the local full check.
-   - No line, and the script says "refused" (exit 2): no proof ran. Tell the owner the reason in one line. When no yes of the
+   - No line, and the script says "refused" (exit 2): no proof ran (also when origin does not list its branches before the command). Tell the owner the reason in one line. When no yes of the
      owner lifts it, the close runs the local full check.
-   - `open` with no proof that runs (it was stopped): run the same command again; the new result replaces the line.
+   - `open` with no proof that runs (it was stopped): run the same command again; the new result replaces the line. The open line
+     says what was there before the stopped command, so a wrong push of that command makes the new result `fail`: keep the line as it is.
 4. **No recheck result, full check or merge gate passes** while a proof is open, or failed at W's HEAD: wait for it, or fix the
    failed test, and the new commit gets its own proof or full check. `metrics.py --record` refuses then too. Only when a
    proof of the run could not run, so that none can run again, does a local `Full check at <sha>: pass` written below the

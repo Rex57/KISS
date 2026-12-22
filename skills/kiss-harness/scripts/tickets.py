@@ -308,6 +308,16 @@ def selftest():
         with open(os.path.join(run, "run.json"), "w") as f:              # the template's own words give no hold
             json.dump({"PROJECT": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "project.md")}, f)
         assert not one_at_a_time(run), "the template's Shared test resources item says one at a time"
+        for body in ('{"START": 1000, "WAI', "[1]", ""):                  # run 17 D1: a damaged run.json stops continue
+            with open(os.path.join(run, "run.json"), "w") as f:
+                f.write(body)
+            for argv in ([], ["ELAPSED=5", "BUDGET=100"], ["--review", "T-1"]):
+                try:
+                    main(["tickets.py", "continue", run, *argv])
+                    raise AssertionError(f"must stop: {body!r}")
+                except SystemExit as x:
+                    assert str(x.code).startswith(os.path.join(run, "run.json") + " is damaged") and "\n" not in x.code, x.code
+            assert open(os.path.join(run, "run.json")).read() == body
         os.remove(os.path.join(run, "run.json"))                         # no run.json: no hold and no failure
         assert one_at_a_time(run) is False
     here = os.path.dirname(os.path.abspath(__file__))
@@ -427,11 +437,7 @@ def main(argv, lookup=briefs.run, now=time.time):
             review, argv = "".join(argv[i + 1:i + 2]), argv[:i] + argv[i + 2:]
             if review not in {r["id"] for r in rows}:
                 sys.exit(f"--review {review!r}: not a ticket id")
-        try:
-            with open(os.path.join(run, "run.json")) as f:
-                r = json.load(f)
-        except (OSError, ValueError):
-            r = {}
+        r = prompt.read_run(run) or {}
         # D14: ELAPSED= and BUDGET= read as prompt.py reads its values; a bare number or another word is refused
         words = argv[3:]
         if any("=" not in a for a in words):

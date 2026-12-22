@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-21
 
-Commit: 0b0c4b0c964c.
+Commit: 93cb8387a704.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -39,10 +39,10 @@ The 17 scripts that take `--selftest`:
 | `skills/kiss-harness/scripts/briefs.py` | (confirmed: skills/kiss-harness/scripts/briefs.py:202) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:703) |
 | `skills/kiss-harness/scripts/cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368) |
-| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1298) |
-| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:307) |
-| `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:185) |
-| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:397) |
+| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1302) |
+| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:309) |
+| `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:252) |
+| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:407) |
 | `skills/kiss-housekeeping/scripts/check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:365) |
 | `skills/kiss-housekeeping/scripts/inventory.py` | (confirmed: skills/kiss-housekeeping/scripts/inventory.py:115) |
 | `skills/kiss-housekeeping/scripts/move_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/move_docs.py:217) |
@@ -57,7 +57,7 @@ for f in $(git ls-files 'skills/*/scripts/*.py' 'rules/feedback.py' '.claude/ski
 done
 ```
 
-The loop prints a line only for a failure. It runs 18 selftests: the 17 above and the one of `tools/check_docs.py`, this repo's copy of the docs gate. The KISS update skill names the same set: every `--selftest` under `skills/` and its own (confirmed: .claude/skills/kiss-check-update/SKILL.md:36). Run in parallel at this commit, the 17 finished in under 40 seconds; `callcheck.py` and `check_docs.py` took 12 seconds each (inferred: one run on 2026-12-21). `proof.py` failed once in that parallel run and passed alone (not confirmed: no cause found; run it alone when it fails).
+The loop prints a line only for a failure. It runs 19 selftests: the 17 above and the two of `tools/`: `check_docs.py`, this repo's copy of the docs gate, and `leak_scan.py`, the leak scan. The KISS update skill names the same set: every `--selftest` under `skills/` and its own (confirmed: .claude/skills/kiss-check-update/SKILL.md:36). The slowest is `proof.py`, 24 to 47 seconds, because it pushes to real repos in a scratch folder; `callcheck.py` and `check_docs.py` take about 10 seconds each (inferred: 57 runs on 2026-12-21).
 
 ## The mod tests
 
@@ -99,7 +99,7 @@ python3 -I skills/kiss-docs/scripts/cite.py . docs/reference/settings.md
 
 ## What "all" means before a release
 
-The update skill's test step lists: every `--selftest`, `claude plugin validate .`, `claude plugin test .`, and the leak scan of `.kiss/project.md` (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37). Add the type check and the docs gate to that list (inferred: the type check guards the mod, and the housekeeping skill says to add the gate to the suite, skills/kiss-housekeeping/SKILL.md:85). The version in the four manifests and the tag belong to [release.md](release.md). The leak scan has no script in the repo (not confirmed: no scan script found).
+The update skill's test step lists: every `--selftest`, `claude plugin validate .`, `claude plugin test .`, and the leak scan, `python3 -I tools/leak_scan.py` (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37). Add the type check and the docs gate to that list (inferred: the type check guards the mod, and the housekeeping skill says to add the gate to the suite, skills/kiss-housekeeping/SKILL.md:85). The version in the four manifests and the tag belong to [release.md](release.md).
 
 ## What no test covers
 
@@ -108,5 +108,4 @@ The update skill's test step lists: every `--selftest`, `claude plugin validate 
 | The skill texts. A model reads them; no script tests what a model does with them. | (inferred: the selftests run scripts only) |
 | The mod in a real Claude Code window. The tests use a fake engine. | (confirmed: mods/kiss-mini/mini.test.tsx:12-13) |
 | Loading the plugin in Codex, Gemini CLI or Antigravity. | (not confirmed: no test of these agents found) |
-| That the four manifests carry the same version. | (not confirmed: no test found; the release page owns this check) |
 | A live GitHub or CI call. Selftests use fixtures and fakes. | (inferred: see the network note above) |
