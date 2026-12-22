@@ -26,7 +26,7 @@ else the address itself ("local" is the host of a path, and an ssh alias is the 
 no answer, or when ssh names no host, a standing yes does not hold.
 The command starts with no shell and no input.
 """
-import fnmatch, json, os, re, shlex, signal, subprocess, sys
+import fnmatch, json, os, re, shlex, signal, subprocess, sys, time
 
 LIMIT = 60 * 60   # seconds a proof may take
 LINE = re.compile(r"^\W*Remote proof at `?([0-9a-f]{40})`?: *(.*)$", re.M)
@@ -209,9 +209,10 @@ def no_permission(R, W, facts):
 
 def answer(command, sha, W, limit):
     """The result of one run of the command."""
-    # A stop while the command starts waits until p is there, so that the `finally` below ends the group. The signals are not
-    # blocked instead: the command would inherit that. An ignored one is no function, and stays ignored.
-    stops, p = [], None
+    # While the command may run, a stop is only recorded: the `finally` ends the group first, then puts the handlers back, and
+    # only then hands the first stop to its own handler. The signals are not blocked instead: the command would inherit that.
+    # An ignored one is no function, and stays ignored.
+    stops, p, code = [], None, None
     handlers = {s: h for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT) for h in [signal.getsignal(s)] if callable(h)}
     try:
         for s in handlers:
@@ -220,18 +221,21 @@ def answer(command, sha, W, limit):
             p = subprocess.Popen(shlex.split(command) + [sha], cwd=W, stdin=subprocess.DEVNULL, start_new_session=True)
         except (OSError, ValueError) as e:
             return f"could not run: {e}"
-        finally:
-            for s, h in handlers.items():
-                signal.signal(s, h)
-            for n in stops[:1]:
-                handlers[n](n, None)
-        code = p.wait(limit)
-    except subprocess.TimeoutExpired:
-        return f"could not run: no answer in {limit / 60:g} minutes"
+        end = time.monotonic() + limit
+        while code is None and not stops:     # steps of 0.2 s: a recorded stop ends the wait
+            try:
+                code = p.wait(max(0, min(0.2, end - time.monotonic())))
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= end:
+                    return f"could not run: no answer in {limit / 60:g} minutes"
     finally:                              # past the limit, or this script was stopped: nothing goes on behind it
         if p and p.poll() is None:
             os.killpg(p.pid, signal.SIGKILL)
             p.wait()
+        for s, h in handlers.items():
+            signal.signal(s, h)
+        for n in stops[:1]:
+            handlers[n](n, None)
     return {0: "pass", 1: "fail"}.get(code, f"could not run: exit {code}")
 
 
@@ -408,7 +412,7 @@ def selftest():
             until = time.monotonic() + 10
             while time.monotonic() < until:
                 try:
-                    os.killpg(int(open(ran).read()), 0)
+                    os.killpg(int(open(ran).read().split()[0]), 0)
                 except (ProcessLookupError, PermissionError):     # macOS answers "not permitted" for a group of zombies
                     return True
                 time.sleep(0.01)
@@ -742,6 +746,31 @@ def selftest():
             assert late_stop("sleep 60 & wait", signal.SIG_DFL, stop) == code, stop
             assert gone() and lines(R) == [(b, "open")], (stop, lines(R))
         assert late_stop("exit 0", signal.SIG_IGN, *stops) == 0 and lines(R) == [(b, "pass")], "ignored at the start: it goes on"
+        # two stops that wait together (the proof is halted while they come): the second cannot end it before the group
+        ruled("sh -c 'sleep 60 & echo $$ $! > ran.new; mv ran.new ran; wait'")
+        write(book, f"Full check at {b}: pass\n")
+        p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
+        until = time.monotonic() + 60                                          # a backstop, as above
+        while not os.path.exists(ran) and time.monotonic() < until:
+            time.sleep(0.02)
+        for s in (signal.SIGSTOP, signal.SIGINT, signal.SIGTERM, signal.SIGCONT):
+            p.send_signal(s)
+        assert p.wait() in (-signal.SIGINT, 143), p.returncode
+        assert gone() and lines(R) == [(b, "open")], lines(R)
+        # ... and a second stop in the moment before the kill of the group (here sent by the kill itself), after the first one
+        hooked = ("import os, signal, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\nreal = os.killpg\n"
+                  "def killpg(pid, sig):\n    if sig == signal.SIGKILL:\n        os.kill(os.getpid(), signal.SIGTERM)\n        time.sleep(0.2)\n"
+                  "    return real(pid, sig)\nos.killpg = killpg\nsys.exit(proof.main(sys.argv))\n")
+        os.remove(ran)
+        p = subprocess.Popen([sys.executable, "-I", "-c", hooked, os.path.dirname(os.path.abspath(__file__)), R, b], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
+        until = time.monotonic() + 60                                          # a backstop, as above
+        while not os.path.exists(ran) and time.monotonic() < until:
+            time.sleep(0.02)
+        p.send_signal(signal.SIGINT)
+        assert p.wait() == -signal.SIGINT, p.returncode
+        assert gone() and lines(R) == [(b, "open")], lines(R)
         ruled(noted % 0)
         write(book, f"Full check at {b}: pass\n- Remote proof at `{b}`: open\n\n## Triage\n")
         assert cli(b)[0] == 0 and metrics.refusal(R) == "", metrics.refusal(R)
