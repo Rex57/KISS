@@ -121,8 +121,9 @@ def prepare(task, arm):
             sh("codegraph", "init", d, stdin=subprocess.DEVNULL)
     script = lambda s, *x: sh(sys.executable, "-I", os.path.join(plug, HB, "scripts", s), *x)
     script("tickets.py", "render", R)
+    smoke = ["SMOKE=python3 -I skills/kiss-harness/scripts/prompt.py --selftest"] if "SMOKE" in read(os.path.join(plug, HB, "scripts/prompt.py")) else []   # newer versions refuse it
     script("prompt.py", "start", R, "W=" + W, "BR=" + name, "SCR=" + scratch, "MAIN=" + main, "PROJECT=" + facts, "TITLE=" + t["title"], "BASE=" + base,
-           "SMOKE=python3 -I skills/kiss-harness/scripts/prompt.py --selftest", "APP=none: scripts and a mod, their tests are the product")
+           "APP=none: scripts and a mod, their tests are the product", *smoke)
     return W, base, script("prompt.py", "implementer", R)
 
 
