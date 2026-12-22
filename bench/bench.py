@@ -135,7 +135,7 @@ def launch(name, W, base, prompt, arm, setup, more, d):
            else ["--setting-sources", "project,local", "--strict-mcp-config"])        # bare: no user settings, no plugins
     cmd = ["claude", "-p", prompt, "--model", model, "--effort", effort, "--permission-mode", "auto", "--output-format", "json",
            "--max-budget-usd", str(BUDGET), *own]
-    r = dict({"id": name, "arm": arm, "setup": setup, "W": W, "base": base, "at": time.time()}, **more)
+    r = dict({"id": name, "arm": arm, "setup": setup, "W": W, "base": base, "at": time.time(), "load": round(os.getloadavg()[0])}, **more)
     with open(os.path.join(d, name + ".out"), "w") as out:
         return r, subprocess.Popen(cmd, cwd=W, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
@@ -149,6 +149,9 @@ def pool(exp, log, jobs, cap):
     spent, have = sum(x.get("cost") or 0 for x in old if not x.get("copied")), {x["id"] for x in old}
     jobs = [j for j in jobs if j[0] not in have]
     random.shuffle(jobs)
+    while jobs and os.getloadavg()[0] > os.cpu_count():          # minutes on a busy computer say nothing
+        print("waiting: the load of this computer is %.0f, more than its %d cores" % (os.getloadavg()[0], os.cpu_count()), flush=True)
+        time.sleep(60)
     while live or jobs:
         while jobs and len(live) < POOL:
             if spent > float(cap):
@@ -347,7 +350,7 @@ def report(exp, control=None):
     mean = lambda v, k: statistics.mean(r[k] for r in v)
     print("%-40s %5s %5s %6s %6s %6s %7s %6s %6s  %s" % ("run", "must", "deep", "min", "model", "tools", "$", "+prod", "+test", "look at"))
     for r in sorted(R, key=lambda r: r["id"]):
-        odd = (["own tests: " + ", ".join(r["suite"])] if r["suite"] else []) + (["read: " + ", ".join(r["looked"])] if r.get("looked") else []) + (["late"] if r["late"] else [])
+        odd = (["own tests: " + ", ".join(r["suite"])] if r["suite"] else []) + (["read: " + ", ".join(r["looked"])] if r.get("looked") else []) + (["late"] if r["late"] else []) + (["busy computer: load %d" % r["load"]] if r.get("load", 0) > 4 * os.cpu_count() else [])
         print("%-40s %4.0f%% %4.0f%% %6.1f %6.1f %6.1f %7.2f %6d %6d  %s" % (r["id"], r["must"], r["deep"], r["minutes"], r["model_minutes"], r["tool_minutes"], r["dollars"], r["product"], r["test"], "; ".join(odd)))
     for key in ("setup", "arm", "task"):
         print("\nby " + key)
