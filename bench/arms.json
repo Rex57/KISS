@@ -1,0 +1,39 @@
+{
+  "bare": {
+    "about": "the ticket as a plain request: no KISS, no user settings, no plugins"
+  },
+  "kiss": {
+    "about": "KISS 3.1.0 with the user's own setup, its implementer prompt as released",
+    "ref": "v3.1.0"
+  },
+  "short": {
+    "about": "KISS 3.1.0 with the short implementer prompt",
+    "ref": "v3.1.0",
+    "files": {
+      "skills/kiss-harness/templates/implementer.md": "arms/short.md"
+    }
+  },
+  "lean": {
+    "about": "an earlier short prompt, with no CodeGraph index and no word on the smallest change",
+    "ref": "v3.1.0",
+    "files": {
+      "skills/kiss-harness/templates/implementer.md": "arms/lean.md"
+    },
+    "codegraph": false
+  },
+  "nograph": {
+    "about": "KISS 3.1.0 with every CodeGraph step and its index taken out",
+    "ref": "v3.1.0",
+    "files": {
+      "skills/kiss-harness/templates/implementer.md": "arms/nograph.md"
+    },
+    "codegraph": false
+  },
+  "codemode": {
+    "about": "KISS 3.1.0 in Code Mode",
+    "ref": "v3.1.0",
+    "env": {
+      "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
+    }
+  }
+}

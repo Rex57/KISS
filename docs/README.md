@@ -19,6 +19,7 @@ Start here. This page holds no facts: it leads you to the page that does.
 | Why is KISS built this way? | [decisions.md](decisions.md) |
 | How do I run the tests? | [operations/run-the-tests.md](operations/run-the-tests.md) |
 | How do I release a version? | [operations/release.md](operations/release.md) |
+| Is a new model or a changed prompt better? | [bench/README.md](../bench/README.md); the results: [bench/report/result.md](../bench/report/result.md) |
 | Who owns what? | [OWNERS.md](../OWNERS.md) |
 | Which license holds for which release? | [README.md](../README.md#license) |
 | What changed in a release? | the [release notes on GitHub](https://github.com/Rex57/KISS/releases); CHANGELOG.md (not written yet) |
@@ -35,11 +36,12 @@ Start here. This page holds no facts: it leads you to the page that does.
 
 ## By kind
 
-- **How-to:** [run the tests](operations/run-the-tests.md), [release](operations/release.md)
+- **How-to:** [run the tests](operations/run-the-tests.md), [release](operations/release.md),
+  [the benchmark](../bench/README.md)
 - **Reference:** [FSD](reference/kiss-fsd.md), [commands](reference/commands.md), [settings](reference/settings.md),
   [data](reference/data.md), [glossary](reference/glossary.md), [SPEC.md](../SPEC.md), [OWNERS.md](../OWNERS.md)
 - **Explanation:** [ARCHITECTURE.md](../ARCHITECTURE.md)
-- **Log:** [decisions.md](decisions.md)
+- **Log:** [decisions.md](decisions.md), [the benchmark results](../bench/report/result.md)
 
 The skill files in `skills/` are the product, not docs: an agent reads them when it runs a skill.
 
