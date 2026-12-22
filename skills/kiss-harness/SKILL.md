@@ -171,11 +171,12 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    it with the ticket rules of that page (its failure-path
    lines, and a message to an agent checked against that agent's standing prompt). Then `prompt.py fix R ROUND=<n>`
    → the SAME implementer. Check each test its answer names from the diff and the test output (run the
-   test). Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
+   test). Then run `callcheck.py -p W FIX_BASE..FIX_HEAD` (the round's commits) and read its caller lines, as in step 5.
+   Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
    `metrics.py --last <its output file> > R/answer-<n>.md`); a round that a handoff split has two answers: append the
    second to the same file (`>>`) under a heading of its own, so the recheck reads both. When the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
-   ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`; with two reviewers, send it to both and save the
-   second's to `R/review-<n+1>b.md`).
+   ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`; with two reviewers, send it to both and save both
+   `R/review-<n+1>.md` and `R/review-<n+1>b.md`, also when one has no findings).
    When an earlier round of the same review had no recheck, FIX_BASE is the head that review read, so the recheck covers
    that round too. After a recheck, a low finding that touches no guard, data or owner rule opens no fix round, also when
    it lies inside the round's own fix and at the cap: it joins the round that another finding opens, else the merge
