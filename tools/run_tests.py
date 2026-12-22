@@ -11,6 +11,11 @@ import fnmatch, os, signal, subprocess, sys, tempfile, time
 ME = "tools/run_tests.py"
 SCRIPTS = ("skills/*/scripts/*.py", "rules/*.py", ".claude/skills/*/scripts/*.py", "tools/*.py")
 LIMIT = 600  # seconds for one test
+# the files of the repo that prompt.py's selftest reads: a change to one starts it
+PROMPT_READS = ("skills/kiss-harness/templates/*", "skills/kiss-harness/SKILL.md", "skills/kiss-harness/references/close.md",
+                "skills/kiss-harness/references/clock.md", "skills/kiss-harness/references/traps.md", "mods/kiss-mini/register.tsx",
+                "skills/kiss-mini/references/handoff.md", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json",
+                "gemini-extension.json", ".antigravity-plugin/plugin.json")
 
 
 def plan(root, files):
@@ -37,7 +42,7 @@ def plan(root, files):
         hit = [selftest_of[f]] if f in selftest_of else []
         if f.startswith("mods/") or f == "skills/kiss-mini/references/handoff.md":
             hit.append(mod)
-        if f in ("mods/kiss-mini/register.tsx", "skills/kiss-mini/references/handoff.md"):     # prompt.py compares their words
+        if any(fnmatch.fnmatch(f, g) for g in PROMPT_READS):
             hit += [t for n, t in selftest_of.items() if n.endswith("/prompt.py")]
         if f.endswith(".md"):
             hit += [check, gate]
@@ -92,7 +97,9 @@ def run(root, files=(), limit=LIMIT):
             if why != "exit 0":
                 failed += 1
                 out.seek(0)
-                print("\n".join(["FAIL %s (%s)" % (name, why)] + ["    " + x for x in out.read().rstrip().split("\n")[-15:]]))
+                rows = out.read().rstrip().split("\n")
+                named = [x for i, r in enumerate(rows) if r.startswith("(fail)") for x in rows[i:i + 2]]   # the mod test's name and why
+                print("\n".join(["FAIL %s (%s)" % (name, why)] + ["    " + x for x in named + rows[-15:]]))
     finally:
         for _, p, out, _ in runs:
             if p and p.returncode is None:
@@ -170,6 +177,21 @@ def selftest():
             code, said = cli("skills/a/scripts/bad.py")
             assert code == 1 and said[0] == "FAIL skills/a/scripts/bad.py (exit 3)" and said[-2] == "    line 29", said
             assert "    line 0" not in said and said[-1].startswith("tests: 1 of 1 failed in "), said
+
+            # F2: a mod test's own words stand above the last lines
+            write("skills/a/scripts/named.py", ok + "    print('(fail) the 24 hour test [9ms]\\n  AssertionError: not expired')\n"
+                  "    for i in range(30):\n        print('line', i)\n    sys.exit(1)\n")
+            code, said = cli("skills/a/scripts/named.py")
+            assert code == 1 and said[1:3] == ["    (fail) the 24 hour test [9ms]", "      AssertionError: not expired"], said
+            assert said[-2] == "    line 29" and len(said) == 1 + 2 + 15 + 1, said
+
+            # F3: a file that prompt.py's selftest reads starts it
+            write("skills/kiss-harness/scripts/prompt.py", ok), write("skills/kiss-harness/templates/fix.md", "")
+            for f, count in (("skills/kiss-harness/templates/fix.md", 3), ("skills/kiss-harness/SKILL.md", 3),
+                             ("skills/kiss-harness/references/clock.md", 3), ("gemini-extension.json", 2)):
+                code, said = cli(f)
+                assert code == 0 and said[-1].startswith("tests: %d passed in " % count), (f, said)
+            asked()
 
             write("skills/a/scripts/hang.py", '# --selftest\nimport os, subprocess, time\n'
                   'c = subprocess.Popen(["sleep", "60"])\nopen(%r, "w").write("%%d %%d" %% (os.getpid(), c.pid))\ntime.sleep(60)\n' % pids)
