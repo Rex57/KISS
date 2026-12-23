@@ -48,7 +48,7 @@ MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "gemini-
 FACTS = {"Full check time:": "the budget adds no time for the full check",
          "Merge:": "the merge gate asks", "After merge:": "a later commit asks", "Flake check:": "the close starts no flake check",
          "Shared test resources:": "this project's heavy tests may run beside each other",
-         "Heavy tests:": "no test waits in the queue, so two heavy ones may run at the same time"}   # each line start warns on, and what no line means (D8)
+         "Heavy tests:": "only the checks of a resource that is \"one at a time\" wait in the queue"}   # each line start warns on, and what no line means (D8)
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
@@ -758,7 +758,7 @@ def selftest():
                     "WARN: the facts file has no `After merge:` line: a later commit asks",
                     "WARN: the facts file has no `Flake check:` line: the close starts no flake check",
                     "WARN: the facts file has no `Shared test resources:` line: this project's heavy tests may run beside each other",
-                    "WARN: the facts file has no `Heavy tests:` line: no test waits in the queue, so two heavy ones may run at the same time"], warns
+                    "WARN: the facts file has no `Heavy tests:` line: only the checks of a resource that is \"one at a time\" wait in the queue"], warns
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == "2.1.1" and e == "", (body, o, e)
         quiet = call(root, "implementer", R, "ELAPSED=1")
         assert quiet[1] == "" and "Run 9" in quiet[0], "an older version and a folder that is not one: nothing"
