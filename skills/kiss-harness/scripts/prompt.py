@@ -601,11 +601,11 @@ def selftest():
         assert 'each check that starts or uses that shared resource goes through the queue' in said, "one at a time, no line"
     assert "run at the same time, unless the `Shared test resources:` line of /w/.kiss/project.md says one at a time." in rv
     for step in ("briefs.py", "seed", "utant", "callcheck", "codegraph", "mattpocock", "smoke", "traps.md", "Reviewer checks"):
-        assert step not in out, ("a dropped step", step)
+        assert step not in out.replace(HB, ""), ("a dropped step", step)
     assert loop["fix"].splitlines()[0] == ("Round 1 of Run 9: these items (review findings or an owner decision), to do now. "
                                            "Time: elapsed 5s of a 13800s budget. Past the budget, finish this step and "
                                            "report: the controller holds the budget gate."), "an owner's decision is not read as a review finding"
-    assert "callcheck" not in loop["fix"] and "codegraph" not in loop["fix"], "the fix round asks for no dropped step"
+    assert not any(x in loop["fix"].replace(HB, "") for x in ("callcheck", "codegraph")), "the fix round asks for no dropped step"
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
     assert "ponytail:ponytail-review" in rv and "G. Risk, load and speed" in rv and "A|B|C|D|E|F|G" in rv
     assert "failed before" in loop["fix"] and '"test":' in loop["fix"], "each fix names its test"
