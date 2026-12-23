@@ -1,14 +1,15 @@
 ---
 name: kiss-harness
-description: Build a feature from a spec and tickets with one implementer subagent and one reviewer that uses the running product. Use when the user asks to build a feature or a list of changes "with the harness" or "with KISS", or says "kiss harness" or "harness run".
+description: Build a feature from a spec and tickets with one or two implementer subagents and one reviewer that uses the running product. Use when the user asks to build a feature or a list of changes "with the harness" or "with KISS", or says "kiss harness" or "harness run".
 allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" *)
 ---
 
 # KISS harness
 
 You are the **controller**: the main session. You settle the decisions and write the spec and the tickets with the
-owner, start one implementer subagent, have one reviewer subagent use the running product, sort the findings, and
-send each fix back to the same implementer. You never write product code yourself.
+owner, start one implementer subagent (two when the plan has two lanes), have one reviewer subagent use the running
+product, sort the findings, and send each fix back to the implementer that built it. You never write product code
+yourself.
 
 `HB` is this skill's folder (the folder of this file). Run its scripts as `python3 -I "$HB/scripts/<name>.py"`.
 How your agent starts, waits for and continues a subagent: [references/agents.md](references/agents.md). Read it
@@ -83,13 +84,16 @@ the "Without it" column says.
    - `weight`: a whole number from 1 to 3, 10 minutes each in the budget; none counts 1. 2 is for a ticket that adds a 3D
      view, a drag gesture or a drawer.
    - Run `tickets.py check R`. Then cut each line that no person asked for (`ponytail` at **full** level), and record each
-     cut in `decisions.md`.
+     cut in `decisions.md`. Then `tickets.py plan R`: it says whether one or two implementers build, and writes
+     `R/lanes.json`. When the owner wants one, `tickets.py plan R --one`.
    - **The tickets gate** shows the breakdown with each ticket's weight, the `(reviewer) ` lines, the defaults you took,
-     the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or `Prior art: no (owner)`), and, when the run
+     the plan as `tickets.py plan` printed it, the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or `Prior art: no (owner)`), and, when the run
      adds or changes a module's interface or a seam, whether `codebase-design` ran, with its result. It also asks the
      run's one yes when the facts file has a `Remote proof:` line whose pushes ask. Change the tickets until the owner
      says yes.
 3. **Worktree** `W = <repo>/.kiss/worktrees/<run>/` on a new branch from the main branch; `codegraph init "W" </dev/null`;
+   with two implementers also `W2 = <repo>/.kiss/worktrees/<run>-2/` on a branch of its own from the same commit, with
+   its own index;
    `tickets.py freeze R` (from then on `check` refuses any change but `passes`); `R/progress.md` with one line: the skills
    of the table above that the run uses and their plugin versions (the version folder in each skill's base path). W and
    SCR (step 4) are git-ignored folders of the repo, never a session scratch folder, which a session restart can delete.
@@ -102,6 +106,9 @@ the "Without it" column says.
    it prints before the build: the facts file needs no edit unless the owner wants another behaviour. Then
    `prompt.py implementer R` → start ONE subagent with that text, on the model and effort of the Models rule
    (`references/agents.md`), in the background. It builds a few tickets per turn, then stops.
+   **Two implementers** (`R/lanes.json` has two lanes): give `prompt.py start` also `W2=<W2> BR2=<its branch>`, and start
+   each one from its own text, `prompt.py implementer R LANE=1` and `LANE=2`; the text ends with its first tickets. When
+   `LANE=2` says it has nothing to build yet, start it after the merge that gives it a ticket.
 5. **When it stops**, after tickets or after a fix round:
    - **Check** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN status` (empty
      for the files that `git -C W diff --name-only BASE..HEAD` names; another session's files do not stop the run).
@@ -121,6 +128,18 @@ the "Without it" column says.
    - **A remote proof**, only with a `Remote proof:` line in the facts file: start one at W's HEAD in the background by
      [references/remote-proof.md](references/remote-proof.md), and send the next work at once. No recheck result, full
      check or merge gate passes while one is open, or failed at W's HEAD.
+   **With two implementers,** each stop is one implementer's (N), and the other may still build:
+   - The checks above run in N's worktree; then `python3 -I "$HB/scripts/tickets.py" merge R N` takes the other one's
+     finished commits into it. After a merge, run `callcheck.py -p <N's worktree> BASE..HEAD`: a function that one renamed
+     and the other calls shows only now. Exit 3 is a conflict: the worktree is unchanged, and the printed text is the first
+     job of N's next message. Never resolve it yourself.
+   - The next message is `tickets.py continue R --lane N`, with `--review <ID>` for each risky ticket under review. When it
+     prints nothing, N waits: at the other one's next stop, run `merge R N` for N too and ask again.
+   - A fix round or a handoff of N names it: `prompt.py fix R ROUND=<n> LANE=N`, `prompt.py handoff R ROUND=<n> LANE=N`.
+     Between tickets its new agent gets `prompt.py implementer R LANE=N`, the progress line and the message.
+   - When neither has an open ticket, `merge R 1`: W then holds the whole run, and the review and the close read W. The
+     fix rounds of that review go to implementer 1.
+
 6. **A risky ticket** is reviewed alone as soon as the implementer names it: step 7 on its commits, with `t<the ticket's
    number>` in place of n in each file name and as `ROUND` in each `prompt.py` step (T-3: `review-t3.md`, `sort-t3.json`,
    `fix-t3.md`, `answer-t3.md`; its second round `t3-2`). At once send the implementer `tickets.py continue R --review <ID>`:

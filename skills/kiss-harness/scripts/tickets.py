@@ -10,6 +10,10 @@
   python3 -I tickets.py plan RUN [--one] one or two implementers ("lanes"), from depends_on and files: two only when the
                                          second saves at least 20% of the build weight (--one: the owner wants one).
                                          Writes RUN/lanes.json and prints the plan
+  python3 -I tickets.py merge RUN N      take the other implementer's finished commits into implementer N's worktree
+                                         (run.json's W, BR, W2, BR2), only while N is stopped. Exit 3 on a conflict, with the
+                                         text for implementer N; a conflict, a refusal and a stop in the middle leave the
+                                         worktree as it was (git 2.38 or later)
   python3 -I tickets.py pass RUN ID [W]  set one ticket to passed, one writer at a time; W (needed with two lanes) is the
                                          worktree whose HEAD holds the ticket's commit
   python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]... [--lane N]   the controller's message (at most 3 open
@@ -204,7 +208,7 @@ def replace(path, data):
 
 
 def marks(run):
-    """RUN/marks.json, ticket id -> the commit that holds it; {} with no file."""
+    """RUN/marks.json, ticket id -> {"sha": the commit that holds it, "s": the run's clock at the mark}; {} with no file."""
     try:
         return load(run, "marks.json")
     except FileNotFoundError:
@@ -232,7 +236,9 @@ def mark(run, tid, w=None):
             p = subprocess.run(["git", "-C", w, "rev-parse", "HEAD"], capture_output=True, text=True)
             if p.returncode:
                 sys.exit(f"pass {tid}: cannot read the HEAD of {w} ({p.stderr.strip()}); nothing changed")
-            replace(os.path.join(run, "marks.json"), dict(marks(run), **{tid: p.stdout.strip()}))
+            r = prompt.read_run(run) or {}
+            at = {"sha": p.stdout.strip(), "s": prompt.elapsed(r) if "START" in r else None}
+            replace(os.path.join(run, "marks.json"), dict(marks(run), **{tid: at}))
         elif len(lanes_of(run) or []) > 1:
             sys.exit(f"pass {tid}: with two implementers, name your worktree: pass {run} {tid} <W>")
         row["passes"] = True
@@ -242,7 +248,7 @@ def mark(run, tid, w=None):
 
 def merged(run, tid, w):
     """True when the commit that holds tid is in w's HEAD; False also when that cannot be read, with a line on stderr."""
-    sha = marks(run).get(tid)
+    sha = marks(run).get(tid, {}).get("sha")
     why = "it has no recorded commit" if not sha else "run.json names no worktree for this lane" if not w else ""
     if not why:
         p = subprocess.run(["git", "-C", w, "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True, text=True)
@@ -251,6 +257,58 @@ def merged(run, tid, w):
         why = p.stderr.strip()
     print(f"cannot tell whether {tid} is merged, so what needs it waits: {why}", file=sys.stderr)
     return False
+
+
+def lane_of_run(run, n):
+    """(implementer n's ticket ids, there(id): whether the other one's ticket is merged into n's worktree)."""
+    lanes = lanes_of(run)
+    if lanes is None or n not in [str(i) for i in range(1, len(lanes) + 1)]:
+        sys.exit(f"--lane {n!r}: not a lane of {os.path.join(run, 'lanes.json')} (`tickets.py plan` writes it)")
+    w = (prompt.read_run(run) or {}).get("W" if n == "1" else "W2")
+    return lanes[int(n) - 1], lambda tid: merged(run, tid, w)
+
+
+def merge(run, n):
+    """Take the other implementer's branch into implementer n's worktree. The merge is made beside the worktree
+    (merge-tree, commit-tree) and reaches it by one fast-forward, so nothing is ever half merged. 0, or 3 on a conflict."""
+    r = prompt.read_run(run) or {}
+    if len(lanes_of(run) or []) != 2 or n not in ("1", "2"):
+        sys.exit(f"merge: implementer 1 or 2 of a plan with two, not {n!r}")
+    try:
+        w, br, other = (r["W"], r["BR"], r["BR2"]) if n == "1" else (r["W2"], r["BR2"], r["BR"])
+    except KeyError as e:
+        sys.exit(f"merge: run.json has no {e.args[0]}: give it to `prompt.py start`")
+
+    def git(*args, ok=(0,)):
+        p = subprocess.run(["git", "-C", w, *args], capture_output=True, text=True)
+        if p.returncode not in ok:
+            sys.exit(f"merge: `git {' '.join(args)}` failed in {w}, which is unchanged: {p.stderr.strip() or p.stdout.strip()}")
+        return p
+
+    head = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if head != br:
+        sys.exit(f"merge: {w} is on {head}, not on {br}; nothing changed")
+    dirty = [l for l in git("status", "--porcelain").stdout.splitlines() if l != "?? .codegraph/"]
+    if dirty:
+        sys.exit(f"merge: {w} is not clean, so nothing changed: {'; '.join(dirty[:5])}")
+    if git("merge-base", "--is-ancestor", other, "HEAD", ok=(0, 1)).returncode == 0:
+        print(f"nothing new in {other}")
+        return 0
+    if git("merge-base", "--is-ancestor", "HEAD", other, ok=(0, 1)).returncode == 0:
+        new = other
+    else:
+        tree = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", other, ok=(0, 1))
+        if tree.returncode == 1:
+            files = ", ".join(tree.stdout.split("\n\n")[0].splitlines()[1:])
+            print(f"Merge conflict: the other implementer's branch {other} does not merge into your branch {br}: {files}. Your "
+                  f"worktree is unchanged. First job of this turn: in {w} run `git merge {other}`, resolve these files so that "
+                  "the work of both holds, commit the merge with the trailer lines, and run the tests of the files you "
+                  "resolved. Then go on.")
+            return 3
+        new = git("commit-tree", tree.stdout.split()[0], "-p", "HEAD", "-p", other, "-m", f"Merge {other} into {br}").stdout.strip()
+    git("merge", "-q", "--ff-only", new)
+    print(f"merged {other} into {br}")
+    return 0
 
 
 def continue_text(rows, elapsed=None, budget=None, review=(), lane=None, there=lambda tid: False):
@@ -556,7 +614,7 @@ def selftest():
         assert load(run) == shared, "a refused mark changes nothing"
         git(w1, "commit", "-q", "--allow-empty", "-m", "T-1")
         say("pass", run, "T-1", w1)
-        assert load(run)[0]["passes"] and marks(run)["T-1"] == git(w1, "rev-parse", "HEAD").strip()
+        assert load(run)[0]["passes"] and marks(run)["T-1"]["sha"] == git(w1, "rev-parse", "HEAD").strip()
         assert say("continue", run, "--lane", "2")[0] == "\n", "not merged yet: nothing to build"
         git(w2, "merge", "-q", "one")
         assert say("continue", run, "--lane", "2")[0].startswith("continue: open tickets T-3 (t-3), T-4 (t-4).")
@@ -588,13 +646,89 @@ def selftest():
         finally:
             json.dump = kept
         assert load(run) == many and not os.path.exists(os.path.join(run, "tickets.json.tmp"))
+    # a dry run of two lanes in a scratch repo, with no model
+    import callcheck
+    with tempfile.TemporaryDirectory() as tmp:
+        run, w1, w2 = (os.path.join(tmp, n) for n in ("run", "w one", "w two"))
+        os.makedirs(run)
+
+        def git(cwd, *args):
+            return subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True).stdout
+
+        def commit(w, name, body, message):
+            with open(os.path.join(w, name), "w") as f:
+                f.write(body)
+            git(w, "add", name)
+            git(w, "commit", "-q", "-m", message)
+
+        def merge_into(n):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                try:
+                    main(["tickets.py", "merge", run, n])
+                except SystemExit as x:
+                    return x.code, out.getvalue()
+
+        def state(w):
+            return git(w, "rev-parse", "HEAD"), git(w, "status", "--porcelain"), os.path.exists(
+                os.path.join(git(w, "rev-parse", "--absolute-git-dir").strip(), "MERGE_HEAD"))
+
+        os.makedirs(w1)
+        git(w1, "init", "-q", "-b", "one")
+        git(w1, "config", "user.name", "t")
+        git(w1, "config", "user.email", "t@example.com")
+        commit(w1, "a.py", "def area(x):\n    return x\n", "base")
+        base = git(w1, "rev-parse", "HEAD").strip()
+        git(w1, "worktree", "add", "-q", "-b", "two", w2)
+        for name, data in (("run.json", {"W": w1, "BR": "one", "W2": w2, "BR2": "two", "START": 0}),
+                           ("lanes.json", {"lanes": [["T-1"], ["T-2"]]}), ("tickets.json", [row("T-1"), row("T-2")])):
+            with open(os.path.join(run, name), "w") as f:
+                json.dump(data, f)
+        commit(w1, "a.py", "def size(x):\n    return x\n", "lane one renames")
+        commit(w2, "b.py", "from a import area\nprint(area(1))\n", "lane two calls")
+        with open(os.path.join(w2, "b.py"), "a") as f:                # not stopped or not clean: refused
+            f.write("\n")
+        before = state(w2)
+        code, out = merge_into("2")
+        assert "is not clean" in code and state(w2) == before, code
+        git(w2, "checkout", "-q", "b.py")
+        real = subprocess.run                                        # a stop in the middle: nothing half merged
+        def stopped(cmd, **kw):
+            if "commit-tree" in cmd:
+                raise KeyboardInterrupt
+            return real(cmd, **kw)
+        before = state(w2)
+        subprocess.run = stopped
+        try:
+            merge_into("2")
+            raise AssertionError("must stop")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            subprocess.run = real
+        assert state(w2) == before, state(w2)
+        assert merge_into("2") == (0, "merged one into two\n")      # lane two stops: it takes lane one's commits
+        assert merge_into("1") == (0, "merged two into one\n")      # the end: the run's branch holds all
+        assert merge_into("1") == (0, "nothing new in two\n")
+        log = git(w1, "log", "--format=%s").splitlines()
+        assert [log.count(s) for s in ("base", "lane one renames", "lane two calls")] == [1, 1, 1], log
+        assert git(w1, "status", "--porcelain") == git(w2, "status", "--porcelain") == ""
+        listed = callcheck.check(w1, base + "..HEAD", lambda w, t: ("", "", ["codegraph: no definition named area"] * len(t), []))
+        assert "b.py" in listed and "area" in listed, listed         # renamed in one lane, called in the other
+        commit(w1, "c.txt", "one\n", "one writes c")
+        commit(w2, "c.txt", "two\n", "two writes c")
+        before = state(w2)
+        code, out = merge_into("2")
+        assert code == 3 and state(w2) == before and before[2] is False, (code, state(w2))
+        assert out.startswith("Merge conflict: the other implementer's branch one does not merge into your branch two: c.txt. ") \
+            and f"in {w2} run `git merge one`" in out, out
     print("tickets selftest ok")
 
 
 def main(argv, lookup=cgcallers.call, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "plan", "pass", "continue"):
+    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "plan", "pass", "merge", "continue"):
         sys.exit(__doc__)
     cmd, run = argv[1], argv[2]
     rows = load(run)
@@ -625,6 +759,10 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         if len(argv) not in (4, 5):
             sys.exit(__doc__)
         print(mark(run, *argv[3:]))
+    elif cmd == "merge":
+        if len(argv) != 4:
+            sys.exit(__doc__)
+        sys.exit(merge(run, argv[3]))
     elif cmd == "continue":
         flags, rest, args = {"--review": [], "--lane": []}, argv[:3], iter(argv[3:])
         for a in args:
@@ -641,11 +779,7 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         r = prompt.read_run(run) or {}
         lane, there = None, lambda tid: False
         if flags["--lane"]:
-            lanes, n = lanes_of(run), flags["--lane"][0]
-            if lanes is None or n not in [str(i) for i in range(1, len(lanes) + 1)]:
-                sys.exit(f"--lane {n!r}: not a lane of {os.path.join(run, 'lanes.json')} (`tickets.py plan` writes it)")
-            lane = lanes[int(n) - 1]
-            there = lambda tid: merged(run, tid, r.get("W" if n == "1" else "W2"))
+            lane, there = lane_of_run(run, flags["--lane"][0])
         # D14: ELAPSED= and BUDGET= read as prompt.py reads its values; a bare number or another word is refused
         words = argv[3:]
         if any("=" not in a for a in words):

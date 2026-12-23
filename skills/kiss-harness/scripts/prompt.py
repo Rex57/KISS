@@ -21,7 +21,9 @@
   python3 -I prompt.py --selftest
 
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
-project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
+project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional), and for a plan with two
+implementers W2 and BR2 (the second one's worktree and branch). LANE=1 or LANE=2 on implementer, fix and handoff names
+the implementer: implementer then also prints its first `tickets.py continue` line. A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings; with a
 second reviewer, review-<ROUND>b.md too, both in one sort), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
@@ -48,7 +50,7 @@ FACTS = {"Full check time:": "the budget adds no time for the full check",
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
-START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "APP", "BUDGET"}
+START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "APP", "BUDGET", "W2", "BR2"}
 WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause); before `start` it goes to PRE_WAITS"
 BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
 # implementer.md's steps that hold for a fix too (the build, its test, the tests to run); the commit step is per ticket
@@ -144,6 +146,7 @@ def fill(step, keys, text=None):
     text = text if text is not None else open(os.path.join(T, step + ".md")).read()
     keys = dict(keys)
     keys.setdefault("HB", HB)
+    keys.setdefault("LANE", "")
     e, b = keys.pop("ELAPSED", None), keys.pop("BUDGET", None)
     if e is not None and b is None and "R" in keys:
         b = budget(keys["R"])
@@ -220,8 +223,9 @@ def start(R, values, root=ROOT, now=time.time):
     v = version(root) or "unknown"
     old = read_run(R) or {}
     W, MAIN = values.get("W"), values.get("MAIN")
-    if W and MAIN and indexed(MAIN) and not indexed(W):   # CodeGraph then answers for W from MAIN's index, with no warning
-        sys.exit(f'start: {W} has no CodeGraph index of its own: run `codegraph init "{W}" </dev/null`, then start again')
+    for w in (W, values.get("W2")):                 # CodeGraph then answers for w from MAIN's index, with no warning
+        if w and MAIN and indexed(MAIN) and not indexed(w):
+            sys.exit(f'start: {w} has no CodeGraph index of its own: run `codegraph init "{w}" </dev/null`, then start again')
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
     kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
@@ -281,6 +285,42 @@ def second_list(R, n):
     return path if os.path.exists(path) else None
 
 
+def lane_keys(step, R, keys):
+    """The values of one implementer of two (LANE): its worktree, branch and scratch folder, and the LANE sentences."""
+    n = keys.pop("LANE", None)
+    lanes = tickets_module().lanes_of(R)
+    two = len(lanes or []) == 2
+    if n is None:
+        if two and step == "implementer":
+            sys.exit("implementer: this run has two implementers: name one with LANE=1 or LANE=2")
+        return
+    if not two or n not in ("1", "2"):
+        sys.exit(f"{step}: LANE={n}: {os.path.join(R, 'lanes.json')} plans {len(lanes or [1])} implementer(s)")
+    if n == "2":
+        missing = [k for k in ("W2", "BR2") if k not in keys]
+        if missing:
+            sys.exit(f"{step}: missing {', '.join(missing)}: give them to `prompt.py start`")
+        keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
+    keys["SCR"] = os.path.join(keys.get("SCR", ""), f"implementer{n}", "")
+    keys["LANE"] = (f" You are implementer {n} of 2: your tickets are {', '.join(lanes[int(n) - 1])} and no others. The other "
+                    "implementer builds the rest in its own worktree at the same time, so an open ticket in this prompt means "
+                    f"one of yours; never build or mark one of its tickets. Append to {R}/progress.md with `>>` in one command, "
+                    "never by rewriting the file. Between your turns the controller merges its finished commits into your branch.")
+
+
+def tickets_module():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import tickets   # here, not at the top: tickets.py imports this file
+    return tickets
+
+
+def lane_message(R, n):
+    """The first or next `continue` line of implementer n, or "" while each of its tickets waits."""
+    tickets = tickets_module()
+    lane, there = tickets.lane_of_run(R, n)
+    return tickets.continue_text(tickets.load(R), lane=lane, there=there)
+
+
 def handoff(R, keys, call, now=time.time):
     """A new agent's prompt for fix round ROUND. ROLE=implementer (the default): the implementer's standing rules, then
     the round's fix prompt; while tickets are open, its whole prompt instead of the standing rules, and after the fix
@@ -302,17 +342,20 @@ def handoff(R, keys, call, now=time.time):
         call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
         return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
                           f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import tickets   # here, not at the top: tickets.py imports this file
+    tickets = tickets_module()
     try:
         rows = tickets.load(R)
     except (OSError, ValueError):
         rows = []
+    n = call.get("LANE")
+    if n:
+        lane = tickets.lanes_of(R)[int(n) - 1]
+        mine = [r for r in rows if r["id"] in lane]
     head = fill("handoff", keys, handoff_text())
-    if not tickets.open_tickets(rows):
+    if not tickets.open_tickets(mine if n else rows):
         return head + "\n" + prompt("fix", R, call, now)
     return (head.split("\n\n", 1)[0] + "\n\n" + prompt("implementer", R, call, now) + "\n" + prompt("fix", R, call, now)
-            + "\n" + tickets.continue_text(rows) + "\n" + BOTH + "\n")
+            + "\n" + (lane_message(R, n) if n else tickets.continue_text(rows)) + "\n" + BOTH + "\n")
 
 
 def report(step, path):
@@ -332,6 +375,8 @@ def prompt(step, R, call, now=time.time):
     keys = dict(run, **call, R=R)
     if "ELAPSED" not in call and "START" in keys:           # D4: no ELAPSED typed by hand
         keys["ELAPSED"] = elapsed(keys, now)
+    if step in ("implementer", "fix", "handoff") and keys.get("ROLE", "implementer") == "implementer":
+        lane_keys(step, R, keys)
     if step == "handoff":
         return handoff(R, keys, call, now)
     if step in FILES:
@@ -365,7 +410,14 @@ def main(argv, root=ROOT, now=time.time):
     warn = newer(root)
     if warn:
         print(warn, file=sys.stderr)
-    print(start(R, values, root, now) if step == "start" else prompt(step, R, values, now))
+    text = start(R, values, root, now) if step == "start" else prompt(step, R, values, now)
+    if step == "implementer" and "LANE" in values:
+        message = lane_message(R, values["LANE"])
+        if not message:
+            sys.exit(f"implementer {values['LANE']} has nothing to build yet: start it after a merge gives "
+                     f"`tickets.py continue {R} --lane {values['LANE']}` a line")
+        text += "\n" + message
+    print(text)
 
 
 def selftest():
@@ -489,6 +541,43 @@ def selftest():
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
     assert "ponytail:ponytail-review" in rv and "G. Risk, load and speed" in rv and "A|B|C|D|E|F|G" in rv
     assert "failed before" in loop["fix"] and '"test":' in loop["fix"], "each fix names its test"
+    with tempfile.TemporaryDirectory() as R:                             # two implementers: each has its own folders
+        def row(tid, *deps):
+            return dict({"id": tid, "title": tid, "spec": "s", "acceptance": ["a"], "passes": False, "files": [tid]},
+                        depends_on=list(deps))
+
+        def put(name, data):
+            with open(os.path.join(R, name), "w") as f:
+                json.dump(data, f)
+
+        put("tickets.json", [row("T-1"), row("T-2", "T-1"), row("T-3"), row("T-4", "T-2"), row("T-5")])
+        put("lanes.json", {"lanes": [["T-1", "T-2", "T-4"], ["T-3", "T-5"]], "one": 5, "span": 3})
+        run("start", R, "W=/repo/w/run", "BR=run", "SCR=/s/", "MAIN=/m", "PROJECT=/p.md", "TITLE=Run 9", "BASE=abc", "APP=y",
+            "W2=/repo/w/run-2", "BR2=run-2")
+        one, two = (run("implementer", R, f"LANE={n}", "ELAPSED=0") for n in (1, 2))
+        for text, n, w, br, mine, other, folder in ((one, 1, "/repo/w/run,", "run", "T-1, T-2, T-4", "T-3", "/repo/w/run-2"),
+                                                    (two, 2, "/repo/w/run-2,", "run-2", "T-3, T-5", "T-1", "/repo/w/run,")):
+            assert f"W = {w} branch {br}, already" in text and folder not in text, (n, text)
+            assert f"You are implementer {n} of 2: your tickets are {mine} and no others." in text and other not in text, text
+            assert f"Scratch files go under /s/implementer{n}/." in text and f"{R}/progress.md with `>>`" in text, text
+        assert one.rstrip().splitlines()[-1].startswith("continue: open tickets T-1 (T-1), T-2 (T-2), T-4 (T-4)."), one
+        assert two.rstrip().splitlines()[-1].startswith("continue: open tickets T-3 (T-3), T-5 (T-5)."), two
+        assert f'python3 -I "{HB}/scripts/tickets.py" pass "{R}" <ID> "/repo/w/run-2"' in two, "the mark is a script's"
+        assert "name one with LANE=" in stops("implementer", R) and "plans 2" in stops("implementer", R, "LANE=3")
+        with open(os.path.join(R, "fix-1.md"), "w") as f:
+            f.write("F1: this")
+        fix = run("fix", R, "ROUND=1", "LANE=2")
+        assert "F1: this" in fix, fix
+        hand = run("handoff", R, "ROUND=1", "LANE=2", "ELAPSED=0")
+        assert "your tickets are T-3, T-5" in hand and "W = /repo/w/run-2" in hand, hand
+        assert "continue: open tickets T-3 (T-3), T-5 (T-5)." in hand, hand
+        assert not any(t in hand for t in ("T-1", "T-2", "T-4")), hand
+        put("tickets.json", [row("T-1"), row("T-2", "T-1"), row("T-3", "T-1"), row("T-4", "T-3"), row("T-5")])
+        put("lanes.json", {"lanes": [["T-1", "T-2", "T-5"], ["T-3", "T-4"]], "one": 5, "span": 3})
+        assert "nothing to build yet" in stops("implementer", R, "LANE=2"), "its first ticket waits for the shared one"
+    close = open(os.path.join(HB, "references", "close.md")).read()
+    merge, remove = close.index("Move main to that tested commit"), close.index("With two implementers, then remove W2")
+    assert merge < remove < close.index("git -C <tmp> branch -d <branch2>"), "the second worktree and branch go after the merge"
     six = {"Full check time:": "- Full check time: 2 minutes",
            "Merge:": "- Merge: ask", "After merge:": "- After merge: ask", "Flake check:": "- Flake check: `make test` x 5",
            "Shared test resources:": "- Shared test resources: none", "Heavy tests:": "- Heavy tests: none"}

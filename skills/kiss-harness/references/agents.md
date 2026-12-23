@@ -16,11 +16,15 @@ marks it at a round boundary (its context is near or past the bound).
 
 - **In a fix round or a recheck:** `prompt.py handoff R ROLE=implementer|reviewer ROUND=<n>` prints the whole prompt, never
   joined by hand: the agent's standing rules, then the round. The reviewer's takes `FIX_BASE=` and `FIX_HEAD=`, as for the
-  recheck. The implementer's also holds the open tickets.
+  recheck. The implementer's also holds the open tickets; with two implementers, add `LANE=1` or `LANE=2`, and it
+  holds only that one's.
 - **Between tickets:** the same prompt as the first, then "Read `R/progress.md` first: it is the record of the work so
   far.", then the new message.
 
 `R/progress.md` and the commits hold everything the next agent needs.
+
+**Two implementers** are two subagents, each started and continued on its own, both in the background. `metrics.py R
+--context` names each by its number.
 
 **A kiss-mini worker** starts the same way, in the background, and is never continued (a redo is a new
 worker with a new brief). Claude Code: `subagent_type: "kiss:kiss-worker"` (it carries its model). Another agent:
