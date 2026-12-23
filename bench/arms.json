@@ -6,6 +6,14 @@
     "about": "KISS 3.1.0 with the user's own setup, its implementer prompt as released",
     "ref": "v3.1.0"
   },
+  "v3": {
+    "about": "KISS 3.1.1, the last version 3, with the user's own setup",
+    "ref": "v3.1.1"
+  },
+  "v4": {
+    "about": "KISS 4.0.0 with the user's own setup, at the commit before its docs and version number",
+    "ref": "c28421d"
+  },
   "short": {
     "about": "KISS 3.1.0 with the short implementer prompt",
     "ref": "v3.1.0",

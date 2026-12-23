@@ -382,13 +382,15 @@ def part(exp, title, note, R, day):
     about = {a: arm_of(a).get("about", a) for a in sorted({r["arm"] for r in R})}
     out = ["## %s: %s (%s)" % (day, title, exp), ""] + ([note, ""] if note else [])
     out += ["%d runs of %d tasks (%s), Claude Code %s, %s with %d cores, %d runs at the same time." % (
-        len(R), len({r["task"] for r in R}), ", ".join(sorted({r["task"] for r in R})), " and ".join(sorted({str(r.get("claude", "unknown")) for r in R})), platform.system(), os.cpu_count(), POOL), "",
+        len(R), len({r["task"] for r in R}), ", ".join(sorted({r["task"] for r in R})), " and ".join(sorted({str(r.get("claude", "unknown")) for r in R})), platform.system(), os.cpu_count(), POOL)
+        + (" %d of them come from an earlier benchmark: they count for checks, cost and lines, not for minutes." % sum(bool(r.get("copied")) for r in R) if any(r.get("copied") for r in R) else ""), "",
         "| KISS | Model and effort | Runs | Ticket checks | Edge cases | Minutes | Cost | Product lines |", "|---|---|---|---|---|---|---|---|"]
     for a in about:
         for s in sorted({r["setup"] for r in R if r["arm"] == a}):
             v = [r for r in R if r["arm"] == a and r["setup"] == s]
             m = lambda k: statistics.mean(r[k] for r in v)
-            out.append("| %s | %s | %d | %.0f%% | %.0f%% | %.1f | $%.2f | %.0f |" % (a, s.replace("claude-", "").replace(":", ", "), len(v), m("must"), m("deep"), m("minutes"), m("dollars"), m("product")))
+            timed = [r["minutes"] for r in v if not r.get("copied")]          # a run of another day had another load
+            out.append("| %s | %s | %d | %.0f%% | %.0f%% | %s | $%.2f | %.0f |" % (a, s.replace("claude-", "").replace(":", ", "), len(v), m("must"), m("deep"), "%.1f" % statistics.mean(timed) if timed else "not timed", m("dollars"), m("product")))
     return "\n".join(out + [""] + ["- **%s:** %s" % kv for kv in about.items()] + [""])
 
 
@@ -402,7 +404,8 @@ def private(text):
 
 
 def publish(exp, title, note=""):
-    new = part(exp, title, note, list(rows(exp)), datetime.date.today().isoformat())
+    old = re.search(r"^## (\d{4}-\d\d-\d\d): .*\(%s\)$" % re.escape(exp), read(PAGE), re.M)          # a second publish keeps the day of the first
+    new = part(exp, title, note, list(rows(exp)), old[1] if old else datetime.date.today().isoformat())
     if private(new):
         raise SystemExit("refused: the text holds a private word")
     head, _, old = read(PAGE).partition("\n## ")
@@ -454,6 +457,8 @@ def selftest():
     # the public page: names and numbers only
     text = part("x1", "A title", "A note.", [row("bare", 1), row("bare", 2, deep=100.0, dollars=2.0)], "2026-01-02")
     assert "| bare | m-1, medium | 2 | 100% | 75% | 2.0 | $1.50 | 10 |" in text, text
+    text = part("x1", "t", "", [row("bare", 1), row("bare", 2, minutes=9.0, copied="x0"), row("kiss", 1, copied="x0")], "2026-01-02")
+    assert "| 100% | 50% | 2.0 | $1.00 |" in text and "| 100% | 50% | not timed | $1.00 |" in text and " 2 of them come from" in text, text
     for bad in (dict(title="see /Users/x"), dict(note="C:\\x"), dict(note="~/x"), dict(note="<b>"), dict(note="a@b.example"), dict(R=[row("a/b", 1)]), dict(R=[row("bare", 1, setup="m\n|x")]), dict(R=[row("bare", 1, claude="/bin/x")])):
         try:
             part(**dict(dict(exp="x1", title="t", note="", R=[row("bare", 1)], day="2026-01-02"), **bad))
