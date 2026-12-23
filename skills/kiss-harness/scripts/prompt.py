@@ -419,7 +419,7 @@ def selftest():
                     except ValueError:
                         raise AssertionError((step, line))
                     seen[step] = seen.get(step, 0) + 1
-        assert seen["reviewer"] == 4, seen          # reviewer.md: the finding form, its two `- {"` examples, the answer form
+        assert seen["reviewer"] == 2, seen          # reviewer.md: the finding form, the answer form
         assert set(seen) >= {"implementer", "reviewer", "fix 1", "fix t1", "recheck 1", "recheck t1", "handoff implementer 1",
                         "handoff reviewer t1", "severity 1", "severity t1"}, seen
         sv = loop["severity"]
@@ -524,12 +524,12 @@ def selftest():
     assert "only the findings of severity critical or high" in loop["recheck"], "the recheck covers only critical or high findings"
     assert "reproduced_in_app" in loop["recheck"] and "diff and the test output" in loop["recheck"]
     assert "a broken command or link" in sv and "a low finding with no effect" in sv, "the sort's bar for a fix"
-    assert "merge gate" in sv and "2 fix rounds per review and 3 per run" in sv, "the merge gate log and the round caps"
-    assert ("only low or medium findings that touch no guard, data or owner rule are left, there is no gate" in sv
-            and "offers them as one kiss-mini task" in sv and "any other finding left asks a gate" in sv), "low leftovers go to one kiss-mini task, the rest to a gate"
-    rule = "After a recheck, a low finding that touches no guard, data or owner rule opens no fix round"      # T-10: one rule, two texts
-    assert sv.count(rule) == 1 and " ".join(skill.split()).count(rule) == 1, "the sort and step 9 say the same"
-    assert "an owner's ask at the merge gate have their own 2" in sv, "D14: the owner's ask, as in step 9"
+    steps = " ".join(skill.split())
+    assert "merge gate" in sv and "2 fix rounds per review and 3 per run" in steps, "the merge gate log and the round caps"
+    assert ("only low or medium findings that touch no guard, data or owner rule are left, there is no gate" in steps
+            and "offers them as one kiss-mini task" in steps and "Any other finding left asks a gate" in steps), "low leftovers go to one kiss-mini task, the rest to a gate"
+    assert sv.count("After a recheck, a low finding that touches no guard, data or owner rule opens no fix round") == 1, "the sort's rule"
+    assert "an owner's ask at the merge gate have their own 2" in steps, "D14: the owner's ask"
     assert 'A finding of medium or higher severity that fits none of these is a "fix"' in sv, "every finding has a bucket"
     assert "Start no subagent of your own" in rv, "the reviewer starts no subagent"
     rc = loop["recheck"]
