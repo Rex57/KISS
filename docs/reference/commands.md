@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 8d8638fbdc5d.
+Commit: 0e7a28c.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 
@@ -101,7 +101,7 @@ An agent with no mod runs the steps of the skill in place of the mod (confirmed:
 
 ## 3. Scripts
 
-Every script runs as `python3 -I <path> ...` and uses the standard library only. Each script takes `--selftest` as its one argument and runs its own checks. A wrong call prints the script's docstring on stderr and exits 1 (inferred: each `main` calls sys.exit with the docstring, for example skills/kiss-docs/scripts/cite.py:235-236).
+Every script runs as `python3 -I <path> ...` and uses the standard library only. Each script takes `--selftest` as its one argument and runs its own checks. A wrong call prints the script's docstring on stderr and exits 1 (inferred: each `main` calls sys.exit with the docstring, for example skills/kiss-docs/scripts/cite.py:248-249).
 
 ### kiss-harness (skills/kiss-harness/scripts/)
 
@@ -144,8 +144,8 @@ Every script runs as `python3 -I <path> ...` and uses the standard library only.
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `cite.py REPO PAGE ...` | One line per bad citation, then `citations <n>, bad <n>` | 0 all good. 1 a bad citation or a page with citations and no `Commit:` line. 2 a page that does not exist or a repo that is not a git repo | confirmed: skills/kiss-docs/scripts/cite.py:5, 9-15, skills/kiss-docs/scripts/cite.py:140-162, skills/kiss-docs/scripts/cite.py:232-239 |
-| `cite.py --move OLD NEW REPO PAGE ...` | Writes into each page the line numbers at commit NEW of each citation whose lines have the same text at OLD and NEW. Prints one line per citation that it left, with the reason, then `moved <n>, left <n>`. It never changes the `Commit:` line. Run it once: a second run moves the numbers again | 0 every citation has its line. 1 some were left. 2 as above, or on a commit that the repo does not have; then nothing is written | confirmed: skills/kiss-docs/scripts/cite.py:6, 17-21, skills/kiss-docs/scripts/cite.py:101-137 |
+| `cite.py REPO PAGE ...` (a relative PAGE is read from REPO) | One line per bad citation, then `citations <n>, bad <n>` | 0 all good. 1 a bad citation or a page with citations and no `Commit:` line. 2 a page that does not exist or a repo that is not a git repo | confirmed: skills/kiss-docs/scripts/cite.py:3-4, 6, 10-16, skills/kiss-docs/scripts/cite.py:141-163, skills/kiss-docs/scripts/cite.py:245-254 |
+| `cite.py --move OLD NEW REPO PAGE ...` | Writes into each page the line numbers at commit NEW of each citation whose lines have the same text at OLD and NEW. Prints one line per citation that it left, with the reason, then `moved <n>, left <n>`. It never changes the `Commit:` line. Run it once: a second run moves the numbers again | 0 every citation has its line. 1 some were left. 2 as above, or on a commit that the repo does not have; then nothing is written | confirmed: skills/kiss-docs/scripts/cite.py:7, 18-22, skills/kiss-docs/scripts/cite.py:102-138 |
 | `rank.py ROWS.json OUT.md` | The ranked table (also written to OUT.md) | 0. 2 on an unknown kind or strength, or when OUT.md exists. 1 on a wrong call | confirmed: skills/kiss-code-clean/scripts/rank.py:4-10, skills/kiss-code-clean/scripts/rank.py:20-23, skills/kiss-code-clean/scripts/rank.py:66-79 |
 
 ### kiss-dream (skills/kiss-dream/scripts/)
