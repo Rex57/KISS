@@ -436,6 +436,20 @@ def selftest():
             end("o1")
             until(lambda: has("o2"))
             end("o2", "o3")
+            # "one at a time" and no `Heavy tests:` line: two commands of the project never run beside each other
+            only = os.path.join(tmp, "only", ".kiss", "project.md")
+            write(only, "- Shared test resources: the app, one at a time\n")
+            own, facts = facts, only
+            start("p1")
+            until(lambda: has("p1"))
+            start("p2")
+            until(lambda: err("p2"))
+            time.sleep(2 * POLL_S)
+            assert not has("p2") and err("p2")[0].startswith("heavy: waits for 1 heavy test(s)"), err("p2")
+            end("p1")
+            until(lambda: has("p2"))
+            end("p2")
+            facts = own
             # a held place: until `end`, and by itself at its time limit
             def held(*more):
                 r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "hold", "--facts", facts, *more],

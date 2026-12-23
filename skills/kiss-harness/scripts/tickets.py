@@ -134,12 +134,13 @@ def waits_for(rows, tid):
 
 
 def needs(rows):
-    """Each ticket's id -> the ids it is built after: its depends_on, and for each file it names the ticket before it
-    that names the same one. Files are compared as written."""
+    """Each ticket's id -> the ids it is built after: its depends_on, and for each file or folder it names the ticket
+    before it that names the same one, a folder that holds it or a file in it. Paths are compared as written."""
     out, last = {}, {}
     for r in rows:
         files = {os.path.normpath(f) for f in r.get("files") or []}
-        out[r["id"]] = set(r.get("depends_on") or []) | {last[f] for f in files if f in last}
+        out[r["id"]] = set(r.get("depends_on") or []) | {
+            tid for f in files for e, tid in last.items() if (f + os.sep).startswith(e + os.sep) or (e + os.sep).startswith(f + os.sep)}
         last.update(dict.fromkeys(files, r["id"]))
     return out
 
@@ -490,6 +491,11 @@ def selftest():
     p = plan(same)
     lane_of = {t: n for n, ids in enumerate(p["lanes"]) for t in ids}
     assert needs(same)["T-3"] == {"T-1"} and needs(same)["T-4"] == {"T-3"} and lane_of["T-1"] == lane_of["T-3"] == lane_of["T-4"], p
+    for first, second, want in (("skills/a/", "skills/a/x.py", {"T-1"}), ("skills/a/x.py", "skills/a", {"T-1"}),
+                                ("skills", "skills/a/x.py", {"T-1"}), ("skills/a/b", "skills/a", {"T-1"}),
+                                ("skills/a", "skills/ab.py", set()), ("skills/ab.py", "skills/a", set())):
+        got = needs([row("T-1", files=[first]), row("T-2", files=[second])])["T-2"]
+        assert got == want, (first, second, got)
     for chain, lanes, saved in ((81, 1, 19), (80, 2, 20)):              # 19% of 100 gives one implementer, 20% two
         rows = [row(f"T-{n}", *([f"T-{n - 1}"] if n else []), weight=3) for n in range(chain // 3)]
         if chain % 3:

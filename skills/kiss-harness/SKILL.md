@@ -130,7 +130,8 @@ the "Without it" column says.
    **Heavy tests** (the facts file's `Heavy tests:` line) wait in one queue for the whole computer
    (`scripts/heavy.py`): the implementer and the reviewers use it by their prompts, so a solo reviewer starts while the
    implementer builds. **"One at a time"** in the `Shared test resources:` line: this project's heavy tests never run
-   beside each other. You start a flake check through the same queue:
+   beside each other; with no `Heavy tests:` line, each check that starts or uses the shared resource goes through
+   the queue. You start a flake check through the same queue:
    `python3 -I "$HB/scripts/heavy.py" run --facts <facts file> -- <command>`.
 7. **Review once at the end:** `prompt.py reviewer R HEAD=<head>` (a risky ticket's review adds
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message

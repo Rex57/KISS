@@ -477,6 +477,9 @@ def selftest():
     assert f'python3 -I "{HB}/scripts/heavy.py" run --facts "/w/.kiss/project.md" -- <command>' in rv, "the reviewer's queue command"
     for said in (out, rv, skill):
         assert "product free" not in said, said
+    for said in (out, rv):
+        assert 'each check that starts or uses that shared resource goes through the queue' in said, "one at a time, no line"
+    assert "run at the same time, unless the `Shared test resources:` line of /w/.kiss/project.md says one at a time." in rv
     for step in ("briefs.py", "seed", "utant", "callcheck", "codegraph", "mattpocock", "smoke", "traps.md", "Reviewer checks"):
         assert step not in out, ("a dropped step", step)
     assert loop["fix"].splitlines()[0] == ("Round 1 of Run 9: these items (review findings or an owner decision), to do now. "

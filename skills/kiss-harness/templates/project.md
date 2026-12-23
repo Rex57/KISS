@@ -40,7 +40,7 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   Upkeep), or `none (owner declined)`. With no line, the close asks once.
 
 The words "one at a time" in the `Shared test resources:` line mean that the project's heavy tests never run beside
-each other.
+each other; with no `Heavy tests:` line, each check that starts or uses the resource goes through the same queue.
 
 ## Start the product for a reviewer
 
