@@ -4,20 +4,274 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-All the docs: [the map](docs/README.md).
+A plugin for **Claude Code, Codex, Gemini CLI and Antigravity**. It takes a task from your first words to a tested merge, with
+as few agents as the work needs. You decide; the agents build, review and fix.
 
-A plugin for **Claude Code, Codex, Gemini CLI and Antigravity** that builds a feature with as few agents as the
-work needs:
+[Install](#install-kiss) · [KISS 4 against KISS 3](#kiss-4-against-kiss-3) · [The workflow](#the-workflow-from-left-to-right) ·
+[The skills](#the-skills) · [Tools you need](#tools-you-need) · [All the docs](docs/README.md)
 
-- **one implementer** subagent builds the tickets one at a time, or **two** work at the same time when the tickets do not
-  depend on each other;
-- **one reviewer** subagent uses the running product (its UI, API or CLI) and reports every issue it finds. With two
-  implementers, each one's work has its own reviewer, and then your strongest model checks the whole;
-- the controller (your main session) sends each fix back to the **same** implementer.
+## Install KISS
 
-The input is a short product spec and `tickets.json`. Each ticket has acceptance tests and starts as
-`passes: false`. The design follows Anthropic's guidance on long-running harnesses: a feature list, one agent
-that works one ticket at a time, and an evaluator that uses the product.
+**Claude Code**
+
+```bash
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin marketplace add https://github.com/mattpocock/skills.git
+claude plugin marketplace add Rex57/KISS
+claude plugin install kiss@kiss
+```
+
+The first two lines let the KISS install also install ponytail and Matt Pocock's skills. KISS installs without
+them: then its install line names both as "left out". After `claude plugin uninstall kiss@kiss`,
+`claude plugin prune` removes the ones the KISS install added; a plugin you installed yourself stays.
+
+**Codex** (the CLI; the IDE extension has no plugins)
+
+```bash
+codex plugin marketplace add Rex57/KISS
+codex plugin add kiss@kiss
+```
+
+Then start a new session.
+
+**Gemini CLI**
+
+```bash
+gemini extensions install https://github.com/Rex57/KISS
+```
+
+**Antigravity**
+
+```bash
+git clone https://github.com/Rex57/KISS.git
+agy plugin install ./KISS
+```
+
+**Then, after the first install and after each KISS update, run `kiss-doctor setup`** (Claude Code:
+`/kiss:kiss-doctor setup`; Codex: `$kiss:kiss-doctor setup`; Gemini CLI: say "kiss doctor setup"; Antigravity:
+`/kiss-doctor setup`). A new version can call a new skill or tool: setup shows what this agent lacks (repeat it for each agent you use) and installs only
+what you approve (see "Tools you need").
+
+Each agent reads the same `skills/` folder. The manifests are `.claude-plugin/` (Claude Code),
+`.codex-plugin/` and `.agents/plugins/marketplace.json` (Codex), `gemini-extension.json` (Gemini CLI) and
+`.antigravity-plugin/` (Antigravity).
+
+## KISS 4 against KISS 3
+
+In the benchmark, KISS 4 builds a ticket in **56% less time**, for **68% less cost**, and passes the same checks. The agents
+read 12% less skill text, and the slow scripts take 63% to 95% less time.
+
+### What is new
+
+- **Two implementers, when the tickets allow it.** A script reads which ticket needs which, and which files they share. It
+  plans a second implementer only when that saves 20% or more of the build. Tickets that need each other stay with one
+  implementer. You see the plan before the build starts, and you can always choose one.
+- **A final review of the whole.** With two implementers, each one's work has its own reviewer. Then your strongest model checks
+  the merged product: what both touched, each fix, and each line that only a reviewer can check.
+- **One queue for heavy tests.** All runs on your computer share it. A second heavy test starts only when the free memory
+  and the processor have room for it; else it waits, and the agents go on with other work.
+- **Tests on your CI, asked once.** When your full test is slow and your repo has a CI workflow, KISS asks once per project
+  whether it may use it. It asks before the build, never in the middle.
+- **A benchmark in the repo.** [bench/](bench/README.md) gives an agent a real KISS ticket and grades the result with checks
+  that the agent never sees.
+
+### What changed
+
+- **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
+  effort. That brings most of the lower cost. A risky ticket still gets your strongest model, and its run ends with two
+  reviewers on two models.
+- **A slim prompt.** The implementer's prompt is less than half of its old length: it names the goal and the limits, not each
+  step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
+  little time.
+- **A reviewer that does not wait.** It starts the product first and reads the code while the product starts. Its copy of the
+  code has its own CodeGraph index and the list of callers. It does each action that changes data twice.
+- **CodeGraph where it helps.** An agent asks CodeGraph about code it does not know yet. It reads or searches directly when it
+  knows the file or the exact text. The check of every caller before a delete or a rename stays.
+- **Three habits of the agents.** Two of them changed, and one stays:
+  1. **A cold start.** On Claude Code, an agent goes on until its context is near the limit. Before, a long run started a new
+     implementer after every second turn, and each new one had to read the code again.
+  2. **Many reads of the run's files.** Each fact of a run stands in one file only, so there is no second copy to read or
+     to go wrong.
+  3. **The same lines read again.** This one stays: a second read protects against a wrong edit, and it costs little.
+- **Shorter skills and faster scripts.** The two tables below.
+
+### Time and cost: the benchmark now, a real job soon
+
+The same three tickets, nine runs each:
+
+| The build of one ticket | KISS 3 with Opus 5.5 | KISS 4 with Sonnet 5.6 | Change |
+|---|---|---|---|
+| Ticket checks passed | 100% | 100% | the same |
+| Edge cases passed | 71% | 85% | 14 points more |
+| Time (the six pairs that ran side by side) | 8.6 min | 3.8 min | **56% less** |
+| Cost at API prices | $1.86 | $0.60 | **68% less** |
+
+**A real job is not timed yet: that test comes soon.** What we expect from it is an estimate. A replay of the records of 54 past
+runs says that 25 of them would get a second implementer. Build and review together would then take 27% to 42% less time, for
+about 6% more cost.
+
+**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The benchmark
+measured the model and the implementer's prompt. The other shorter texts and the three habits were checked for lost rules,
+not timed. The better edge cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3
+runs used 3.1.1, and three used 3.1.0, which has the same implementer prompt. Against a plain request to the same model,
+KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS adds to a plain request is the
+rest of the run: your decisions, a review in the running product, the fix rounds and your merge. All results, also the
+ones where KISS loses: [bench/report/result.md](bench/report/result.md).
+
+### The skills: less text in the agent's context
+
+A skill is text that the agent reads, so each line of it fills the context. The text in characters, with the pages and
+templates of each skill:
+
+| Skill | KISS 3 | KISS 4 | Shorter by |
+|---|---|---|---|
+| `kiss-doctor` | 6,822 | 4,180 | **39%** |
+| `kiss-mini` | 18,663 | 14,932 | **20%** |
+| `kiss-housekeeping` | 36,794 | 30,828 | **16%** |
+| `kiss-code-clean` | 8,969 | 7,538 | **16%** |
+| `kiss-dream` | 11,027 | 9,678 | **12%** |
+| `kiss-system-design` | 11,026 | 9,756 | **12%** |
+| `kiss-harness` | 86,255 | 79,193 | **8%** |
+| `kiss-docs` | 28,060 | 26,035 | **7%** |
+| **All eight** | **207,616** | **182,140** | **12%** |
+
+Inside `kiss-harness`, the implementer's prompt went from 8,260 to 3,960 characters, 52% less. The rules for two implementers
+and the queue are new text: without them, `kiss-harness` is 18% shorter. Steps that a strong model
+takes by itself are gone, and so are second copies of a rule that a script holds. The guards on your data, your secrets and
+your yes stay. A second agent compared each old text with the new one, and the rules it found missing went back in.
+
+### The scripts: speed, wait and answers
+
+The agent runs a script and reads only its answer, so the length of a script costs no context. Three things count: how fast it
+is, who waits for it, and whether its answer is right. Both versions ran with the same command on the same input:
+
+| Script | What it does | KISS 3 | KISS 4 | Who waits for it | The answers of both versions |
+|---|---|---|---|---|---|
+| `callcheck.py` | Checks the callers of each changed function | 34 s | 4 s, **88% less** | The implementer, once at each stop | The same for 7 of 8 sets of commits. On the largest one, the deep search of KISS 3 ran out of time (127 s in all); KISS 4 finished in 12 s and lost no call |
+| `cgcallers.py` | Lists every caller of one name, before a delete or a rename | 32 s | 2 s, **95% less** | The agent that asks | The same for 76 names (1,367 lines) |
+| `cite.py` | Checks that each cited line of a docs page exists | 20 s | 2 s, **90% less** | Your main session, at the close or in a docs job | The same for 1,800 citations; both found all 397 planted faults |
+| `metrics.py` | Counts the time and tokens of a run | 51 s | 15 s, **71% less** | Your main session, once at the close | The same for 4 past runs |
+| `metrics.py --context` | Shows which agent is near its context limit | 2.7 s | 1.0 s, **63% less** | One agent, before each new message to it | The same for 4 past runs |
+| `heavy.py` | The queue for heavy tests | not there | under 0.1 s for each test | Only a test that has no room; its agent can go on with other work | New: 12 copies of its own test at the same time, three times, no failure |
+| `proof.py` | Runs the tests on your CI service | your CI's time | your CI's time | Nobody: it runs beside the work, until the close | Its own test |
+| `tickets.py`, `prompt.py`, `feedback.py` | Check and plan the tickets, fill the prompts, print the feedback rule | under 0.1 s | under 0.1 s | No wait that you notice | Their own tests |
+| `doctor.py` | Checks a device for a run | 3.9 s | 3.9 s | You: only you start it | Its own test |
+| `inventory.py`, `move_docs.py`, `check_docs.py`, `rank.py`, `check_memory.py`, `guard.py` | List and move docs pages, the docs gate, sort the clean-up list, check and protect the memory notes | 0.5 s or less | 0.5 s or less | No wait that you notice | The code did not change |
+| `briefs.py` | Collected code for each ticket | 1.6 s | removed | Nobody | Agents with it read no less code |
+
+`callcheck.py` and `cgcallers.py` gain only on JavaScript and TypeScript names; with Python names they took 2 to 3 seconds
+before too, and they still do. The two, and `cite.py`, were timed on this repo; `metrics.py` and the docs scripts on a
+project with 259 indexed code files and 1.3 GB of session logs. Each script has its own test, and all of them run before a
+release.
+
+## The workflow, from left to right
+
+A red box waits for you.
+
+### From an idea to your product
+
+```mermaid
+flowchart LR
+    idea(["Your idea"]) -- "big" --> design["<b>kiss-system-design</b><br/>plans the runs"]
+    idea -- "one feature" --> harness["<b>kiss-harness</b><br/>builds, reviews, fixes"]
+    idea -- "small" --> mini["<b>kiss-mini</b><br/>a background worker"]
+    design -- "run by run" --> harness
+    harness --> product(["Your product"])
+    mini --> product
+    product --> docs["<b>kiss-docs</b><br/><b>kiss-housekeeping</b><br/>keep the docs true"]
+    product --> code["<b>kiss-code-clean</b><br/>finds code to clean up"]
+    product --> memory["<b>kiss-dream</b><br/>tidies the memory"]
+```
+
+Figure: the size of your idea picks the skill that builds it; the other skills keep the product, its docs and the agent's memory
+in order. `kiss-doctor` checks your computer before the first run.
+
+### kiss-harness: one feature
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 25, "rankSpacing": 28}}}%%
+flowchart LR
+    task(["Your<br/>task"]) --> grill["<b>Grill</b><br/>questions<br/>to you"]
+    grill --> tickets["<b>Spec and<br/>tickets</b>"]
+    tickets --> go{{"Your<br/>yes"}}
+    go --> build["<b>Build</b><br/>1 or 2<br/>implementers"]
+    build --> review["<b>Review</b><br/>in the running<br/>product"]
+    review -- "faults" --> fix["<b>Fix</b>"]
+    fix --> review
+    review -- "clean" --> check["<b>Full<br/>check</b>"]
+    check --> yes{{"Your<br/>yes"}}
+    yes --> merged(["<b>Merge</b>"])
+    classDef gate fill:#E3202A,stroke:#E3202A,color:#ffffff
+    class go,yes gate
+```
+
+Figure: you answer the questions and say yes twice; between the two, the agents build, review and fix.
+
+- **One implementer** subagent builds the tickets one at a time, or **two** work at the same time when the tickets do not
+  depend on each other.
+- **One reviewer** subagent uses the running product (its UI, API or CLI) and reports every issue it finds. With two
+  implementers, each one's work has its own reviewer, and then your strongest model checks the whole.
+- **The controller** (your main session) asks you, writes the spec and the tickets, and sends each fix back to the **same**
+  implementer.
+
+Each ticket has acceptance tests and starts as `passes: false`. Each step in detail: [How a run goes](#how-a-run-goes).
+
+### kiss-system-design: an idea too big for one run
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 25, "rankSpacing": 28}}}%%
+flowchart LR
+    idea(["Your big<br/>idea"]) --> brief["<b>Brief</b><br/>what, who,<br/>why"]
+    brief --> map["<b>Decision<br/>map</b>"]
+    map --> decide["<b>One decision<br/>at a time</b><br/>grill, research<br/>or prototype"]
+    decide -- "more open" --> map
+    decide -- "all closed" --> doc["<b>System<br/>design</b>"]
+    doc --> go{{"Your<br/>yes"}}
+    go --> plan["<b>Run plan</b>"]
+    plan --> runs["<b>kiss-harness</b><br/>run 1, run 2,<br/>run 3 ..."]
+    classDef gate fill:#E3202A,stroke:#E3202A,color:#ffffff
+    class go gate
+```
+
+Figure: a big idea becomes a list of harness runs, one decision at a time. You also approve the brief and the run plan.
+
+### The other skills
+
+| Skill | From left to right |
+|---|---|
+| `kiss-mini` | A small task → a worker on its own branch → its report → **you**: merge, push, draft pull request or discard |
+| `kiss-docs` | Your request → a brief → a functional specification → a design doc, each after **your yes** → after the build, the change goes into the specification of the product |
+| `kiss-housekeeping` | A list of all pages → a plan → **your yes** → each fact in one place → a docs check in your tests → fresh readers test the result |
+| `kiss-code-clean` | Hot spots, bugs, debt and unused code → one ranked list → **your pick** → `kiss-harness` or `kiss-mini` |
+| `kiss-dream` | "Tidy up memory" → shorter notes → a second agent looks for lost facts → old files go to the Trash |
+| `kiss-doctor` | A check → a numbered plan → **your pick** → the installs → the check again |
+
+## The skills
+
+| Skill | What it does |
+|---|---|
+| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer (or two, when the tickets do not depend on each other), a review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
+| `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
+| `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
+| `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
+| `kiss-system-design` | First version. From a new product idea to a plan of harness runs: a product brief, a decision map (decisions so far, open decisions typed research / prototype / grilling / task, not yet clear, out of scope), one decision at a time with you (research in the background), then a system design document (by the `kiss-docs` design template) and an ordered run plan in your docs, as dated records in `docs/design/`. Its working files stay in the git-ignored `.kiss/design/<name>/`; continue a design by its name. An idea that fits one run goes to `kiss-harness`. |
+| `kiss-docs` | The documents of a feature or a product, as Markdown in your docs that people and AI agents read: a brief (PRD), a functional specification (FSD: screens, fields, rules as `REQ-n` with an acceptance check each, a keep list as `KEEP-n`) and a design doc (RFC). A product with no FSD gets a living one in `docs/reference/`; a change to it gets a dated record in `docs/design/` with only the change and the keep list. When the change is merged, `fsd <name>` puts it into the living FSD (the fold). Each figure is Mermaid with a line that says its meaning. `back-fill` writes the FSD and the missing knowledge pages of an existing product from its code: each claim is marked confirmed, inferred or not confirmed, with its `file:line` at a fixed commit, and `scripts/cite.py` checks each citation; decisions, rules and owners are proposals that you confirm. The Markdown page is the source; `pdf <name>` makes a PDF copy in `docs/pdf/<kind>/` with the optional kami and diagram-design. |
+| `kiss-code-clean` | "Clean up the code": one ranked list of clean-up candidates for a code base (bugs, risky code with no test, slow paths, code to delete, merge or split, `shortcut:` debt, hot spots from the git history), each with its evidence and a strength, saved in `.kiss/clean/<date>.md`. A delete candidate shows that nothing uses it (CodeGraph and a word search). It changes no code: you pick, and each pick becomes a harness run or a `/kiss-mini` task. |
+| `kiss-dream` | "Tidy up memory": on your ask (unlike Claude Code's background auto-dream), merge and cut an agent's file memory for one repo, run a loss check with a second agent, revise agentmemory (if you use it) and move old transcripts to the Trash. "Tidy up memory" or its command starts the whole flow; other words get the plan first. When another consolidation holds the memory folder's lock, it stops, writes no note and asks you to run it again; its report starts with one row per step. A memory gate (`scripts/check_memory.py`) checks the notes and the index, and a recall test (fresh readers answer questions from the old notes, scored found, wrong or not found) proves nothing was lost. |
+
+How to call a skill:
+
+| Agent | Form |
+|---|---|
+| Claude Code | `/kiss:<skill>`, for example `/kiss:kiss-harness`; for a side task `/kiss-mini <task>` |
+| Codex | `$kiss:<skill>`, or pick it in `/skills` |
+| Gemini CLI | say it, for example "build … with the KISS harness" (`/skills list` shows the skills) |
+| Antigravity | `/<skill>`, for example `/kiss-harness` |
+
+Each skill's words and options are in [docs/reference/commands.md](docs/reference/commands.md).
+
+On every agent you can also just say it: "build <feature> with the KISS harness", "clean up the docs", or "tidy up memory".
+`kiss-doctor`, `kiss-code-clean`, `kiss-system-design` and `kiss-docs` start only when you call them. `kiss-docs` takes a word: `brief`, `fsd`, `design`, `all`, `back-fill` or `pdf <name>`; with no word it finds the document from your request, else does `all`.
 
 ## Why KISS: proven skills, one daily workflow
 
@@ -70,103 +324,13 @@ What KISS adds:
 - **Used every day.** The author uses these workflows every day for real development work, and refines them
   continuously. Turn on the [feedback mode](#feedback-mode) to tell us what to improve.
 
-## Version 4: faster, cheaper, and measured
-
-KISS measures itself: its [benchmark](bench/README.md) gives an agent a real KISS ticket and grades the result with checks
-that the agent never sees. Version 4 against version 3, on the same three tickets, nine runs each:
-
-| The build of one ticket | KISS 3 with Opus 5.5 | KISS 4 with Sonnet 5.6 | Change |
-|---|---|---|---|
-| Ticket checks passed | 100% | 100% | the same |
-| Edge cases passed | 71% | 85% | 14 points more |
-| Time (the six pairs that ran side by side) | 8.6 min | 3.8 min | **56% less** |
-| Cost at API prices | $1.86 | $0.60 | **68% less** |
-
-What changed, and what each change gave:
-
-- **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
-  effort. That brings most of the lower cost. A risky ticket still gets your strongest model, and its run ends with two
-  reviewers on two models.
-- **A slim prompt.** The implementer's prompt is less than half of its old length: it names the goal and the limits, not each
-  step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
-  little time.
-- **Shorter skills and faster scripts.** The two tables below.
-- **Three habits of the agents.** Two of them changed, and one stays:
-  1. **A cold start.** On Claude Code, an agent goes on until its context is near the limit. Before, a long run started a new
-     implementer after every second turn, and each new one had to read the code again.
-  2. **Many reads of the run's files.** Each fact of a run stands in one file only, so there is no second copy to read or
-     to go wrong.
-  3. **The same lines read again.** This one stays: a second read protects against a wrong edit, and it costs little.
-- **Two implementers, when the tickets allow it.** A script reads which ticket needs which, and which files they share. It
-  plans a second implementer only when that saves 20% or more of the build. Tickets that need each other stay with one
-  implementer. You see the plan before the build starts, and you can always choose one.
-- **One queue for heavy tests.** All runs on your computer share it. A second heavy test starts only when the free memory
-  and the processor have room for it; else it waits, and the agents go on with other work.
-- **Tests on your CI, asked once.** When your full test is slow and your repo has a CI workflow, KISS asks once per project
-  whether it may use it. It asks before the build, never in the middle.
-
-**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. Two implementers and
-the queue are not timed in a real run yet. A replay of the records of 54 past runs says that 25 of them would get a second
-implementer, and that build and review together would then take 27% to 42% less time, for about 6% more cost. The benchmark
-measured the model and the implementer's prompt. The other shorter texts and the three habits were checked for lost rules,
-not timed. The better edge cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3
-runs used 3.1.1, and three used 3.1.0, which has the same implementer prompt. Against a plain request to the same model,
-KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS adds to a plain request is the
-rest of the run: your decisions, a review in the running product, the fix rounds and your merge. All results, also the
-ones where KISS loses: [bench/report/result.md](bench/report/result.md).
-
-### The scripts: KISS 3 against KISS 4
-
-Every script of the plugin, timed with the same command in both versions:
-
-| Script | What it does | KISS 3 | KISS 4 | Time saved |
-|---|---|---|---|---|
-| `callcheck.py` | Checks the callers of each changed function, at each stop of the implementer | 34 s | 4 s | **88%** |
-| `cgcallers.py` | Lists every caller of one name, before a delete or a rename | 32 s | 2 s | **95%** |
-| `cite.py` | Checks that each cited line of a docs page exists | 20 s | 2 s | **90%** |
-| `metrics.py` | Counts the time and tokens of a run, once at its close | 51 s | 15 s | **71%** |
-| `metrics.py --context` | Shows which agent is near its context limit, before each round | 2.7 s | 1.0 s | **63%** |
-| `briefs.py` | Collected code for a ticket, before each ticket | 1.6 s | removed | agents with it read no less code |
-| `doctor.py` | Checks a device for a run | 3.9 s | 3.9 s | same code |
-| `inventory.py` | Lists every docs page with its links | 0.5 s | 0.5 s | same code |
-| `move_docs.py` | Moves pages and repairs the links | 0.2 s | 0.2 s | same code |
-| `check_docs.py` | The docs gate | 0.1 s | 0.1 s | same code |
-| `rank.py` | Sorts the clean-up list | 0.1 s | 0.1 s | same code |
-| `check_memory.py`, `guard.py`, `feedback.py` | Check the memory notes, protect them, print the feedback rule | under 0.1 s | under 0.1 s | same code |
-| `tickets.py`, `prompt.py` | Check the tickets, fill the prompts | under 0.1 s | under 0.1 s | none |
-| `proof.py` | Runs the tests on your CI service | your CI's time | your CI's time | none |
-| `heavy.py` | The queue for heavy tests | not there | under 0.1 s for each test | new |
-
-`callcheck.py` and `cgcallers.py` gain only on JavaScript and TypeScript names; with Python names they took 2 to 3 seconds
-before too, and they still do. They were timed on this repo, `cite.py` on its 11 docs pages with 1,688 citations, and `metrics.py` and the docs
-scripts on a project with 259 indexed code files and 1.3 GB of session logs.
-
-For people who work on this repo: one command runs all its tests at the same time, in 23 seconds in place of 125.
-
-### The skills: KISS 3 against KISS 4
-
-The text that an agent reads, in characters, with the pages and templates of each skill:
-
-| Skill | KISS 3 | KISS 4 | Shorter by |
-|---|---|---|---|
-| `kiss-doctor` | 6,822 | 4,180 | **39%** |
-| `kiss-mini` | 18,663 | 14,932 | **20%** |
-| `kiss-housekeeping` | 36,794 | 30,828 | **16%** |
-| `kiss-code-clean` | 8,969 | 7,538 | **16%** |
-| `kiss-dream` | 11,027 | 9,678 | **12%** |
-| `kiss-system-design` | 11,026 | 9,756 | **12%** |
-| `kiss-harness` | 86,255 | 79,193 | **8%** |
-| `kiss-docs` | 28,060 | 26,035 | **7%** |
-| **All eight** | **207,616** | **182,140** | **12%** |
-
-Inside `kiss-harness`, the implementer's prompt went from 8,260 to 3,960 characters, 52% less. The rules for two implementers
-and the queue are new text: without them, `kiss-harness` is 18% shorter. Steps that a strong model
-takes by itself are gone, and so are second copies of a rule that a script holds. The guards on your data, your secrets and
-your yes stay. A second agent compared each old text with the new one, and the rules it found missing went back in.
+The input of a run is a short product spec and `tickets.json`. The design follows Anthropic's guidance on long-running
+harnesses: a feature list, one agent that works one ticket at a time, and an evaluator that uses the product.
 
 ### Where the ideas come from
 
-People who build and study coding agents gave these ideas, and the benchmark tested the first two changes above:
+People who build and study coding agents gave these ideas. The benchmark tested two changes: the smaller model and the slim
+prompt.
 
 - Anthropic engineers: [Lance Martin](https://claude.dev/blog/unhobbling-agent-harnesses) (prescribe steps only when their order
   matters, check the finished work, measure before and after) and
@@ -175,33 +339,6 @@ People who build and study coding agents gave these ideas, and the benchmark tes
 - [Lauren Tan](https://x.com/poteto/status/2128595523787431957), the author of
   [pstack](https://github.com/cursor/plugins/tree/main/pstack): turn rules into tests, take out text that does not help, and
   prove it with a blind comparison.
-
-## What is inside
-
-| Skill | What it does |
-|---|---|
-| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer (or two, when the tickets do not depend on each other), a review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
-| `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
-| `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
-| `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
-| `kiss-system-design` | First version. From a new product idea to a plan of harness runs: a product brief, a decision map (decisions so far, open decisions typed research / prototype / grilling / task, not yet clear, out of scope), one decision at a time with you (research in the background), then a system design document (by the `kiss-docs` design template) and an ordered run plan in your docs, as dated records in `docs/design/`. Its working files stay in the git-ignored `.kiss/design/<name>/`; continue a design by its name. An idea that fits one run goes to `kiss-harness`. |
-| `kiss-docs` | The documents of a feature or a product, as Markdown in your docs that people and AI agents read: a brief (PRD), a functional specification (FSD: screens, fields, rules as `REQ-n` with an acceptance check each, a keep list as `KEEP-n`) and a design doc (RFC). A product with no FSD gets a living one in `docs/reference/`; a change to it gets a dated record in `docs/design/` with only the change and the keep list. When the change is merged, `fsd <name>` puts it into the living FSD (the fold). Each figure is Mermaid with a line that says its meaning. `back-fill` writes the FSD and the missing knowledge pages of an existing product from its code: each claim is marked confirmed, inferred or not confirmed, with its `file:line` at a fixed commit, and `scripts/cite.py` checks each citation; decisions, rules and owners are proposals that you confirm. The Markdown page is the source; `pdf <name>` makes a PDF copy in `docs/pdf/<kind>/` with the optional kami and diagram-design. |
-| `kiss-code-clean` | "Clean up the code": one ranked list of clean-up candidates for a code base (bugs, risky code with no test, slow paths, code to delete, merge or split, `shortcut:` debt, hot spots from the git history), each with its evidence and a strength, saved in `.kiss/clean/<date>.md`. A delete candidate shows that nothing uses it (CodeGraph and a word search). It changes no code: you pick, and each pick becomes a harness run or a `/kiss-mini` task. |
-| `kiss-dream` | "Tidy up memory": on your ask (unlike Claude Code's background auto-dream), merge and cut an agent's file memory for one repo, run a loss check with a second agent, revise agentmemory (if you use it) and move old transcripts to the Trash. "Tidy up memory" or its command starts the whole flow; other words get the plan first. When another consolidation holds the memory folder's lock, it stops, writes no note and asks you to run it again; its report starts with one row per step. A memory gate (`scripts/check_memory.py`) checks the notes and the index, and a recall test (fresh readers answer questions from the old notes, scored found, wrong or not found) proves nothing was lost. |
-
-How to call a skill:
-
-| Agent | Form |
-|---|---|
-| Claude Code | `/kiss:<skill>`, for example `/kiss:kiss-harness`; for a side task `/kiss-mini <task>` |
-| Codex | `$kiss:<skill>`, or pick it in `/skills` |
-| Gemini CLI | say it, for example "build … with the KISS harness" (`/skills list` shows the skills) |
-| Antigravity | `/<skill>`, for example `/kiss-harness` |
-
-Each skill's words and options are in [docs/reference/commands.md](docs/reference/commands.md).
-
-On every agent you can also just say it: "build <feature> with the KISS harness", "clean up the docs", or "tidy up memory".
-`kiss-doctor`, `kiss-code-clean`, `kiss-system-design` and `kiss-docs` start only when you call them. `kiss-docs` takes a word: `brief`, `fsd`, `design`, `all`, `back-fill` or `pdf <name>`; with no word it finds the document from your request, else does `all`.
 
 ## Tools you need
 
@@ -314,52 +451,6 @@ ticket, the docs) are not questions.
 
 Matt Pocock's `code-review` is not part of a run: the reviewer and `ponytail-review` cover it.
 
-## Install KISS
-
-**Claude Code**
-
-```bash
-claude plugin marketplace add DietrichGebert/ponytail
-claude plugin marketplace add https://github.com/mattpocock/skills.git
-claude plugin marketplace add Rex57/KISS
-claude plugin install kiss@kiss
-```
-
-The first two lines let the KISS install also install ponytail and Matt Pocock's skills. KISS installs without
-them: then its install line names both as "left out". After `claude plugin uninstall kiss@kiss`,
-`claude plugin prune` removes the ones the KISS install added; a plugin you installed yourself stays.
-
-**Codex** (the CLI; the IDE extension has no plugins)
-
-```bash
-codex plugin marketplace add Rex57/KISS
-codex plugin add kiss@kiss
-```
-
-Then start a new session.
-
-**Gemini CLI**
-
-```bash
-gemini extensions install https://github.com/Rex57/KISS
-```
-
-**Antigravity**
-
-```bash
-git clone https://github.com/Rex57/KISS.git
-agy plugin install ./KISS
-```
-
-**Then, after the first install and after each KISS update, run `kiss-doctor setup`** (Claude Code:
-`/kiss:kiss-doctor setup`; Codex: `$kiss:kiss-doctor setup`; Gemini CLI: say "kiss doctor setup"; Antigravity:
-`/kiss-doctor setup`). A new version can call a new skill or tool: setup shows what this agent lacks (repeat it for each agent you use) and installs only
-what you approve (see "Tools you need").
-
-Each agent reads the same `skills/` folder. The manifests are `.claude-plugin/` (Claude Code),
-`.codex-plugin/` and `.agents/plugins/marketplace.json` (Codex), `gemini-extension.json` (Gemini CLI) and
-`.antigravity-plugin/` (Antigravity).
-
 ## The CodeGraph rule: one per device, for each agent
 
 [`rules/codegraph.md`](rules/codegraph.md) tells every agent how to use CodeGraph: ask it about code you do not
@@ -433,7 +524,8 @@ agent session in a KISS checkout to apply it. Read it before you post: the repo 
 ## Work on KISS
 
 - Where the code lives: the code map in [ARCHITECTURE.md](ARCHITECTURE.md).
-- How to test a change: [docs/operations/run-the-tests.md](docs/operations/run-the-tests.md).
+- How to test a change: [docs/operations/run-the-tests.md](docs/operations/run-the-tests.md). One command runs all the tests at
+  the same time, in 23 seconds in place of 125.
 - How to release: [docs/operations/release.md](docs/operations/release.md).
 - The rules for an agent: [AGENTS.md](AGENTS.md).
 
