@@ -49,10 +49,10 @@ What KISS adds:
   An agent with one model uses one reviewer.
 - **Proof in the running product.** The reviewer uses the product (its UI, API or CLI), not only the diff, and
   each ticket has acceptance tests that name their seam.
-- **No missed caller.** The reviewer reads the code through CodeGraph first. CodeGraph's `callers` misses some calls: the measured blind spots are in the
-  [CodeGraph rule](rules/codegraph.md) ("`callers` is incomplete"). So before a delete, rename or signature change,
-  the reviewer runs `cgcallers`, and at each stop the controller runs `callcheck.py`, which runs it on each function
-  the new commits remove, rename or re-sign. `cgcallers` syncs the index, shows each definition of the name
+- **No missed caller.** CodeGraph's `callers` misses some calls: the measured blind spots are in the
+  [CodeGraph rule](rules/codegraph.md) ("`callers` is incomplete"). So at each stop the controller runs
+  `callcheck.py`, which runs `cgcallers` on each function the new commits remove, rename or re-sign. The reviewer gets
+  the same list with its copy of the code, and that copy has a CodeGraph index of its own. `cgcallers` syncs the index, shows each definition of the name
   in its own block, and puts CodeGraph's callers beside a word search of the files that import the function's module
   or package (every file for a method; comments and strings left out, but not a name given to `getattr` as a
   string). It marks each call that CodeGraph missed (`[grep only]`) and each edge CodeGraph only guessed from the

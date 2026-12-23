@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: bcb4d08a28fd.
+Commit: 16a75f595128.
 
 This page says how the parts of KISS fit, and it holds the one [code map](#the-code-map). Other facts have other homes:
 [what KISS does for a user](docs/reference/kiss-fsd.md), [every command](docs/reference/commands.md),
@@ -40,7 +40,7 @@ The steps are text, because the agent does the work. A check that must give the 
 
 - Only the Claude Code manifest names the subagents and the mod (confirmed: .claude-plugin/plugin.json:19-27, .codex-plugin/plugin.json:19, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-26).
 - The other agents start a subagent with their own tool and the same prompt text (confirmed: skills/kiss-harness/references/agents.md:7-12).
-- All four manifests carry the same version, and `prompt.py` reads it from the first one it finds (confirmed: skills/kiss-harness/scripts/prompt.py:43, 156-164).
+- All four manifests carry the same version, and `prompt.py` reads it from the first one it finds (confirmed: skills/kiss-harness/scripts/prompt.py:43, 175-183).
 - No manifest loads the CodeGraph rule. The user's own global instructions hold it, and `kiss-doctor setup` puts it there (confirmed: skills/kiss-harness/SKILL.md:50-51, skills/kiss-doctor/scripts/doctor.py:579-583).
 
 One `skills/` folder serves all four agents, so a rule changes in one place (inferred: no second copy of a skill is
@@ -94,7 +94,7 @@ Figure: the controller stands between the owner and the two subagents, and the r
 
 - The **controller** is the user's main session. It writes the spec and the tickets, sorts the findings, and never writes product code (confirmed: skills/kiss-harness/SKILL.md:9-11).
 - The **implementer** builds in W, a git worktree on its own branch (confirmed: skills/kiss-harness/SKILL.md:92, skills/kiss-harness/templates/implementer.md:5).
-- The **reviewer** only reads W. It runs the product from its own copy of the head, because the implementer can still build in W (confirmed: skills/kiss-harness/templates/reviewer.md:3).
+- The **reviewer** only reads W. It runs the product from its own copy of the head, because the implementer can still build in W. That copy has its own CodeGraph index (confirmed: skills/kiss-harness/templates/reviewer.md:3, skills/kiss-harness/scripts/prompt.py:111-122).
 - A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:156, 160-161, docs/decisions.md:314-315).
 - A full context is an exception. `metrics.py --context` marks the agent, and the work goes to a new one, which reads
   `progress.md` first. In a fix round or a recheck, `prompt.py handoff` prints its whole prompt. Between tickets, it gets
@@ -115,9 +115,9 @@ each file is in [the data reference](docs/reference/data.md).
 | `decisions.md` | Controller; `proof.py` for its own lines | Implementer, reviewer, `metrics.py` | (confirmed: skills/kiss-harness/SKILL.md:190-192, skills/kiss-harness/scripts/proof.py:59-72, skills/kiss-harness/scripts/metrics.py:647-652) |
 | `tickets.json` | Controller; the implementer changes only `passes` | Implementer, reviewer, `tickets.py`, `prompt.py` | (confirmed: skills/kiss-harness/SKILL.md:78-80, skills/kiss-harness/templates/implementer.md:1, 11, skills/kiss-harness/templates/reviewer.md:5, skills/kiss-harness/scripts/tickets.py:40-42, skills/kiss-harness/scripts/prompt.py:91-92) |
 | `tickets.orig.json` | `tickets.py freeze` | `tickets.py check`, which refuses any other change | (confirmed: skills/kiss-harness/scripts/tickets.py:386-398) |
-| `run.json` | `prompt.py`: start, wait, budget | `prompt.py`, `tickets.py`, `proof.py`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:192-246, skills/kiss-harness/scripts/tickets.py:410, skills/kiss-harness/scripts/proof.py:264-265, skills/kiss-harness/scripts/metrics.py:642-644) |
+| `run.json` | `prompt.py`: start, wait, budget | `prompt.py`, `tickets.py`, `proof.py`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:211-264, skills/kiss-harness/scripts/tickets.py:410, skills/kiss-harness/scripts/proof.py:264-265, skills/kiss-harness/scripts/metrics.py:642-644) |
 | `progress.md` | Controller for line 1, then the implementer after each ticket | Controller, reviewer, a new agent after a handoff | (confirmed: skills/kiss-harness/SKILL.md:93-94, 111-113, skills/kiss-harness/templates/implementer.md:11, skills/kiss-harness/templates/reviewer.md:5) |
-| `review-<n>.md`, and `review-<n>b.md` for a second reviewer | The reviewer's whole last report, saved by `metrics.py --last` | `prompt.py severity` | (confirmed: skills/kiss-harness/SKILL.md:136-144, skills/kiss-harness/scripts/prompt.py:63, 318-325) |
+| `review-<n>.md`, and `review-<n>b.md` for a second reviewer | The reviewer's whole last report, saved by `metrics.py --last` | `prompt.py severity` | (confirmed: skills/kiss-harness/SKILL.md:136-144, skills/kiss-harness/scripts/prompt.py:63, 336-343) |
 | `sort-<n>.json` | Controller | Controller, for the fix list | (confirmed: skills/kiss-harness/SKILL.md:151-153, skills/kiss-harness/templates/severity.md:16-19) |
 | `fix-<n>.md` | Controller | `prompt.py fix`, for the implementer | (confirmed: skills/kiss-harness/SKILL.md:154-156, skills/kiss-harness/scripts/prompt.py:63) |
 | `answer-<n>.md` | The implementer's last message, saved the same way | `prompt.py recheck`, for the reviewer | (confirmed: skills/kiss-harness/SKILL.md:157-161, skills/kiss-harness/scripts/prompt.py:63) |
@@ -135,7 +135,7 @@ The scripts import only Python's standard library and each other (inferred: the 
 |---|---|---|---|
 | `cgcallers.py` | none | It is the base of the group. | (confirmed: skills/kiss-harness/scripts/cgcallers.py:29-42) |
 | `tickets.py` | `cgcallers.py`, `prompt.py` | The symbol lookup; the clock and the budget | (confirmed: skills/kiss-harness/scripts/tickets.py:27-28, 99-105, 415-420) |
-| `prompt.py` | `tickets.py`, only in a handoff | The open tickets and the continue text. It imports late, because `tickets.py` imports it. | (confirmed: skills/kiss-harness/scripts/prompt.py:286-296) |
+| `prompt.py` | `tickets.py`, only in a handoff | The open tickets and the continue text. It imports late, because `tickets.py` imports it. | (confirmed: skills/kiss-harness/scripts/prompt.py:304-314) |
 | `callcheck.py` | `cgcallers.py`, `tickets.py` | One caller pass for the whole diff; the list of code file types | (confirmed: skills/kiss-harness/scripts/callcheck.py:29-30, 188-195) |
 | `metrics.py` | `cgcallers.py`, `prompt.py`, `proof.py` | The index lookup, 8 names at a time; the clock and the budget; the proof lines | (confirmed: skills/kiss-harness/scripts/metrics.py:44-46, 426-432, 445-446, 661-663, 693) |
 | `metrics.py` | `rules/feedback.py`, by its path | The feedback step, printed after a record | (confirmed: skills/kiss-harness/scripts/metrics.py:731, 735-741) |
@@ -196,7 +196,7 @@ The host is a session of its own, so a task outlives the folder of the session t
 |---|---|---|---|
 | CodeGraph | `cgcallers.py`, `metrics.py` | The callers, the lookup of a name in the index, the CodeGraph share | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368-371, 422-431, 465, skills/kiss-harness/scripts/metrics.py:426) |
 | CodeGraph | The mod | The index of a worker's worktree | (confirmed: mods/kiss-mini/register.tsx:392-408) |
-| CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:19-25, skills/kiss-harness/templates/reviewer.md:7) |
+| CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:19-25, skills/kiss-harness/scripts/prompt.py:111-122) |
 | git | The controller, by the skill text | The worktree, the checks at each stop, the merge | (confirmed: skills/kiss-harness/SKILL.md:92, 106-107, skills/kiss-harness/references/close.md:43-53) |
 | git | `callcheck.py`, `proof.py`, `cite.py`, `check_docs.py`, the mod | Diffs, commits, file lists, worktrees | (confirmed: skills/kiss-harness/scripts/callcheck.py:66-71, skills/kiss-harness/scripts/proof.py:123-125, skills/kiss-docs/scripts/cite.py:52-56, skills/kiss-housekeeping/scripts/check_docs.py:50-55, mods/kiss-mini/register.tsx:812) |
 | gh | `proof.py`, the mod, `check_update.py` | The real owner of a repo; a watch and a draft pull request; the newest releases | (confirmed: skills/kiss-harness/scripts/proof.py:113-117, mods/kiss-mini/register.tsx:504-506, 981-983, .claude/skills/kiss-check-update/scripts/check_update.py:56-65) |

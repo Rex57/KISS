@@ -15,6 +15,13 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-45 (2026-12-23): The reviewer's copy has its own index
+
+- **Decided:** The command that makes the reviewer's copy also makes a CodeGraph index of that copy and prints the callers of each function that the commits remove, rename or re-sign. The CodeGraph commands in the prompt name the copy, never the implementer's worktree.
+- **Why:** In a large project 15 of 18 reviewers asked CodeGraph nothing. 74% of their reads and searches were in their own copy, which had no index, and the prompt warned that the index of the worktree can show newer code.
+- **Rejected:** The order to ask, in words only: reviewers did not follow it.
+- **Evidence:** the owner's yes of 2026-12-23, not released yet. A benchmark of 8 reviews, against the prompt of version 3.1.0: all 8 made the index and got the list. They found 8 of 16 known faults (before: 9) and cost 17% more on average ($0.96 against $0.82), over the limit of 15% that the plan had set. One run made most of that difference, and CodeGraph was 1% of the text it read. No function in those two diffs had callers to list, so the worth of the list is not measured.
+
 ## DEC-44 (2026-12-23): No half report, and no answer from the wrong index
 
 - **Decided:** `metrics.py --last` saves only a finished report with a whole JSON block, and joins a report that is split over messages. An empty report file stops the next step. `prompt.py start` refuses a run whose main checkout has a CodeGraph index and whose worktree has none. After an edit, an agent syncs in the same command as its question.
