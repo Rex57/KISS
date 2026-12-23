@@ -5,6 +5,20 @@
 Averages for each form of KISS and each model, newest first. The commands write this page, with names and numbers only.
 How the benchmark works and what the numbers do not say: [the benchmark](../README.md). Cost is at API prices.
 
+## 2026-12-23: KISS 4 before and after the split-agent work (m7)
+
+The implementer's prompt grew from 3,280 to 3,960 characters: the queue for heavy tests, two implementers, and the tests of a ticket in one call. Rule set before the runs: no ticket check lost, edge cases at most 5 points lower, time and cost at most 15% higher. The new prompt passes: the same ticket checks, edge cases 2 points lower, and no clear difference in time or cost (6 pairs). Each run is one agent on one ticket, so this does not test two implementers. Two rounds only: it can find a large change, not a small one.
+
+12 runs of 3 tasks (guard, proof, scan), Claude Code 2.1.357, Darwin with 8 cores, 4 runs at the same time.
+
+| KISS | Model and effort | Runs | Ticket checks | Edge cases | Minutes | Cost | Product lines |
+|---|---|---|---|---|---|---|---|
+| 84e58ed | sonnet-5-6, medium | 6 | 100% | 87% | 3.6 | $0.61 | 75 |
+| bb02945 | sonnet-5-6, medium | 6 | 100% | 85% | 3.2 | $0.58 | 69 |
+
+- **84e58ed:** KISS at 84e58ed
+- **bb02945:** KISS at bb02945
+
 ## 2026-12-23: KISS 4 against KISS 3 and a plain request (m4)
 
 Version 4 is the short prompt on Sonnet 5.6; version 3 ran on Opus 5.5. Rule set before the runs: no ticket check lost, edge cases at most 3 points lower, time and cost at least 15% lower. Version 4 passes: 56% less time (6 pairs), 68% less cost, 14 points more edge cases (9 pairs). The model brings the lower cost and the edge cases, the short prompt most of the time (see m3). Against the plain request on the same model: 30% less product code, no clear difference in cost or edge cases, less time in 5 of 6 pairs. Single tickets only, with no review and no fix round.
