@@ -204,15 +204,23 @@ def say(text):
 
 def run(command, facts=None):
     place = None if os.environ.get(INSIDE) else take(entry_of(facts, command))
+    child, kept = None, []
+
+    def stop(number, _):
+        kept.append(number) if child is None else child.send_signal(number)
+
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):      # a stop of this call stops the command, then frees the place
+        # one that this call ignores (nohup, `&`) stays ignored in the command too
+        if hasattr(signal, name) and signal.getsignal(getattr(signal, name)) != signal.SIG_IGN:
+            signal.signal(getattr(signal, name), stop)
     try:
         # the command does not get the place's file: a program it leaves behind must not hold the place
         child = subprocess.Popen(command, env=dict(os.environ, **{INSIDE: "1"}))
     except OSError as e:
         say(f"cannot start {command[0]}: {e.strerror or e}")
         return 127
-    for name in ("SIGINT", "SIGTERM", "SIGHUP"):      # a stop of this call stops the command, then frees the place
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), lambda n, _: child.send_signal(n))
+    for number in kept:                                # a stop that came while the command was starting
+        child.send_signal(number)
     code = child.wait()
     if place:
         place.close()
@@ -396,6 +404,37 @@ def selftest():
                 if how == "wrapper":
                     os.kill(pid, signal.SIGKILL)
                 end(two)
+            # a stop while the command is starting reaches it too: the wrapper's start of the command takes 0.5 s here
+            slow_start = os.path.join(tmp, "slow_start.py")
+            with open(slow_start, "w") as f:
+                f.write("import os, subprocess, sys, time\n"
+                        f"sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r})\n"
+                        "import heavy\nreal = subprocess.Popen\n"
+                        "def slow(*a, **k):\n"
+                        "    child = real(*a, **k)\n"
+                        "    open(sys.argv[1] + '.tmp', 'w').write(str(child.pid))\n"
+                        "    os.replace(sys.argv[1] + '.tmp', sys.argv[1])\n"
+                        "    time.sleep(0.5)\n"
+                        "    return child\n"
+                        "subprocess.Popen = slow\n"
+                        "sys.exit(heavy.run(sys.argv[2:]))\n")
+            mark = os.path.join(tmp, "early.child")
+            p = subprocess.Popen([sys.executable, "-I", slow_start, mark, sys.executable, job, "early"],
+                                 stderr=subprocess.DEVNULL)
+            started.append((p, "early"))
+            until(lambda: os.path.exists(mark))
+            p.terminate()
+            assert p.wait(5) == 143, p.returncode
+            with open(mark) as f:
+                pid = int(f.read())
+            try:
+                os.kill(pid, 0)
+                raise AssertionError("the command runs on after the stop")
+            except ProcessLookupError:
+                pass
+            start("next", free="0")
+            until(lambda: has("next"))
+            end("next")
             # a command of the facts line gets its memory there; "one at a time" keeps the project's tests apart, also from
             # a worktree's copy of the file, on a strong computer; another project's test may run beside them
             def write(path, body):
