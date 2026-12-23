@@ -466,7 +466,7 @@ def clean(exp):
         sh("trash", *folders)
         print("%d work folders removed, %d session folders in the Trash" % (len(tops), len(folders)))
     else:
-        print("%d work folders removed; session folders to remove by hand:" % len(tops), *folders, sep="\n")
+        print("%d work folders removed; %s" % (len(tops), "session folders to remove by hand:" if folders else "no session folders"), *folders, sep="\n")
 
 
 def prove():
