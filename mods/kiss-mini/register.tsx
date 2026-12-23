@@ -340,7 +340,7 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
   ...(isCode(t) ? [] : [`Git: ${QUESTION_GIT}`]),
   // $PWD is W: the worker starts in its worktree (a question: its checkout); after a cd into the Checkout, -p "$PWD"
   // would query the base branch's index. Two full paths here would cost the task text 150 characters.
-  ...(seed ? ['CodeGraph (never cd first): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder'] : [])]
+  ...(seed ? ['CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder'] : [])]
   // The report's first line and the progress tool are in the brief itself: a worker may not open the Rules file.
   const rule = `Final message: ${isCode(t) ? '"State: ready|failed|waiting for you", then Summary:, Branch:, Tests:' : '"State: done|failed|waiting for you", then Summary:'}. Call mcp__kiss__progress (step, total) at each step.`
   if (t.brief !== undefined) {

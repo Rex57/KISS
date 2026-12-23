@@ -248,7 +248,7 @@ test('in an indexed repo a code task\'s brief names W, the CodeGraph commands wi
   const wt = `${cwd}/.kiss/worktrees/mini-${ID}`
   // The worktree sits in the checkout: the brief names it from the Checkout field, as the Bash line names <Worktree>.
   expect(prompt).toContain(`Worktree: <Checkout>/.kiss/worktrees/mini-${ID}\nTask folder: <Checkout>/.kiss/mini/${ID}\n`)
-  expect(prompt).toContain('CodeGraph (never cd first): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder')
+  expect(prompt).toContain('CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder')
   // The worker starts in W, so "$PWD" in the line is W.
   expect(w.spawned[0]?.cwd).toBe(wt)
   expect(w.files[`${dir}/seed.md`]).toBe('SEED: calc.py add()\n')
@@ -267,7 +267,7 @@ test('with FORCE_COLOR set, `codegraph status -j` of the checkout gives the work
   expect(w.initStdin).toEqual([''])
 })
 
-test('a code task\'s brief names ponytail first, as handoff.md\'s skill rows do', async ($, on) => {
+test('a code task\'s brief names ponytail first, as handoff.md\'s rule on skills does', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)

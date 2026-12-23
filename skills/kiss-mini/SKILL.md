@@ -12,16 +12,10 @@ this skill's folder (the folder of this file). Read [references/handoff.md](refe
 the first task: it holds the kinds, the states, the brief, the report and the worker's rules.
 
 On Claude Code with the KISS mod, `/kiss-mini` and the `mcp__kiss__handoff` tool run the same flow through a background
-host, and the `/kiss-mini` pane shows the tasks: use them, not the steps below. With the mod, a task's report comes
-to the session that sent it as one message (the hand-off's `return: true`): do not poll the task folders for it; the
-message's `Full log` path holds the whole text. A permission question and a report after a stop come as messages of their
-own. A `waiting for you` task's message adds its `Answer:` line: ask the owner to do what it says (a question is answered in
-the `/kiss-mini` pane, a permission in the host session with `claude attach <id>`; no agent can answer a worker), and start
-no redo while the task waits. A waiting
-task whose worker is not linked to it shows a line that says so in place of the answer box: answer through the session
-that sent it, or Discard. With the mod, the brief holds only the lines from `Summary:` on: the mod writes
-the task-id, Kind, Checkout, Task folder, Return and Rules lines itself.
-These steps are for an agent without it.
+host, and the `/kiss-mini` pane shows the tasks: use them, not the steps below. With `return: true`, a task's report comes
+to this session as one message: do not poll the task folders for it. What a message can hold, and what to do with a
+`waiting for you` one: the report section of handoff.md.
+The steps below are for an agent without the mod.
 
 ## Skills the worker uses when they are installed
 
@@ -40,8 +34,7 @@ skipped, and the worker does what the "Without it" column says.
 
 - `<task>`: a code task (`bug` when it reports a failure). `--base <branch>` names its base; else the checkout's
   current branch.
-- `ask <question>`: a question task: its worker changes no file and no git state, and runs only the git commands that rule 3
-  of the worker's rules names.
+- `ask <question>`: a question task, read-only by rule 3 of the worker's rules.
 - `watch <pull request | CI run | test command>`: a watch task.
 - `status`: the task list.
 - `stop <id>`: stop that task's worker with your agent's own stop (Claude Code: `TaskStop`, or `claude stop` for a
@@ -60,8 +53,8 @@ skipped, and the worker does what the "Without it" column says.
    first when it is missing). Then make `T`. In no repository, `T` = `$TMPDIR/kiss-mini/<id>/`.
 2. **Worktree** (code and bug only): `WT` = `<main>/.kiss/worktrees/mini-<id>`;
    `git -C "<checkout>" worktree add -b mini/<id> "<WT>" <base>`.
-3. **Brief:** write `T/brief.md` in the reference's format, `Rules:` set to the absolute path of
-   `MA/references/handoff.md`. `wc -c` must print at most 1500; else cut it.
+3. **Brief:** write `T/brief.md` (at most 1500 by `wc -c`) in the reference's format, `Rules:` set to the absolute path of
+   `MA/references/handoff.md`.
 4. **Start the worker** in the background, its prompt the brief:
    - Claude Code: the `Agent` tool, `subagent_type: "kiss:kiss-worker"`. When the
      owner wants the task to outlive this session: `claude --bg --name "kiss-mini <id>: <title>" --agent
@@ -82,7 +75,7 @@ skipped, and the worker does what the "Without it" column says.
 
 ## Status
 
-List each folder under `<main>/.kiss/mini/` and `$TMPDIR/kiss-mini/` (a task in no repository or from an older version) whose `brief.md` names this checkout, one line each: the id, the kind,
+List each folder under `<main>/.kiss/mini/` and `$TMPDIR/kiss-mini/` (a task in no repository) whose `brief.md` names this checkout, one line each: the id, the kind,
 the title (the brief's first line) and the state (the `State:` line of `report.md`; `working` while there is none).
 
 ## Delivery (code and bug)
