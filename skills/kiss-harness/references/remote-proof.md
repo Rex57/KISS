@@ -13,12 +13,18 @@ Run lines; with no `Remote proof:` line, nothing on this page holds.
   gives no answer (GitHub sends a push on to a new owner). An ssh alias counts as its real host (`ssh -G`): name that one. The main branch, a tag
   and a release always ask, whatever this line says.
 
-## The offer (once, before the first run)
+## The offer (once for each project)
 
-When the full check takes more than 10 minutes and the repo has a CI service, ask the owner once: a remote proof, yes or no?
-Say the cost in machine minutes (parts x minutes x proofs; 5 parts of 11 minutes are 55 machine minutes for each proof),
-and who can see the pushed commits (a public repo shows work that nobody reviewed yet). A yes needs the project's command
-and the `Remote pushes:` choice. A no goes into the facts file as `Remote proof: none (owner declined)`.
+Make it when the facts file has no `Remote proof:` line, the repo has a CI workflow, and the full check takes more than
+10 minutes or a heavy test cannot run beside another one on this computer: before the first run by hand, else
+`tickets.py plan` prints it for the tickets gate. Ask yes or no. Say the cost in machine minutes (parts x minutes x
+proofs; 5 parts of 11 minutes are 55 machine minutes for each proof), who can see the pushed commits (a public repo shows
+work that nobody reviewed yet), and what stays on the computer: the test of each ticket itself and the browser check of
+the reviewer.
+
+You write the answer into the facts file. A yes needs the project's command (`Remote proof:`) and the `Remote pushes:`
+choice. A yes to the offer is no yes to a push: each run still needs the owner's yes at its tickets gate, unless the
+owner gave a standing one. A no goes into the facts file as `Remote proof: none (owner declined)`.
 
 ## In a run
 

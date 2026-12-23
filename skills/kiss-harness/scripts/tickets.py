@@ -31,7 +31,7 @@ One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, o
 (1 to 3, default 1: 10 minutes each in the computed budget; 2 for a 3D view, a drag gesture or a drawer).
 JSON, not Markdown: an agent edits only `passes`, and `check` refuses any other change.
 """
-import json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time
 
 try:
     import fcntl
@@ -40,6 +40,7 @@ except ImportError:          # Windows
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cgcallers  # noqa: E402  (the one reader of the CodeGraph index)
+import heavy  # noqa: E402  (the facts file's heavy tests and the free memory)
 import prompt  # noqa: E402  (the run's clock and budget are prompt.py's own)
 
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
@@ -193,6 +194,44 @@ def plan_text(rows, p, one=False):
     if blind:
         out.append(f"no files (nobody can see a collision with these before the merge): {', '.join(blind)}")
     return "\n".join(out)
+
+
+CI_FILES = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", ".circleci/config.yml",
+            "azure-pipelines.yml", "bitbucket-pipelines.yml", "Jenkinsfile")
+LONG_CHECK = 10   # minutes: a longer full check is worth a run on CI
+
+
+def offer(run):
+    """What the tickets gate says about a remote proof, or "": nothing once the facts file answers it."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(run))))       # <repo>/.kiss/runs/<run>
+    facts = (prompt.read_run(run) or {}).get("PROJECT") or os.path.join(repo, ".kiss", "project.md")
+    try:
+        with open(facts) as f:
+            text = f.read()
+    except (OSError, ValueError):
+        return f"remote proof: no offer, {facts} cannot be read"
+    if re.search(r"^\W*Remote proof:", text, re.M):
+        return ""
+    if not any(glob.glob(os.path.join(glob.escape(repo), p)) for p in CI_FILES):
+        return "remote proof: no offer, the repo has no CI workflow"
+    m = re.search(r"^\W*Full check time:\s*(\d+)", text, re.M)
+    if not m:
+        return "remote proof: no offer, the facts file gives no `Full check time:`"
+    minutes = int(m.group(1))
+    # the two heaviest tests side by side, the heaviest twice when it is the only one; the browser stays here anyway
+    needs_gb = sorted((gb for words, gb in heavy.entries(facts) if words != ["browser"]), reverse=True)
+    free = heavy.free_gb()
+    alone = needs_gb and (heavy.group_of(facts) is not None or free is None
+                          or free < needs_gb[0] + needs_gb[:2][-1] + heavy.SPARE_GB)
+    if minutes <= LONG_CHECK and not alone:
+        return ""
+    why = (f"the full check takes {minutes} minutes" if minutes > LONG_CHECK
+           else "a heavy test cannot run beside another one on this computer")
+    return (f"remote proof, ask the owner once: run the full check of a commit on CI? Here {why}.\n"
+            f"- Cost in machine minutes: parts x {minutes} x proofs (one part: {minutes} for each proof).\n"
+            "- Who sees the pushed commits: everyone who can read the remote repo; on a public repo that is anyone, and "
+            "nobody reviewed the work yet.\n"
+            "- What stays on this computer: the test of each ticket itself and the browser check of the reviewer.")
 
 
 def replace(path, data):
@@ -646,6 +685,48 @@ def selftest():
         finally:
             json.dump = kept
         assert load(run) == many and not os.path.exists(os.path.join(run, "tickets.json.tmp"))
+    # the offer of a remote proof: only with no answer in the facts file, a CI workflow and a known full check time
+    kept = {k: os.environ.pop(k, None) for k in ("KISS_HEAVY_FREE_GB",)}
+    with tempfile.TemporaryDirectory() as repo:
+        run = os.path.join(repo, ".kiss", "runs", "r [1]")
+        os.makedirs(run)
+        facts = os.path.join(repo, ".kiss", "project.md")
+
+        def said(body, free="24"):
+            with open(facts, "w") as f:
+                f.write(body)
+            os.environ["KISS_HEAVY_FREE_GB"] = free
+            return offer(run)
+
+        ten, eleven = "- Full check time: 10 minutes\n", "- Full check time: 11 minutes\n"
+        two = "- Heavy tests: `make e2e` 3 GB, `make ui` 2 GB, `browser` 9 GB\n"
+        assert said(eleven) == "remote proof: no offer, the repo has no CI workflow"
+        os.makedirs(os.path.join(repo, ".github", "workflows"))
+        open(os.path.join(repo, ".github", "workflows", "ci.yml"), "w").close()
+        assert said("- Merge: ask\n") == "remote proof: no offer, the facts file gives no `Full check time:`"
+        assert said(ten) == "" and said(ten + two, "7") == "", "10 minutes and room for both"
+        for body, free, why in ((eleven, "24", "the full check takes 11 minutes"),
+                                (ten + two, "6.9", "cannot run beside another one"),
+                                (ten + "- Heavy tests: `make e2e` 3 GB\n", "7.9", "cannot run beside another one"),
+                                (ten + two + "- Shared test resources: one at a time\n", "24", "cannot run beside")):
+            got = said(body, free)
+            assert why in got and got.startswith("remote proof, ask the owner once"), (body, free, got)
+            for named in ("machine minutes", "everyone who can read the remote repo", "the test of each ticket itself",
+                          "the browser check of the reviewer"):
+                assert named in got, (named, got)
+        for line in ("- Remote proof: none (owner declined)\n", "- Remote proof: `scripts/ci.sh`\n"):
+            assert said(eleven + line) == "", line
+        os.remove(facts)
+        assert offer(run).endswith("cannot be read")
+        said(eleven)
+        with open(os.path.join(run, "tickets.json"), "w") as f:
+            json.dump(example, f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["tickets.py", "plan", run])
+        assert out.getvalue().startswith("plan: 2 implementers") and "\nremote proof, ask the owner once" in out.getvalue()
+    os.environ.pop("KISS_HEAVY_FREE_GB")
+    os.environ.update({k: v for k, v in kept.items() if v is not None})
     # a dry run of two lanes in a scratch repo, with no model
     import callcheck
     with tempfile.TemporaryDirectory() as tmp:
@@ -754,7 +835,7 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         one = argv[3:] == ["--one"]
         p = plan(rows, one)
         replace(os.path.join(run, "lanes.json"), p)
-        print(plan_text(rows, p, one))
+        print("\n".join(x for x in (plan_text(rows, p, one), offer(run)) if x))
     elif cmd == "pass":
         if len(argv) not in (4, 5):
             sys.exit(__doc__)

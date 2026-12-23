@@ -44,7 +44,8 @@ the "Without it" column says.
    check (step 10.2) removes the mark from each line it ran.
 3. **Ask the owner only about the gaps**, in rounds, each question with your recommended answer, and write each answer
    into the file. Ask whether domain docs are on or off. When the full check takes more than 10 minutes and the repo has
-   a CI service, offer the remote proof once ([references/remote-proof.md](references/remote-proof.md)).
+   a CI service, offer the remote proof once ([references/remote-proof.md](references/remote-proof.md)); in a project
+   whose facts file has no answer, `tickets.py plan` makes the offer at the tickets gate.
 4. **Runs** go in `<repo>/.kiss/runs/`, their worktrees in `<repo>/.kiss/worktrees/` and their scratch files in
    `<repo>/.kiss/scratch/`: add the three folders (or all of `.kiss/`), and `.playwright-mcp/` (the browser tool's logs),
    to `.gitignore` or `.git/info/exclude`, as the owner says.
@@ -86,6 +87,8 @@ the "Without it" column says.
    - Run `tickets.py check R`. Then cut each line that no person asked for (`ponytail` at **full** level), and record each
      cut in `decisions.md`. Then `tickets.py plan R`: it says whether one or two implementers build, and writes
      `R/lanes.json`. When the owner wants one, `tickets.py plan R --one`.
+     A `remote proof, ask the owner once:` part that `plan` prints goes to the gate as it is; you write the answer into
+     the facts file ("The offer" in [references/remote-proof.md](references/remote-proof.md)).
    - **The tickets gate** shows the breakdown with each ticket's weight, the `(reviewer) ` lines, the defaults you took,
      the plan as `tickets.py plan` printed it, the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or `Prior art: no (owner)`), and, when the run
      adds or changes a module's interface or a seam, whether `codebase-design` ran, with its result. It also asks the

@@ -73,22 +73,26 @@ def item(lines, name):
     return " ".join((out or "").split())
 
 
-def need_of(facts, command):
-    """The GB the facts file gives command (the longest entry that is its first words), or None."""
+def entries(facts):
+    """[(the words of a command, its GB)] of the facts file's `Heavy tests:` item; [] when it cannot be read."""
     try:
         with open(facts) as f:
             text = item(f.readlines(), "Heavy tests")
     except (OSError, TypeError, ValueError):
-        return None
-    best, need = 0, None
+        return []
+    out = []
     for entry, gb in re.findall(r"`([^`]+)`\s*:?\s*(\d+(?:\.\d+)?)\s*GB\b", text):
         try:
-            words = shlex.split(entry)
+            out.append((shlex.split(entry), float(gb)))
         except ValueError:
             continue
-        if len(words) > best and command[:len(words)] == words:
-            best, need = len(words), float(gb)
-    return need
+    return out
+
+
+def need_of(facts, command):
+    """The GB the facts file gives command (the longest entry that is its first words), or None."""
+    fits = [(len(words), gb) for words, gb in entries(facts) if words and command[:len(words)] == words]
+    return max(fits, key=lambda x: x[0])[1] if fits else None
 
 
 def group_of(facts):
