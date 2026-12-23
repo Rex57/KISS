@@ -7,12 +7,19 @@
                                          index does not hold
   python3 -I tickets.py freeze RUN       copy tickets.json to tickets.orig.json at the build start
   python3 -I tickets.py open RUN         the open tickets, one per line
-  python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]   the controller's message (at most 3 open
+  python3 -I tickets.py plan RUN [--one] one or two implementers ("lanes"), from depends_on and files: two only when the
+                                         second saves at least 20% of the build weight (--one: the owner wants one).
+                                         Writes RUN/lanes.json and prints the plan
+  python3 -I tickets.py pass RUN ID [W]  set one ticket to passed, one writer at a time; W (needed with two lanes) is the
+                                         worktree whose HEAD holds the ticket's commit
+  python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]... [--lane N]   the controller's message (at most 3 open
                                          tickets, in file order, up to the first risky one; 2 in a run of more than 8 tickets), or nothing when all pass; without ELAPSED= and
                                          BUDGET=, the clock of prompt.py from RUN/run.json (none without a start; its
                                          budget: run.json's BUDGET, else the computed one); with --review (a risky ticket under review alone), only the open
                                          tickets that do not depend on it, or nothing
-                                         when all of them do
+                                         when all of them do; with --lane, only that lane's tickets
+                                         whose needs are built and, from the other lane, merged into its worktree (run.json's
+                                         W, W2)
   python3 -I tickets.py --selftest
 
 One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, optional, "files", "symbols",
@@ -22,11 +29,17 @@ JSON, not Markdown: an agent edits only `passes`, and `check` refuses any other 
 """
 import json, os, re, subprocess, sys, time
 
+try:
+    import fcntl
+except ImportError:          # Windows
+    fcntl = None
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cgcallers  # noqa: E402  (the one reader of the CodeGraph index)
 import prompt  # noqa: E402  (the run's clock and budget are prompt.py's own)
 
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
+SAVES = 20   # percent of the build weight a second implementer must save (D5)
 BATCH = 3   # D2: the most open tickets one implementer turn builds, so the context check runs between batches
 LONG, LONG_BATCH = 8, 2   # D15: a run of more than 8 tickets builds at most 2 per turn
 OPTIONAL = {"files": list, "symbols": list, "depends_on": list, "risky": bool}
@@ -120,10 +133,141 @@ def waits_for(rows, tid):
     return out
 
 
-def continue_text(rows, elapsed=None, budget=None, review=None):
+def needs(rows):
+    """Each ticket's id -> the ids it is built after: its depends_on, and for each file it names the ticket before it
+    that names the same one. Files are compared as written."""
+    out, last = {}, {}
+    for r in rows:
+        files = {os.path.normpath(f) for f in r.get("files") or []}
+        out[r["id"]] = set(r.get("depends_on") or []) | {last[f] for f in files if f in last}
+        last.update(dict.fromkeys(files, r["id"]))
+    return out
+
+
+def plan(rows, one=False):
+    """{"lanes": [[ids], ...], "one": build weight of one implementer, "span": of the plan}. A chain stays with its
+    implementer; a ticket with no need, a second branch of a fork and a join go where they end first."""
+    after, lane_of, ends, free, follows = needs(rows), {}, {}, [0, 0], set()
+    total = sum(r.get("weight", 1) for r in rows)
+    lanes, todo = [[], []], list(rows)
+    while todo:
+        # the next one in file order whose needs are placed; a cycle or a missing need: take the first as it is
+        r = next((r for r in todo if after[r["id"]] <= set(lane_of)), todo[0])
+        todo.remove(r)
+        tid = r["id"]
+        need = [n for n in after[tid] if n in lane_of]
+        ready = max((ends[n] for n in need), default=0)
+        end = [max(free[n], ready) + r.get("weight", 1) for n in (0, 1)]
+        home = lane_of[max(need, key=ends.get)] if need else 0
+        chain = need and {lane_of[n] for n in need} == {home} and not any((n, home) in follows for n in need)
+        lane = home if chain or end[home] <= end[1 - home] else 1 - home
+        lane_of[tid], ends[tid], free[lane] = lane, end[lane], end[lane]
+        follows.update((n, lane) for n in need)
+        lanes[lane].append(tid)
+    span = max(free)
+    if one or 100 * (total - span) < SAVES * total:
+        return {"lanes": [[r["id"] for r in rows]], "one": total, "span": total, "could": span}
+    return {"lanes": lanes, "one": total, "span": span, "could": span}
+
+
+def plan_text(rows, p, one=False):
+    minutes = prompt.PER_TICKET_S // 60
+    saved = round(100 * (p["one"] - p["could"]) / p["one"])
+    if len(p["lanes"]) == 1:
+        head = ("plan: 1 implementer, as you asked" if one else
+                f"plan: 1 implementer (a second one saves {saved}% of the build, under {SAVES}%)")
+    else:
+        head = (f"plan: 2 implementers, about {(p['one'] - p['span']) * minutes} of {p['one'] * minutes} minutes of "
+                f"building saved ({saved}%)")
+    out = [head] + [f"implementer {n}: {', '.join(ids)}" for n, ids in enumerate(p["lanes"], 1)]
+    if len(p["lanes"]) > 1:
+        lane_of = {t: n for n, ids in enumerate(p["lanes"]) for t in ids}
+        out += [f"{t} starts after {n} is merged" for t, ns in needs(rows).items() for n in sorted(ns)
+                if lane_of[n] != lane_of[t]]
+    blind = [r["id"] for r in rows if not r.get("files")]
+    if blind:
+        out.append(f"no files (nobody can see a collision with these before the merge): {', '.join(blind)}")
+    return "\n".join(out)
+
+
+def replace(path, data):
+    """Write path whole: a temporary file, then a rename, so a stop in the middle keeps the old file."""
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def marks(run):
+    """RUN/marks.json, ticket id -> the commit that holds it; {} with no file."""
+    try:
+        return load(run, "marks.json")
+    except FileNotFoundError:
+        return {}
+
+
+def lanes_of(run):
+    """The lanes of RUN/lanes.json, or None with no plan."""
+    try:
+        return load(run, "lanes.json")["lanes"]
+    except FileNotFoundError:
+        return None
+
+
+def mark(run, tid, w=None):
+    """Set one ticket to passed. Two implementers write the same list: the lock keeps one mark from losing the other."""
+    with open(os.path.join(run, "tickets.lock"), "a") as lock:
+        if fcntl:  # shortcut: no lock on Windows; use msvcrt.locking when two lanes are run there
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        rows = load(run)
+        row = next((r for r in rows if r["id"] == tid), None)
+        if row is None:
+            sys.exit(f"pass {tid!r}: not a ticket id")
+        if w:
+            p = subprocess.run(["git", "-C", w, "rev-parse", "HEAD"], capture_output=True, text=True)
+            if p.returncode:
+                sys.exit(f"pass {tid}: cannot read the HEAD of {w} ({p.stderr.strip()}); nothing changed")
+            replace(os.path.join(run, "marks.json"), dict(marks(run), **{tid: p.stdout.strip()}))
+        elif len(lanes_of(run) or []) > 1:
+            sys.exit(f"pass {tid}: with two implementers, name your worktree: pass {run} {tid} <W>")
+        row["passes"] = True
+        replace(os.path.join(run, "tickets.json"), rows)
+    return f"{tid} passes"
+
+
+def merged(run, tid, w):
+    """True when the commit that holds tid is in w's HEAD; False also when that cannot be read, with a line on stderr."""
+    sha = marks(run).get(tid)
+    why = "it has no recorded commit" if not sha else "run.json names no worktree for this lane" if not w else ""
+    if not why:
+        p = subprocess.run(["git", "-C", w, "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True, text=True)
+        if p.returncode in (0, 1):
+            return p.returncode == 0
+        why = p.stderr.strip()
+    print(f"cannot tell whether {tid} is merged, so what needs it waits: {why}", file=sys.stderr)
+    return False
+
+
+def continue_text(rows, elapsed=None, budget=None, review=(), lane=None, there=lambda tid: False):
+    """The controller's next message. review: the risky tickets under review alone. lane: one implementer's ids;
+    there(id) says whether a ticket the other one built is merged into this one's worktree."""
+    reviews = [review] if isinstance(review, str) else list(review or ())
     left = open_tickets(rows)
-    wait = waits_for(rows, review) if review else set()
-    go = [r for r in left if r["id"] not in wait and r["id"] != review]
+    done = {r["id"] for r in rows if r["passes"]}
+    wait = set().union(*(waits_for(rows, r) for r in reviews)) if reviews else set()
+    mine = [r for r in left if lane is None or r["id"] in lane]
+    go = [r for r in mine if r["id"] not in wait and r["id"] not in reviews]
+    if lane is not None:
+        after, ready = needs(rows), []
+        for r in go:
+            have = {g["id"] for g in ready}
+            if all(n in have or n in done and (n in lane or there(n)) for n in after[r["id"]]):
+                ready.append(r)
+        go = ready
     if not go:
         return ""
     go = go[:LONG_BATCH if len(rows) > LONG else BATCH]
@@ -134,12 +278,13 @@ def continue_text(rows, elapsed=None, budget=None, review=None):
     clock = f" Elapsed {elapsed}s / {budget}s." if elapsed is not None and budget is not None else ""
     text = ("continue: open tickets " + ", ".join(f"{r['id']} ({r['title']})" for r in go)
             + f". {len(rows) - len(left)} of {len(rows)} pass.{clock}")
-    if not review:
+    waiting = [r["id"] for r in mine if r["id"] in wait]
+    own = [t for t in reviews if lane is None or t in lane]
+    if not waiting and not own:
         return text + " Build only these, then stop with your final message." + risky
-    waiting = [r["id"] for r in left if r["id"] in wait]
     return (text + " Build only these, then stop with your final message"
-            + (f"; do not start {', '.join(waiting)} until the review of {review} is done." if waiting else ".")
-            + f" {review} is under review alone: its fix round comes at your next stop."
+            + (f"; do not start {', '.join(waiting)} until the review of {' and '.join(reviews)} is done." if waiting else ".")
+            + "".join(f" {t} is under review alone: its fix round comes at your next stop." for t in own)
             + risky)
 
 
@@ -327,13 +472,123 @@ def selftest():
             raise AssertionError(f"must stop: {argv}")
         except SystemExit as x:
             assert x.code == __doc__, (argv, x.code)
+    def row(tid, *deps, files=None, weight=1):
+        return dict({"id": tid, "title": tid.lower(), "spec": "s", "acceptance": ["a"], "passes": False, "weight": weight},
+                    **({"depends_on": list(deps)} if deps else {}), files=files if files is not None else [tid])
+
+    example = [row("T-1"), row("T-2", "T-1"), row("T-3"), row("T-4", "T-2"), row("T-5")]     # the owner's example
+    assert plan(example)["lanes"] == [["T-1", "T-2", "T-4"], ["T-3", "T-5"]], plan(example)
+    assert plan(example, one=True)["lanes"] == [[r["id"] for r in example]]
+    assert plan_text(example, plan(example)).splitlines() == [
+        "plan: 2 implementers, about 20 of 50 minutes of building saved (40%)",
+        "implementer 1: T-1, T-2, T-4", "implementer 2: T-3, T-5"], plan_text(example, plan(example))
+    assert plan_text(example, plan(example, True), True).splitlines()[0] == "plan: 1 implementer, as you asked"
+    fork = [row("T-1"), row("T-2", "T-1"), row("T-3", "T-1"), row("T-4", "T-3"), row("T-5", "T-2")]
+    assert plan(fork)["lanes"] == [["T-1", "T-2", "T-5"], ["T-3", "T-4"]], plan(fork)
+    assert "T-3 starts after T-1 is merged" in plan_text(fork, plan(fork))
+    same = [row("T-1", files=["a.py"]), row("T-2", files=["b.py"]), row("T-3", files=["./a.py", "c.py"]), row("T-4", files=["c.py"])]
+    p = plan(same)
+    lane_of = {t: n for n, ids in enumerate(p["lanes"]) for t in ids}
+    assert needs(same)["T-3"] == {"T-1"} and needs(same)["T-4"] == {"T-3"} and lane_of["T-1"] == lane_of["T-3"] == lane_of["T-4"], p
+    for chain, lanes, saved in ((81, 1, 19), (80, 2, 20)):              # 19% of 100 gives one implementer, 20% two
+        rows = [row(f"T-{n}", *([f"T-{n - 1}"] if n else []), weight=3) for n in range(chain // 3)]
+        if chain % 3:
+            rows.append(row("T-90", rows[-1]["id"], weight=chain % 3))
+        rows += [row(f"U-{n}") for n in range(100 - chain)]
+        p = plan(rows)
+        assert len(p["lanes"]) == lanes and p["one"] == 100 and p["could"] == chain, (chain, p)
+        assert f"{saved}%" in plan_text(rows, p).splitlines()[0], plan_text(rows, p)
+    blind = example[:4] + [dict(row("T-5"), files=[])]
+    assert plan_text(blind, plan(blind)).splitlines()[-1] == "no files (nobody can see a collision with these before the merge): T-5"
+    # one lane's next message: its own tickets only, a need of the other lane built and merged, none behind a review
+    shared = [row("T-1"), row("T-2", "T-1"), row("T-3", "T-1"), row("T-4", "T-3"), row("T-5")]
+    mine = ["T-3", "T-4", "T-5"]
+    assert continue_text(shared, lane=mine).startswith("continue: open tickets T-5 (t-5). 0 of 5"), "T-1 is not built"
+    built = [dict(shared[0], passes=True, risky=True)] + shared[1:]
+    assert continue_text(built, lane=mine).startswith("continue: open tickets T-5 (t-5). 1 of 5"), "built, not merged"
+    text = continue_text(built, lane=mine, there=lambda t: t == "T-1")
+    assert text.startswith("continue: open tickets T-3 (t-3), T-4 (t-4), T-5 (t-5).") and "T-2" not in text, text
+    text = continue_text(built, review=["T-1"], lane=mine, there=lambda t: True)
+    assert text == ("continue: open tickets T-5 (t-5). 1 of 5 pass. Build only these, then stop with your final message; "
+                    "do not start T-3, T-4 until the review of T-1 is done."), text
+    assert continue_text(built, lane=["T-3", "T-4"]) == "", "all of the lane waits: no message"
+    with tempfile.TemporaryDirectory() as tmp:
+        run, w1, w2 = (os.path.join(tmp, n) for n in ("run", "w one", "w two"))
+        os.makedirs(run)
+
+        def git(cwd, *args):
+            return subprocess.run(["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                  check=True, capture_output=True, text=True).stdout
+
+        def say(*argv):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                main(["tickets.py", *argv])
+            return out.getvalue(), err.getvalue()
+
+        def put(rows):
+            with open(os.path.join(run, "tickets.json"), "w") as f:
+                json.dump(rows, f)
+
+        put(shared)
+        os.makedirs(w1)
+        git(w1, "init", "-q", "-b", "one")
+        git(w1, "commit", "-q", "--allow-empty", "-m", "base")
+        git(w1, "worktree", "add", "-q", "-b", "two", w2)
+        with open(os.path.join(run, "run.json"), "w") as f:
+            json.dump({"W": w1, "W2": w2}, f)
+        assert say("plan", run)[0].splitlines()[:3] == [
+            "plan: 2 implementers, about 20 of 50 minutes of building saved (40%)", "implementer 1: T-1, T-2, T-5",
+            "implementer 2: T-3, T-4"], say("plan", run)
+        for bad, why in ((["pass", run, "T-1"], "name your worktree"), (["pass", run, "T-9", w1], "not a ticket id"),
+                         (["pass", run, "T-1", tmp], "cannot read the HEAD"), (["continue", run, "--lane", "3"], "not a lane")):
+            try:
+                say(*bad)
+                raise AssertionError(f"must stop: {bad}")
+            except SystemExit as x:
+                assert why in str(x.code), (bad, x.code)
+        assert load(run) == shared, "a refused mark changes nothing"
+        git(w1, "commit", "-q", "--allow-empty", "-m", "T-1")
+        say("pass", run, "T-1", w1)
+        assert load(run)[0]["passes"] and marks(run)["T-1"] == git(w1, "rev-parse", "HEAD").strip()
+        assert say("continue", run, "--lane", "2")[0] == "\n", "not merged yet: nothing to build"
+        git(w2, "merge", "-q", "one")
+        assert say("continue", run, "--lane", "2")[0].startswith("continue: open tickets T-3 (t-3), T-4 (t-4).")
+        assert say("continue", run, "--lane", "1")[0].startswith("continue: open tickets T-2 (t-2), T-5 (t-5).")
+        os.remove(os.path.join(run, "marks.json"))                      # unknown is not merged, and says so
+        out, err = say("continue", run, "--lane", "2")
+        assert "T-3" not in out and "cannot tell whether T-1 is merged" in err, (out, err)
+        # 20 marks from two processes at once, and a stop in the middle of one
+        os.remove(os.path.join(run, "lanes.json"))
+        many = [row(f"T-{n}") for n in range(20)]
+        put(many)
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import tickets\n"
+                "for n in range(int(sys.argv[3]), 20, 2): tickets.mark(sys.argv[2], f'T-{n}')")
+        here = os.path.dirname(os.path.abspath(__file__))
+        both = [subprocess.Popen([sys.executable, "-I", "-c", code, here, run, str(n)]) for n in (0, 1)]
+        assert [p.wait(60) for p in both] == [0, 0]
+        assert [r["passes"] for r in load(run)] == [True] * 20, load(run)
+        put(many)
+        kept = json.dump
+        def cut(data, f, **kw):
+            f.write("[{")
+            raise KeyboardInterrupt
+        json.dump = cut
+        try:
+            mark(run, "T-1")
+            raise AssertionError("must stop")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            json.dump = kept
+        assert load(run) == many and not os.path.exists(os.path.join(run, "tickets.json.tmp"))
     print("tickets selftest ok")
 
 
 def main(argv, lookup=cgcallers.call, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "continue"):
+    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "plan", "pass", "continue"):
         sys.exit(__doc__)
     cmd, run = argv[1], argv[2]
     rows = load(run)
@@ -352,16 +607,39 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         print(f"frozen: {len(rows)} tickets")
     elif cmd == "open":
         print("\n".join(f"{r['id']}\t{r['title']}" for r in open_tickets(rows)))
-    elif cmd == "continue":
-        review = None
-        if any(a.startswith("--review=") for a in argv):
+    elif cmd == "plan":
+        if argv[3:] not in ([], ["--one"]):
             sys.exit(__doc__)
-        if "--review" in argv:
-            i = argv.index("--review")
-            review, argv = "".join(argv[i + 1:i + 2]), argv[:i] + argv[i + 2:]
-            if review not in {r["id"] for r in rows}:
-                sys.exit(f"--review {review!r}: not a ticket id")
+        assert not problems(rows), "fix `check` first"
+        one = argv[3:] == ["--one"]
+        p = plan(rows, one)
+        replace(os.path.join(run, "lanes.json"), p)
+        print(plan_text(rows, p, one))
+    elif cmd == "pass":
+        if len(argv) not in (4, 5):
+            sys.exit(__doc__)
+        print(mark(run, *argv[3:]))
+    elif cmd == "continue":
+        flags, rest, args = {"--review": [], "--lane": []}, argv[:3], iter(argv[3:])
+        for a in args:
+            if a.startswith(("--review=", "--lane=")):
+                sys.exit(__doc__)
+            if a in flags:
+                flags[a].append(next(args, ""))
+            else:
+                rest.append(a)
+        review, argv = flags["--review"], rest
+        for t in review:
+            if t not in {r["id"] for r in rows}:
+                sys.exit(f"--review {t!r}: not a ticket id")
         r = prompt.read_run(run) or {}
+        lane, there = None, lambda tid: False
+        if flags["--lane"]:
+            lanes, n = lanes_of(run), flags["--lane"][0]
+            if lanes is None or n not in [str(i) for i in range(1, len(lanes) + 1)]:
+                sys.exit(f"--lane {n!r}: not a lane of {os.path.join(run, 'lanes.json')} (`tickets.py plan` writes it)")
+            lane = lanes[int(n) - 1]
+            there = lambda tid: merged(run, tid, r.get("W" if n == "1" else "W2"))
         # D14: ELAPSED= and BUDGET= read as prompt.py reads its values; a bare number or another word is refused
         words = argv[3:]
         if any("=" not in a for a in words):
@@ -372,7 +650,7 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         # typed values win; else the clock of prompt.py (D4), none without a start time; its budget reads run.json first
         e = int(typed["ELAPSED"]) if "ELAPSED" in typed else prompt.elapsed(r, now) if "START" in r else None
         b = int(typed["BUDGET"]) if "BUDGET" in typed else prompt.budget(run) if e is not None else None
-        print(continue_text(rows, e, b, review))
+        print(continue_text(rows, e, b, review, lane, there))
     else:
         sys.exit(__doc__)
 
