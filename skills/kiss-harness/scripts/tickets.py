@@ -186,7 +186,7 @@ def plan(rows, one=False):
 
 def plan_text(rows, p, one=False):
     minutes = prompt.PER_TICKET_S // 60
-    saved = round(100 * (p["one"] - p["could"]) / p["one"])
+    saved = 100 * (p["one"] - p["could"]) // p["one"]
     if len(p["lanes"]) == 1:
         head = ("plan: 1 implementer, as you asked" if one else
                 f"plan: 1 implementer (a second one saves {saved}% of the build, under {SAVES}%)")
@@ -834,6 +834,10 @@ def selftest():
     risk = [dict(row("T-3", files=["c.py"]), passes=True, risky=True), row("T-5", files=["c.py"]), row("T-6", "T-5"), row("T-7")]
     said = continue_text(risk, review=["T-3"], lane=["T-5", "T-6", "T-7"], there=lambda t: True)
     assert said.startswith("continue: open tickets T-7 (t-7). ") and "do not start T-5, T-6 until" in said, said
+    near = [row(f"T-{n}", *([f"T-{n - 1}"] if n else []), weight=3) for n in range(13)]                # a chain of 39,
+    near += [row("T-20", "T-12", weight=2)] + [row(f"U-{n}") for n in range(10)]                        # then 2; 10 free
+    line = plan_text(near, plan(near)).splitlines()[0]
+    assert line == "plan: 1 implementer (a second one saves 19% of the build, under 20%)", line     # 10 of 51 is 19.6%
     print("tickets selftest ok")
 
 
