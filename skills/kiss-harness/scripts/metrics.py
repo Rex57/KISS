@@ -104,10 +104,13 @@ def agent_calls(session, name):
     it stay out, and those after it count until the next record (the `--record` that runs now is not written yet). A run
     resumed in a second session has its own controller session there."""
     ids, pending, on, recorded = set(), set(), False, False
+    with open(session, "rb") as fh:
+        raw = fh.read()
+    if name.encode() not in raw or b"prompt.py" not in raw:      # most sessions are not this run's: no look at their lines
+        return ids
+    del raw
     with open(session, errors="replace") as fh:
-        text = fh.read()
-    if name in text and "prompt.py" in text:                # most sessions are not this run's: no look at their lines
-        for line in text.split("\n"):                       # as a file's lines: splitlines() also cuts at other characters
+        for line in fh:
             if '"tool_use"' not in line or not any(x in line for x in ('"Agent"', '"Task"', "prompt.py", "metrics.py")):
                 continue
             try:
@@ -435,11 +438,12 @@ def share(rows, ix):
     if "why" in ix:
         return f"CodeGraph share (v2) n/a ({ix['why']})"
     # one codegraph process per name, about 0.1 s each: a first pass collects the names, then 8 lookups run at a time
-    names = dict(ix, seen={}, holds=lambda name: False)
+    seen = {}
+    names = dict(ix, seen=seen, holds=lambda _: False)
     for row in rows:
         call_kinds(row.get("tool", ""), row.get("input") or {}, names, row.get("blocked"))
     with ThreadPoolExecutor(8) as pool:
-        ix = dict(ix, seen=dict(zip(names["seen"], pool.map(ix["holds"], names["seen"]))))
+        ix = dict(ix, seen=dict(zip(seen, pool.map(ix["holds"], list(seen)))))
     c = {}
     for row in rows:
         for kind in call_kinds(row.get("tool", ""), row.get("input") or {}, ix, row.get("blocked")):
