@@ -2,12 +2,10 @@
 """The run's feature list, RUN/tickets.json (SKILL.md, step 2).
 
   python3 -I tickets.py check RUN        the shape; after `freeze`, also: only `passes` changed; a WARN (exit 0)
-                                         for a ticket that lists code files that exist in the repo of RUN, and no
-                                         symbols, for an acceptance line that orders the full check without the
+                                         for an acceptance line that orders the full check without the
                                          `(reviewer) ` prefix, and (before `freeze` only) for each symbol that repo's CodeGraph
                                          index does not hold
   python3 -I tickets.py freeze RUN       copy tickets.json to tickets.orig.json at the build start
-  python3 -I tickets.py render RUN       write issues/<ID>.md, the text briefs.py seeds
   python3 -I tickets.py open RUN         the open tickets, one per line
   python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]   the controller's message (at most 3 open
                                          tickets, in file order, up to the first risky one; 2 in a run of more than 8 tickets), or nothing when all pass; without ELAPSED= and
@@ -19,20 +17,20 @@
   python3 -I tickets.py --selftest
 
 One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, optional, "files", "symbols",
-"seeds" (hints for the CodeGraph seed), "depends_on" (ids), "risky" (the reviewer also checks it alone), "weight"
+"depends_on" (ids), "risky" (the reviewer also checks it alone), "weight"
 (1 to 3, default 1: 10 minutes each in the computed budget; 2 for a 3D view, a drag gesture or a drawer).
 JSON, not Markdown: an agent edits only `passes`, and `check` refuses any other change.
 """
 import json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import briefs  # noqa: E402  (the index lookup is briefs.py's own)
+import cgcallers  # noqa: E402  (the one reader of the CodeGraph index)
 import prompt  # noqa: E402  (the run's clock and budget are prompt.py's own)
 
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
 BATCH = 3   # D2: the most open tickets one implementer turn builds, so the context check runs between batches
 LONG, LONG_BATCH = 8, 2   # D15: a run of more than 8 tickets builds at most 2 per turn
-OPTIONAL = {"files": list, "symbols": list, "seeds": list, "depends_on": list, "risky": bool}
+OPTIONAL = {"files": list, "symbols": list, "depends_on": list, "risky": bool}
 JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 # shortcut: a fixed list of code file types (check runs without W's index); add a type when a project needs it
 CODE = {".py", *JS, ".svelte", ".vue", ".go", ".rs", ".java", ".kt", ".kts", ".swift",
@@ -88,26 +86,23 @@ def problems(rows, orig=None):
     return out
 
 
-def warnings(rows, root):
-    """A code ticket with no symbols gets a seed with no node or callers, and an acceptance line without `(reviewer) `
-    that orders the full check (run it, or through it) asks the implementer for what only the controller runs: warn, never fail. Only code files
-    that exist in root (the repo that holds the run) count: a new file has no symbol yet."""
-    return [f"WARN {r['id']}: lists code files and no symbols: its seed holds no node or callers" for r in rows
-            if not r.get("symbols") and any(os.path.splitext(f)[1] in CODE and os.path.isfile(os.path.join(root, f))
-                                            for f in r.get("files") or [])] + [
+def warnings(rows):
+    """An acceptance line without `(reviewer) ` that orders the full check (run it, or through it) asks the implementer
+    for what only the controller runs: warn, never fail."""
+    return [
         f"WARN {r['id']}: acceptance line {n} asks the implementer for the full check, which the controller runs once at "
         "the end: mark it `(reviewer) ` or name the tests it means"
         for r in rows for n, a in enumerate(r.get("acceptance") or [], 1)
         if isinstance(a, str) and prompt.FULL_CHECK_ORDER.search(a) and not a.startswith("(reviewer) ")]
 
 
-def unindexed(rows, root, run=briefs.run):
+def unindexed(rows, root, run=cgcallers.call):
     """A WARN for each ticket symbol root's index does not hold, never a failure: a ticket may name one it creates."""
     if not os.path.isdir(os.path.join(root, ".codegraph")):
         return [f"symbol check skipped: no CodeGraph index in {root}"]
     try:
         return [f"WARN {r['id']}: symbol {s} is not in the index (fine when the ticket creates it)"
-                for r in rows for s in r.get("symbols") or [] if not briefs.exists(root, s, run)]
+                for r in rows for s in r.get("symbols") or [] if not cgcallers.exists(root, s, run)]
     except (OSError, subprocess.TimeoutExpired):
         return ["symbol check skipped: codegraph did not run"]
 
@@ -169,19 +164,6 @@ def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
             + (' Hold your product checks until the controller sends "product free".' if hold else ""))
 
 
-def render(run, rows):
-    os.makedirs(os.path.join(run, "issues"), exist_ok=True)
-    for r in rows:
-        body = [f"# {r['id']}: {r['title']}", "", r["spec"].strip(), "", "## Acceptance (the definition of done)", ""]
-        body += [f"- {a}" for a in r["acceptance"]]
-        if r.get("files"):
-            body += ["", "## Files (hints)", ""] + [f"- `{f}`" for f in r["files"]]
-        if r.get("symbols"):
-            body += ["", "## Symbols (hints)", ""] + [f"- `{s}`" for s in r["symbols"]]
-        with open(os.path.join(run, "issues", r["id"] + ".md"), "w") as f:
-            f.write("\n".join(body) + "\n")
-
-
 def selftest():
     import contextlib, io
     good = [{"id": "T-1", "title": "a", "spec": "b", "acceptance": ["c"], "passes": False},
@@ -239,7 +221,7 @@ def selftest():
     for line, warns in (("through the full check: every selftest passes", 1), ("run the Full Check before you set passes", 1),
                         (reviewer, 0), ("through tickets.py --selftest: the full checklist renders", 0),
                         ("through tickets.py --selftest: the bound that failed in the full check holds", 0)):   # 5.3: only names it
-        got = [w for w in warnings([dict(good[0], acceptance=["through x: y", line])], "/no/such/repo") if "full check" in w]
+        got = [w for w in warnings([dict(good[0], acceptance=["through x: y", line])]) if "full check" in w]
         assert len(got) == warns and (not got or got[0].startswith("WARN T-1: ")), (line, got)
     import tempfile
     hold = ' Hold your product checks until the controller sends "product free".'
@@ -324,13 +306,6 @@ def selftest():
     tsx = '".ts' + 'x"'                                                  # written so this search does not find itself
     found = [n for n in sorted(os.listdir(here)) if n.endswith(".py") and tsx in open(os.path.join(here, n)).read()]
     assert found == ["tickets.py"] and set(JS) < CODE, found             # one list of JS/TS file types (R18)
-    with tempfile.TemporaryDirectory() as root:                          # the repo that holds R
-        os.makedirs(os.path.join(root, "app"))
-        open(os.path.join(root, "app", "x.py"), "w").close()
-        code = dict(good[0], files=["app/x.py", "README.md"])
-        assert warnings([code], root) == ["WARN T-1: lists code files and no symbols: its seed holds no node or callers"]
-        assert warnings([dict(code, symbols=["f"])], root) == [] and warnings([dict(good[0], files=["README.md", "a.json"])], root) == []
-        assert warnings([dict(good[0], files=["app/new.py", "README.md"])], root) == [], "a new code file: no WARN"
     with tempfile.TemporaryDirectory() as run:
         with open(os.path.join(run, "tickets.json"), "w") as f:
             json.dump(four, f)
@@ -344,10 +319,6 @@ def selftest():
             main(["tickets.py", "continue", run, "--review=T-1"])
         except SystemExit as x:
             assert x.code == __doc__, "--review=ID: the usage text"
-        render(run, [dict(good[0], files=["a.py"], symbols=["f"], seeds=["q"])])     # the issue file, as before
-        assert open(os.path.join(run, "issues", "T-1.md")).read() == (
-            "# T-1: a\n\nb\n\n## Acceptance (the definition of done)\n\n- c\n\n## Files (hints)\n\n- `a.py`\n\n"
-            "## Symbols (hints)\n\n- `f`\n"), open(os.path.join(run, "issues", "T-1.md")).read()
     held = [{"name": "read", "qualifiedName": "Lsp::read"}, {"name": "f", "qualifiedName": "f"}]
     fake = lambda *a, timeout=120: subprocess.CompletedProcess(a, 0, json.dumps([{"node": n} for n in held]), "")
     with tempfile.TemporaryDirectory() as root:                          # a repo whose run R is <root>/.kiss/runs/r
@@ -403,10 +374,10 @@ def selftest():
     print("tickets selftest ok")
 
 
-def main(argv, lookup=briefs.run, now=time.time):
+def main(argv, lookup=cgcallers.call, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3 or argv[1] not in ("check", "freeze", "render", "open", "continue"):
+    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "continue"):
         sys.exit(__doc__)
     cmd, run = argv[1], argv[2]
     rows = load(run)
@@ -414,7 +385,7 @@ def main(argv, lookup=briefs.run, now=time.time):
         orig = load(run, "tickets.orig.json") if os.path.exists(os.path.join(run, "tickets.orig.json")) else None
         bad = problems(rows, orig)
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(run))))   # <repo>/.kiss/runs/<run>
-        warn = warnings(rows, root) + ([] if orig else unindexed(rows, root, lookup))   # symbols: before the freeze only
+        warn = warnings(rows) + ([] if orig else unindexed(rows, root, lookup))   # symbols: before the freeze only
         print("\n".join(bad + warn) if bad else "\n".join(warn + [
             f"ok: {len(rows)} tickets, {len(rows) - len(open_tickets(rows))} pass"]))
         sys.exit(1 if bad else 0)
@@ -423,9 +394,6 @@ def main(argv, lookup=briefs.run, now=time.time):
         with open(os.path.join(run, "tickets.orig.json"), "w") as f:
             json.dump(rows, f, indent=1)
         print(f"frozen: {len(rows)} tickets")
-    elif cmd == "render":
-        render(run, rows)
-        print(f"rendered {len(rows)} issues")
     elif cmd == "open":
         print("\n".join(f"{r['id']}\t{r['title']}" for r in open_tickets(rows)))
     elif cmd == "continue":

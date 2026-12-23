@@ -30,7 +30,7 @@ that names another run ends it first).
 The controller is counted from the session's first message that names R. Each message id counts once. CodeGraph share (v2), subagents only: CodeGraph calls (the MCP tools, the CLI's
 read commands, cgcallers, and the seed scripts briefs.py and callcheck.py) over CodeGraph calls plus symbol searches
 plus code reads. A search (the Grep tool, grep, rg, git grep) is a symbol search when one alternative of its pattern,
-without regex and keyword decoration, is a name the index holds (briefs.exists: W's index from R/run.json, else the
+without regex and keyword decoration, is a name the index holds (cgcallers.exists: W's index from R/run.json, else the
 repo's), else a literal search (find and Glob too); a code read is the Read tool, cat, sed, head, tail, nl or awk of
 a file type the index holds. Apart: literal searches, greps after a pipe, greps on docs or data (a doc or data file,
 a docs folder, or a path outside the repo and W), counts (grep -c, | wc) and calls a PreToolUse hook or auto mode refused.
@@ -38,14 +38,15 @@ Commands are split outside quotes, at pipes, `;`, `&&`, `||` and `$( )`; a hered
 share is n/a with the reason. No subagent of the run: "tokens: not available on this agent".
 """
 import glob, json, os, re, shlex, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import briefs  # noqa: E402  (the index lookup is the seed's own: briefs.exists)
+import cgcallers  # noqa: E402  (the one reader of the CodeGraph index)
 import prompt  # noqa: E402  (the run's budget is prompt.py's own)
 import proof  # noqa: E402  (the remote proofs' lines)
 
 CG_READ = {"query", "explore", "context", "node", "files", "callers", "callees", "impact", "affected", "search"}
-SEEDS = {"briefs.py", "callcheck.py"}
+SEEDS = {"briefs.py", "callcheck.py"}   # briefs.py: in the transcripts of runs before version 4
 CG_SCRIPTS = SEEDS | {"cgcallers.py"}
 GREPS = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
 READERS = {"cat", "sed", "head", "tail", "nl", "awk"}
@@ -104,7 +105,9 @@ def agent_calls(session, name):
     resumed in a second session has its own controller session there."""
     ids, pending, on, recorded = set(), set(), False, False
     with open(session, errors="replace") as fh:
-        for line in fh:
+        text = fh.read()
+    if name in text and "prompt.py" in text:                # most sessions are not this run's: no look at their lines
+        for line in text.split("\n"):                       # as a file's lines: splitlines() also cuts at other characters
             if '"tool_use"' not in line or not any(x in line for x in ('"Agent"', '"Task"', "prompt.py", "metrics.py")):
                 continue
             try:
@@ -304,7 +307,7 @@ def place(path, here, ix):
 
 def symbol(pattern, ix):
     """True when one alternative of a search pattern, without its regex and keyword decoration, is one name the
-    index holds (briefs.exists, the seed's lookup); each name is looked up once."""
+    index holds (cgcallers.exists); each name is looked up once."""
     for alt in re.split(r"\\\||\|", pattern or ""):
         alt = DECOR.sub(" ", alt).strip().strip(".:")
         if re.fullmatch(r"[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*", alt or "-"):
@@ -417,13 +420,13 @@ def index(R):
         W = ""
     root = next((d for d in (W, repo) if d and os.path.isdir(os.path.join(d, ".codegraph"))), None)
     try:
-        listed = briefs.run("codegraph", "files", "-p", root, "--format", "flat", "--no-metadata").stdout if root else ""
+        listed = cgcallers.call("codegraph", "files", "-p", root, "--format", "flat", "--no-metadata").stdout if root else ""
     except (OSError, subprocess.TimeoutExpired):
         listed = ""
-    exts = briefs.exts(listed.splitlines())
+    exts = cgcallers.exts(listed.splitlines())
     if not exts:
         return {"why": f"no CodeGraph index for {repo}"}
-    return {"repo": repo, "W": W, "exts": exts, "holds": lambda name: briefs.exists(root, name)}
+    return {"repo": repo, "W": W, "exts": exts, "holds": lambda name: cgcallers.exists(root, name)}
 
 
 def share(rows, ix):
@@ -431,6 +434,12 @@ def share(rows, ix):
     symbol searches + code reads), the rest apart."""
     if "why" in ix:
         return f"CodeGraph share (v2) n/a ({ix['why']})"
+    # one codegraph process per name, about 0.1 s each: a first pass collects the names, then 8 lookups run at a time
+    names = dict(ix, seen={}, holds=lambda name: False)
+    for row in rows:
+        call_kinds(row.get("tool", ""), row.get("input") or {}, names, row.get("blocked"))
+    with ThreadPoolExecutor(8) as pool:
+        ix = dict(ix, seen=dict(zip(names["seen"], pool.map(ix["holds"], names["seen"]))))
     c = {}
     for row in rows:
         for kind in call_kinds(row.get("tool", ""), row.get("input") or {}, ix, row.get("blocked")):

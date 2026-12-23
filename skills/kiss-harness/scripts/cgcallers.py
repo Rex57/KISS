@@ -354,6 +354,30 @@ def other_index(status, W):
     return "" if os.path.realpath(named) == os.path.realpath(W) else named
 
 
+def exts(paths):
+    """The file types ('.py') in a list of paths; a name with no dot after its folder has none."""
+    return {os.path.splitext(p.strip())[1] for p in paths} - {""}
+
+
+def call(*a, timeout=120):
+    p = subprocess.run(a, capture_output=True, text=True, timeout=timeout)
+    p.stdout = COLOUR.sub("", p.stdout)    # FORCE_COLOR or CI colours CodeGraph's output
+    return p
+
+
+def exists(W, name, run=call):
+    """True when the index holds a node with exactly this name (a ticket may name one it creates). A `Class.method` or
+    `Class::method` name matches a node whose qualified name is `Class::method` or ends with `::Class::method`."""
+    out = run("codegraph", "query", "-p", W, "-j", "-l", "50", name).stdout
+    q = name.replace(".", "::")
+    try:
+        return any(h["node"]["name"] == name or "::" in q and (h["node"].get("qualifiedName") == q
+                                                               or str(h["node"].get("qualifiedName")).endswith("::" + q))
+                   for h in json.loads(out or "[]"))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def read_file(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
@@ -562,6 +586,22 @@ while True:
 """
 
 
+def selftest_index():
+    assert exts(["web/a.svelte", " core/b.py", "Makefile", "x/.env", "Files (291):"]) == {".svelte", ".py"}
+    W = "/w/my app"
+    def index(*nodes, code=0, out=None):                     # `codegraph query` prints these nodes, whatever the name
+        return lambda *a, timeout=120: subprocess.CompletedProcess(a, code, out if out is not None else json.dumps([{"node": n} for n in nodes]), "")
+    lsp = {"name": "read", "qualifiedName": "Lsp::read"}
+    assert exists(W, "Lsp.read", index(lsp)) and exists(W, "Lsp::read", index(lsp)) and exists(W, "read", index(lsp))
+    assert exists(W, "Lsp.read", index({"name": "read", "qualifiedName": "app::Lsp::read"}))
+    for other in ("Other::read", "MyLsp::read", "Lsp::read2", "read"):
+        assert not exists(W, "Lsp.read", index({"name": "read", "qualifiedName": other})), other
+    assert not exists(W, "rea", index(lsp)) and not exists(W, "Lsp", index(lsp)) and exists(W, "a.py", index({"name": "a.py", "qualifiedName": "x/a.py"}))
+    for code, out in ((1, ""), (1, "error: no index"), (0, "not json"), (0, '[{"x": 1}]'), (0, '{"node": 1}')):
+        assert not exists(W, "Lsp.read", index(code=code, out=out)), (code, out)   # a failed lookup: no match, no crash
+    assert call(sys.executable, "-c", "print(%r)" % "\x1b[2mfunction\x1b[0m \x1b[36mcaller\x1b[0m").stdout == "function caller\n", "no colour"
+
+
 def selftest():
     import contextlib, io, tempfile
     src = "def a():\n    x = 1\n    def b():\n        return f()\n    return b\n\nclass C:\n    def m(self):\n        return f()\n\nf()\n"
@@ -734,6 +774,7 @@ def selftest():
         t.start()
         t.join(20)
         assert done and done[0].rstrip().endswith("LSP: timed out; no answer for: bigfn (big.py:1)"), "R3: a full pipe to the server blocked the pass"
+    selftest_index()
     assert code_only("a('x // y') // z\n/* q\n */ b(\"c\")") == "a('      ')     \n    \n    b(\" \")"
     print("cgcallers selftest ok")
     return 0
