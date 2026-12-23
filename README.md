@@ -68,6 +68,43 @@ What KISS adds:
 - **Used every day.** The author uses these workflows every day for real development work, and refines them
   continuously. Turn on the [feedback mode](#feedback-mode) to tell us what to improve.
 
+## Version 4: faster, cheaper, and measured
+
+KISS measures itself: its [benchmark](bench/README.md) gives an agent a real KISS ticket and grades the result with checks
+that the agent never sees. Version 4 against version 3, on the same three tickets, nine runs each:
+
+| The build of one ticket | KISS 3.1.1 with Opus 5.5 | KISS 4 with Sonnet 5.6 | Change |
+|---|---|---|---|
+| Ticket checks passed | 100% | 100% | the same |
+| Edge cases passed | 71% | 85% | 14 points more |
+| Time (the six pairs that ran side by side) | 8.6 min | 3.8 min | **56% less** |
+| Cost at API prices | $1.86 | $0.60 | **68% less** |
+
+What changed, and what each change gave:
+
+- **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
+  effort. That brings most of the lower cost, and the better edge cases. A risky ticket still gets your strongest model,
+  and its run ends with two reviewers on two models.
+- **A slim prompt.** The implementer's prompt is about a third of its old length: it names the goal and the limits, not each
+  step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
+  little time.
+- **Fast tests.** All tests of this repo run at the same time with one command: 23 seconds, not 125.
+
+The ideas come from people who build and study coding agents, and the benchmark tested them here:
+
+- Anthropic engineers: [Lance Martin](https://claude.dev/blog/unhobbling-agent-harnesses) (prescribe steps only when their order
+  matters, check the finished work, measure before and after) and
+  [Addy Osmani](https://claude.dev/blog/getting-the-most-out-of-opus-5-6) (start at medium effort, give the agent a way to check
+  its own result).
+- [Lauren Tan](https://x.com/poteto/status/2128595523787431957), the author of
+  [pstack](https://github.com/cursor/plugins/tree/main/pstack): turn rules into tests, take out text that does not help, and
+  prove it with a blind comparison.
+
+**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. Against a plain
+request to the same model, KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS
+adds to a plain request is the rest of the run: your decisions, a review in the running product, the fix rounds and your
+merge. All results, also the ones where KISS loses: [bench/report/result.md](bench/report/result.md).
+
 ## What is inside
 
 | Skill | What it does |
