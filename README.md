@@ -85,7 +85,7 @@ What changed, and what each change gave:
 - **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
   effort. That brings most of the lower cost. A risky ticket still gets your strongest model, and its run ends with two
   reviewers on two models.
-- **A slim prompt.** The implementer's prompt is about a third of its old length: it names the goal and the limits, not each
+- **A slim prompt.** The implementer's prompt is 40% of its old length: it names the goal and the limits, not each
   step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
   little time.
 - **Fast tests.** All tests of this repo run at the same time with one command: 23 seconds, not 125.

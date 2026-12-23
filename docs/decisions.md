@@ -38,7 +38,7 @@ evidence is marked inferred.
 
 ## DEC-36 (2026-12-22): The implementer gets a goal and limits, not steps
 
-- **Decided:** The implementer's prompt is about a third of its old length. The smallest change, a test per acceptance line that fails once without the change, and the caller check stay. The brief, the CodeGraph steps, the `tdd` skill, the smoke check and the mutants are out; the controller runs the caller check.
+- **Decided:** The implementer's prompt is 40% of its old length. The smallest change, a test per acceptance line that fails once without the change, and the caller check stay. The brief, the CodeGraph steps, the `tdd` skill, the smoke check and the mutants are out; the controller runs the caller check.
 - **Why:** With the same model and the same checks passed, a ticket took 48% less time and 17% less cost.
 - **Rejected:** No KISS prompt at all: the plain request wrote more product code, 102 lines against 71.
 - **Evidence:** the owner's answers of 2026-12-22; bench/report/result.md, m3 and m4; commit 3cfc010, not released yet.

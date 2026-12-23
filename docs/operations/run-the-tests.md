@@ -95,7 +95,7 @@ The config sets `strict`, `noUncheckedIndexedAccess` and `noEmit`, and includes 
 python3 -I tools/check_docs.py .
 ```
 
-The gate reports and exits 1 on any failure; warnings (a stale page, a long agent file) do not fail it (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:4), (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:233-238). `tools/check_docs.py` is this repo's own copy of `skills/kiss-housekeeping/scripts/check_docs.py`: only its `CONFIG` differs. When you change the master, copy it again and keep that `CONFIG`. The keys of its `CONFIG` are in [settings.md](../reference/settings.md). Its `--selftest` is in the loop above.
+The gate reports and exits 1 on any failure; warnings (a stale page, a long agent file) do not fail it (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:4), (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:233-238). `tools/check_docs.py` is this repo's own copy of `skills/kiss-housekeeping/scripts/check_docs.py`: only its `CONFIG` differs. When you change the master, copy it again and keep that `CONFIG`. The keys of its `CONFIG` are in [settings.md](../reference/settings.md). The one command above runs its `--selftest`.
 
 For a page written by `kiss-docs`, also run the citation check. It fails when a cited file or line is not at the commit of the page's `Commit:` line (confirmed: skills/kiss-docs/scripts/cite.py:3-5), (confirmed: skills/kiss-docs/scripts/cite.py:12-14).
 
