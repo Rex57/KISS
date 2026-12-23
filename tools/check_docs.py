@@ -23,9 +23,10 @@ CONFIG = {
     "map": "docs/README.md",             # routes every reader; links every living page
     "front_door": "README.md",           # links the map
     "history": ["archive/"],
-    "logs": ["CHANGELOG.md", "docs/decisions.md"],
+    "logs": ["CHANGELOG.md", "docs/decisions.md", "bench/report/result.md"],
     "agent_files": ["CLAUDE.md", "*/CLAUDE.md", "AGENTS.md", "*/AGENTS.md", "GEMINI.md", "*/GEMINI.md",
                     ".claude/*", ".kiss/*", "skills/*", "rules/*", "claude-agents/*", ".github/*",  # product text
+                    "bench/arms/*", "bench/tasks/*",     # what an agent of the benchmark reads
                     "THIRD_PARTY_NOTICES.md"],
     "glossary": "docs/reference/glossary.md",   # its table with an "Old names" column feeds the names check
     "ignore": ["*node_modules/*"],

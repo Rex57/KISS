@@ -1,6 +1,6 @@
 # Traps
 
-The traps that cost a run time in any project. The controller, the implementer and the reviewer read this file once.
+The traps that cost a run time in any project. The controller and the reviewer read this file once.
 A project's own traps are in its facts file (`.kiss/project.md`).
 
 - Use absolute paths in every command: a shell that resets its folder has built in the main checkout before.

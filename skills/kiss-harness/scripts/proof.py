@@ -249,8 +249,8 @@ def refuse(why):
 
 
 def main(argv, limit=LIMIT):
-    if argv[1:] == ["--selftest"]:
-        return selftest()
+    if argv[1:2] == ["--selftest"] and argv[2:] in ([], *([p] for p in PARTS)):
+        return selftest(*argv[2:])
     if len(argv) != 3:
         sys.exit(__doc__)
     try:
@@ -326,11 +326,25 @@ def prove(R, arg, limit):
     return 1 if result.startswith("fail") else 0 if result == "pass" else 3
 
 
-def selftest():
+PARTS = ("results", "permission", "pushed", "stops", "named", "addresses", "interrupts")
+
+
+def selftest(part=""):
+    """All parts at the same time, each a process of its own with its own scratch folder; `part` runs one of them here."""
+    if not part:
+        runs = [(n, subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--selftest", n],
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")) for n in PARTS]
+        failed = []
+        for n, p in runs:
+            out = p.communicate()[0]
+            if p.returncode:
+                print(f"proof selftest: part {n} failed (exit {p.returncode})\n{out}")
+                failed.append(n)
+        print("proof selftest FAILED: " + ", ".join(failed) if failed else "proof selftest ok")
+        return 1 if failed else 0
     import contextlib, io, shutil, tempfile, time
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import metrics
-    assert LIMIT == 3600, "60 minutes"
     with tempfile.TemporaryDirectory() as t:
         t = os.path.realpath(t)
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, PATH=os.path.join(t, "bin") + os.pathsep + os.environ["PATH"])
@@ -392,21 +406,6 @@ def selftest():
         gh(), ssh()
         noted = "sh -c 'echo $0 >> ran; exit %s'"
 
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "project.md")) as f:
-            template = f.read()
-        assert (value(template, "Remote proof:"), value(template, "Remote pushes:")) == ("", "ask"), "an unfilled template turns nothing on"
-
-        # the results
-        for code, want, exits in ((0, "pass", 0), (1, "fail", 1), (2, "could not run: exit 2", 3), (127, "could not run: exit 127", 3)):
-            ruled(noted % code)
-            assert cli(a[:8]) == (exits, f"Remote proof at {a}: {want}\n"), code
-            assert open(ran).read() == a + "\n", "the command gets the full sha"
-            assert open(book).read() == f"# D\n\n- D1. a rule: yes\n\n## Remote proofs\n\nRemote proof at {a}: {want}\n", open(book).read()
-        for command in ("./no-such-command", "sh -c 'open quote"):
-            ruled(command)
-            assert cli(a)[0] == 3 and lines(R)[0][1].startswith("could not run: "), lines(R)
-        ruled("./no-such-command")
-        assert "no-such-command" in cli(a)[1], "the reason names the command"
         # A command of a stop test: `ran` holds the shell's pid and its child's, written after the fork.
         forked = "sleep 60 & echo $$ $! > ran.new; mv ran.new ran; wait"
 
@@ -438,140 +437,10 @@ def selftest():
                     os.kill(c, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-        ruled(f"sh -c '{forked}'")
-        try:
-            # 1 s: the start of the command, the event this limit must leave time for, was seen to take under 0.1 s
-            assert cli(a, limit=1) == (3, f"Remote proof at {a}: could not run: no answer in 0.0166667 minutes\n"), lines(R)
-            assert gone(), "past the limit the command and its children are ended"
-        finally:
-            reap()
-
-        # after a "could not run": no more proofs, and a stopped proof does not hold the close
-        ruled(noted % 0)
-        write(book, f"Remote proof at {a}: open\nRemote proof at {b}: could not run: exit 2\n")
-        code, said = cli(a)
-        assert code == 2 and "local full check" in said and not os.path.exists(ran), said
-        assert lines(R) == [(a, "could not run: stopped before its result"), (b, "could not run: exit 2")], lines(R)
-
-        # a decisions.md that cannot be read is never replaced: the owner's rulings stand
-        for bad in (None, b"- D1. a rule: yes \xff\n"):                       # a folder in its place; no UTF-8
-            ruled(noted % 0)
-            os.remove(book)
-            if bad is None:
-                os.mkdir(book)
-            else:
-                with open(book, "wb") as f:
-                    f.write(bad)
-            for arg in (a, "--yes"):
-                code, said = cli(arg)
-                assert code == 2 and book in said and not os.path.exists(ran), (bad, arg, code, said)
-                assert ".tmp" not in said, "it stops at the read, before any write: " + said
-                assert os.listdir(book) == [] if bad is None else open(book, "rb").read() == bad, (bad, arg)
-            if bad is None:
-                os.rmdir(book)
-        ruled("sh -c 'printf \"\\377\" >> \"../a run/decisions.md\"; exit 1'")  # it turns bad while the command runs
-        code, said = cli(a)
-        assert code == 1 and f"Remote proof at {a}: fail\n" in said and book in said, (code, said)
-        assert open(book, "rb").read() == f"# D\n\n- D1. a rule: yes\n\n## Remote proofs\n\nRemote proof at {a}: open\n".encode() + b"\xff"
-        ruled(noted % 0)
-        os.remove(book)
-        assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], "no file yet: a new one"
-
-        # the permission: refused before the command, with the reason, and nothing written
         def refused(why, *args):
             before = open(book).read()
             code, said = cli(*(args or (a,)))
             assert code == 2 and why in said and not os.path.exists(ran) and open(book).read() == before, (why, code, said)
-        for pushes in ("ask", None, "standing yes for host.example/other/thing kiss-ci/*", "standing yes for host.example/own/other kiss-ci/*",
-                       "standing yes for else.example/own/thing kiss-ci/*", "standing yes for host.example/own/thing", "standing yes"):
-            ruled(noted % 0, pushes)
-            refused("no yes for host.example/own/thing: ask the owner")
-            assert cli("--yes")[0] == 0 and "Remote push yes for host.example/own/thing: this run (owner)\n" in open(book).read()
-            assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], pushes       # the run's yes lets it run
-        for said in ("no (owner)", "", "this run (owner)? not yet", "this run"):   # only the line that --yes writes is a yes
-            ruled(noted % 0, "ask")
-            write(book, f"Remote push yes for host.example/own/thing: {said}\n")
-            refused("no yes for host.example/own/thing")
-        ruled(noted % 0, "ask")
-        assert cli("--yes")[0] == 0 and cli(a)[0] == 0
-        gh("new/thing")                                                       # the repo moved after that yes
-        os.remove(ran)
-        refused("no yes for host.example/new/thing")
-        gh()
-        for pattern in ("*", "ma*", "main", "master"):
-            ruled(noted % 0, "standing yes for host.example/own/thing " + pattern)
-            refused("main branch")
-        ruled(noted % 0, "standing yes for host.example/own/thing tr*")
-        refused("main branch")
-        # a repo that keeps no default branch of origin: origin answers, or a standing yes does not hold
-        g("symbolic-ref", "-d", "refs/remotes/origin/HEAD")
-        bare = os.path.join(t, "own", "thing.git")
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", bare], check=True)
-        g("remote", "set-url", "origin", bare)
-        for has in (False, True):                                             # an empty origin names no default branch
-            if has:
-                g("push", "-q", "origin", b + ":refs/heads/trunk")
-            ruled(noted % 0, "standing yes for local/own/thing tr*")
-            refused("main branch" if has else "default branch")
-            ruled(noted % 0, "standing yes for local/own/thing kiss-ci/*")
-            if has:
-                assert cli(a)[0] == 0
-        g("remote", "set-url", "origin", os.path.join(t, "gone", "own", "thing.git"))
-        ruled(noted % 0, "standing yes for local/own/thing kiss-ci/*")
-        refused("default branch")
-        assert cli("--yes")[0] == 0
-        refused("origin did not list its branches")                           # run 17 D5: also with the owner's yes of this run
-        ruled(noted % 0, "standing yes for local/own/thing ma*")
-        refused("main branch")
-        g("remote", "set-url", "origin", "https://host.example/own/thing.git"), cloned()
-        ruled(noted % 0, "standing yes for own/thing kiss-ci/*")                # the old form, with no host
-        refused("`standing yes for <host>/<owner/name> <branch pattern>`")
-        # github.com sends a push on to the repo's new owner: only its own answer makes a standing yes hold
-        for address in ("https://github.com/own/thing.git", "git@github.com:own/thing.git", "ssh://git@ssh.github.com:443/own/thing.git",
-                        "git@github-work:own/thing.git", "ssh://github-work/own/thing"):
-            g("remote", "set-url", "origin", address)
-            ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
-            refused("GitHub did not say who owns it now")
-            assert cli("--yes")[0] == 0 and "\nRemote push yes for github.com/own/thing: this run (owner)\n" in open(book).read()
-            assert cli(a)[0] == 0, "the owner's yes of this run"
-            gh("own/thing")
-            ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
-            assert cli(a)[0] == 0, address
-            gh("new/thing")
-            ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
-            refused("no yes for github.com/new/thing")
-            gh()
-        # an ssh address whose real host ssh does not tell: a standing yes does not hold, the owner's yes of this run does
-        g("remote", "set-url", "origin", "git@github-work:own/thing.git")
-        ruled(noted % 0, "standing yes for github-work/own/thing kiss-ci/*")   # a yes for the alias's own name
-        refused("GitHub did not say who owns it now")
-        ssh(works=False), gh("own/thing")
-        for address, host in (("git@github-work:own/thing.git", "github-work"), ("git@host.example:own/thing.git", "host.example")):
-            g("remote", "set-url", "origin", address)
-            for named in {host, "github.com"}:
-                ruled(noted % 0, f"standing yes for {named}/own/thing kiss-ci/*")
-                refused(f"`ssh -G {host}` did not name the real host")
-            assert cli("--yes")[0] == 0 and cli(a)[0] == 0, address
-        ssh(), gh(), ruled(noted % 0)
-        g("remote", "set-url", "origin", "https://host.example/own/thing.git")
-        for text in ("# F\n", "- Remote proof: none (owner declined)\n", "- Remote proof: `<command>`\n"):
-            write(facts, text)
-            refused("no `Remote proof: <command>` line")
-            refused("no `Remote proof: <command>` line", "--yes")
-        ruled(noted % 0)
-        for bad in ("no-such-ref", "-x", "0" * 40):
-            refused("is no commit", bad)
-        for address in ("nonsense", "https://host.example/", "../thing"):
-            g("remote", "set-url", "origin", address)
-            refused("cannot be read")
-            refused("cannot be read", "--yes")
-        g("remote", "set-url", "origin", "https://host.example/own/thing"), g("remote", "set-url", "--add", "--push", "origin", "https://host.example/own/thing")
-        g("remote", "set-url", "--add", "--push", "origin", "https://host.example/else/thing")
-        refused("cannot be read")                                             # one push would reach two repos
-        g("remote", "remove", "origin")
-        refused("cannot be read")
-
-        # run 17 D5: what the command pushed, with a real remote: a branch or a tag that no yes covers makes the proof fail
         remote = os.path.join(t, "real", "own", "thing.git")
 
         def origin_is(default="trunk", holds=()):
@@ -580,8 +449,6 @@ def selftest():
             for ref in (default, *holds):
                 g("push", "-q", remote, (b if ref == default and ref not in holds else a) + ":refs/heads/" + ref)
         push, standing = "git push -q origin $0:refs/heads/", "standing yes for local/own/thing kiss-ci/*"
-        g("remote", "add", "origin", remote), cloned()
-
         def proves(does, pushes, limit=LIMIT):
             """The exit and the result of a proof whose command runs `does`; the line in the book is the one it prints."""
             ruled(f"sh -c '{does}'", pushes)
@@ -591,40 +458,6 @@ def selftest():
             assert said == f"Remote proof at {a}: {lines(R)[0][1]}\n", (said, lines(R))
             return code, lines(R)[0][1]
         no = "fail: the command pushed this commit to %s, which no yes covers"
-        for does, pushes, where in (
-                (push + "main", "ask", "branch main"), (push + "main", standing, "branch main"), (push + "main; exit 1", "ask", "branch main"),
-                (push + "main; exit 5", "ask", "branch main"), (push + "master", "ask", "branch master"), (push + "trunk -f", "ask", "branch trunk"),
-                (push + "other/x", standing, "branch other/x"), (push + "xkiss-ci/a", standing, "branch xkiss-ci/a"),
-                ("git push -q origin $0:refs/tags/v1", "ask", "tag v1"), ("git push -q origin $0:refs/tags/kiss-ci/a", standing, "tag kiss-ci/a"),
-                ("git tag -f -a -m x v2 $0 >&2; git push -q origin refs/tags/v2", "ask", "tag v2"),
-                (push + "kiss-ci/a; " + push + "main; git push -q origin $0:refs/tags/v1", standing, "branch main and tag v1")):
-            origin_is()
-            assert proves(does, pushes) == (1, no % where), (does, pushes, lines(R))
-        origin_is()
-        # 5 s: a push to a folder, the event this limit must leave time for, was seen to take under 0.3 s
-        assert proves(push + "main; sleep 60", "ask", limit=5) == (1, no % "branch main"), "it pushed to main and then ran out of time"
-        origin_is(default="dev")                                              # the default branch moved after the clone (it keeps trunk)
-        assert proves(push + "dev -f", "ask") == (1, no % "branch dev")
-        for does, pushes, holds, want in (
-                (push + "kiss-ci/a", standing, (), (0, "pass")), (push + "kiss-ci/a; exit 1", standing, (), (1, "fail")),
-                (push + "kiss-ci/a; exit 2", standing, (), (3, "could not run: exit 2")), (push + "other/x", "ask", (), (0, "pass")),
-                (push + "kiss-ci/a; git push -q origin :refs/heads/kiss-ci/a", standing, (), (0, "pass")),
-                (push + "kiss-ci/a; " + push + "main", standing, ("main", "trunk", "old/x"), (0, "pass")),
-                ("exit 1", "ask", ("main",), (1, "fail"))):
-            origin_is(holds=holds)
-            assert proves(does, pushes) == want, (does, pushes, holds, lines(R))
-        origin_is()
-        ruled(f"sh -c '{push}other/x'", standing)                             # a yes for the run beside the standing one: any test branch
-        assert cli("--yes")[0] == 0 and cli(a)[0] == 0, lines(R)
-        g("remote", "set-url", "origin", os.path.join(t, "else", "thing")), g("remote", "set-url", "--push", "origin", remote)
-        assert proves(push + "main", "ask") == (1, no % "branch main"), "the address a push goes to is the one listed"
-        g("remote", "remove", "origin"), g("remote", "add", "origin", remote), cloned()
-        for own, code in (("pass", 0), ("fail", 1), ("could not run: exit 7", 7)):
-            origin_is()
-            assert proves(f"rm -rf \"{remote}\"; exit {code}", "ask") == (
-                3, f"could not run: origin did not list its branches after the command, whose own result was: {own}"), lines(R)
-        ruled(noted % 0, standing)                                            # origin is gone now: the command does not start
-        refused("origin did not list its branches")
         # a stopped proof: what its command pushed is still new for the next run, and what was there before it is not
         def stopped(does, pushes, how, holds=()):
             """The line that is left when a proof is stopped after its command ran `does`."""
@@ -654,37 +487,6 @@ def selftest():
             if os.path.exists(ran):
                 os.remove(ran)
             return exits, lines(R)[0][1], said
-        for how in (signal.SIGTERM, signal.SIGKILL):
-            for pushes in ("ask", standing):
-                assert stopped(push + "main", pushes, how) == "open"
-                assert again()[:2] == (1, no % "branch main"), (how, pushes, lines(R))
-        for code, want in ((0, (0, "pass")), (1, (1, "fail"))):
-            assert stopped("true", standing, signal.SIGTERM) == "open" and again(code)[:2] == want, lines(R)
-            assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open" and again(code)[:2] == want, lines(R)
-            assert stopped("true", standing, signal.SIGTERM, ("main", "trunk", "kiss-ci/a")) == "open; already on branch main and branch trunk", lines(R)
-            assert again(code)[:2] == want, lines(R)
-        assert stopped("git push -q origin $0:refs/tags/v1", "ask", signal.SIGTERM, ("main",)) == "open; already on branch main"
-        g("push", "-q", "origin", a + ":refs/tags/v1")                         # pushed by the stopped command: the tag is new, main is not
-        assert again()[:2] == (1, no % "tag v1"), lines(R)
-
-        # a wrong push that a proof has named stays the failure of each next one, until the owner takes the commit off that branch
-        for does, holds, names in ((push + "main", (), "branch main"), (push + "main; git push -q origin $0:refs/tags/v1", (), "branch main and tag v1"),
-                                   (push + "main", ("odd,x",), "branch main"), (push + "odd,x", (), "branch odd,x")):
-            origin_is(holds=holds)
-            assert proves(does, standing) == (1, no % names), lines(R)
-            assert again()[:2] == (1, no % names) and again(1)[:2] == (1, no % names), lines(R)
-            g("push", "-q", "-f", "origin", *(f"{b}:refs/{ref}" for ref in (["tags/v1"] if "tag" in names else []) + [
-                "heads/" + ("odd,x" if "odd" in names else "main")]))
-            assert again()[:2] == (0, "pass"), lines(R)
-        origin_is()                                                           # the open line of the second proof does not name it as held before
-        assert proves(push + "main", standing)[0] == 1
-        kept = open(book).read()
-        ruled("sh -c 'cp \"../a run/decisions.md\" seen'", standing), write(book, kept)
-        assert cli(a)[0] == 1 and f"Remote proof at {a}: open\n" in open(os.path.join(W, "seen")).read(), open(os.path.join(W, "seen")).read()
-        for code, want in ((0, (0, "pass")), (1, (1, "fail"))):               # a failed test names no push
-            origin_is(holds=("main",))
-            assert proves("exit 1", standing) == (1, "fail") and again(code)[:2] == want, lines(R)
-
         # ... also when a proof of another commit could not run meanwhile, so that this one runs no more
         def ended():
             with open(book, "a") as f:
@@ -692,136 +494,360 @@ def selftest():
             code, now, said = again()
             assert code == 2 and "local full check" in said and now in said, (code, said)
             return now
-        assert stopped(push + "main", standing, signal.SIGTERM) == "open" and ended() == no % "branch main", lines(R)
-        assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open" and ended() == "could not run: stopped before its result", lines(R)
-        assert stopped("true", standing, signal.SIGTERM, ("main",)) == "open; already on branch main"
-        assert ended() == "could not run: stopped before its result", lines(R)
-        assert stopped(push + "main", standing, signal.SIGTERM) == "open"
-        shutil.rmtree(remote)
-        assert ended() == "could not run: stopped before its result; origin did not list its branches, so what it pushed is not known", lines(R)
-        assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open"  # the yes does not hold now: a test branch is no wrong push
-        write(facts, open(facts).read().replace("standing yes for local/own/thing kiss-ci/*", "ask"))
-        assert ended().startswith("could not run: stopped before its result; which test branches it may push is not known: "), lines(R)
-        assert stopped(push + "main", standing, signal.SIGTERM) == "open"
-        write(facts, open(facts).read().replace("standing yes for local/own/thing kiss-ci/*", "ask"))
-        assert ended() == no % "branch main", lines(R)
-        g("remote", "remove", "origin")
 
-        # the host, owner and name: from the address, or the host's answer for it; sure, but for github.com with no answer
-        for address, want, sure in (
-                ("https://host.example/own/thing.git", "host.example/own/thing", True), ("https://host.example/own/thing/", "host.example/own/thing", True),
-                ("https://me:secret@host.example:8443/own/thing", "host.example/own/thing", True), ("git@host.example:own/thing.git", "host.example/own/thing", True),
-                ("host.example:own/thing", "host.example/own/thing", True), ("ssh://git@host.example:22/own/thing.git", "host.example/own/thing", True),
-                ("https://host.example/group/own/thing.git", "host.example/group/own/thing", True), ("/some/place/own/thing.git", "local/own/thing", True),
-                ("file:///some/own/thing.git", "local/own/thing", True), ("https://GitHub.com/own/thing", "github.com/own/thing", False),
-                ("https://me:secret@www.github.com/own/thing", "github.com/own/thing", False), ("git@github-work:own/thing", "github.com/own/thing", False),
-                ("Work:own/thing.git", "host.example/own/thing", True), ("ssh://git@Work:22/own/thing", "host.example/own/thing", True)):
-            assert owner_name(address) == (want, "" if sure else NO_ANSWER), (address, owner_name(address))
-        assert "secret" not in open(os.path.join(t, "asked")).read(), "no token in another program's arguments"
-        gh("new/thing")
-        for address, want in (("https://host.example/own/thing.git", "host.example/new/thing"), ("git@github.com:own/thing.git", "github.com/new/thing")):
-            assert owner_name(address) == (want, ""), address
-        gh()
-        with open(os.path.join(t, "ssh-asked"), "w"):
-            pass
-        for address in ("https://github-work/own/thing", "/some/own/thing.git"):
-            owner_name(address)
-        for address in ("-oProxyCommand=x:own/thing", "git@-oProxyCommand=x:own/thing", "ssh://-oProxyCommand=x/own/thing"):
-            assert owner_name(address) is None, address
-        assert open(os.path.join(t, "ssh-asked")).read() == "", "ssh is asked only for an ssh address, and never gets an option"
-        os.remove(os.path.join(t, "bin", "ssh"))
-        path, os.environ["PATH"] = os.environ["PATH"], os.path.join(t, "bin")     # no ssh at all
-        assert owner_name("git@host.example:own/thing") == ("host.example/own/thing", "`ssh -G host.example` did not name the real host")
-        os.environ["PATH"] = path
-        ssh()
+        def results():
+            assert LIMIT == 3600, "60 minutes"
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "project.md")) as f:
+                template = f.read()
+            assert (value(template, "Remote proof:"), value(template, "Remote pushes:")) == ("", "ask"), "an unfilled template turns nothing on"
 
-        # an interrupt: the open line stays, the metrics record names it, a new proof of the same sha replaces it
-        g("remote", "add", "origin", "git@host.example:own/thing.git"), cloned()
-        for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
+            # the results
+            for code, want, exits in ((0, "pass", 0), (1, "fail", 1), (2, "could not run: exit 2", 3), (127, "could not run: exit 127", 3)):
+                ruled(noted % code)
+                assert cli(a[:8]) == (exits, f"Remote proof at {a}: {want}\n"), code
+                assert open(ran).read() == a + "\n", "the command gets the full sha"
+                assert open(book).read() == f"# D\n\n- D1. a rule: yes\n\n## Remote proofs\n\nRemote proof at {a}: {want}\n", open(book).read()
+            for command in ("./no-such-command", "sh -c 'open quote"):
+                ruled(command)
+                assert cli(a)[0] == 3 and lines(R)[0][1].startswith("could not run: "), lines(R)
+            ruled("./no-such-command")
+            assert "no-such-command" in cli(a)[1], "the reason names the command"
+            ruled(f"sh -c '{forked}'")
+            try:
+                # 1 s: the start of the command, the event this limit must leave time for, was seen to take under 0.1 s
+                assert cli(a, limit=1) == (3, f"Remote proof at {a}: could not run: no answer in 0.0166667 minutes\n"), lines(R)
+                assert gone(), "past the limit the command and its children are ended"
+            finally:
+                reap()
+
+            # after a "could not run": no more proofs, and a stopped proof does not hold the close
+            ruled(noted % 0)
+            write(book, f"Remote proof at {a}: open\nRemote proof at {b}: could not run: exit 2\n")
+            code, said = cli(a)
+            assert code == 2 and "local full check" in said and not os.path.exists(ran), said
+            assert lines(R) == [(a, "could not run: stopped before its result"), (b, "could not run: exit 2")], lines(R)
+
+            # a decisions.md that cannot be read is never replaced: the owner's rulings stand
+            for bad in (None, b"- D1. a rule: yes \xff\n"):                       # a folder in its place; no UTF-8
+                ruled(noted % 0)
+                os.remove(book)
+                if bad is None:
+                    os.mkdir(book)
+                else:
+                    with open(book, "wb") as f:
+                        f.write(bad)
+                for arg in (a, "--yes"):
+                    code, said = cli(arg)
+                    assert code == 2 and book in said and not os.path.exists(ran), (bad, arg, code, said)
+                    assert ".tmp" not in said, "it stops at the read, before any write: " + said
+                    assert os.listdir(book) == [] if bad is None else open(book, "rb").read() == bad, (bad, arg)
+                if bad is None:
+                    os.rmdir(book)
+            ruled("sh -c 'printf \"\\377\" >> \"../a run/decisions.md\"; exit 1'")  # it turns bad while the command runs
+            code, said = cli(a)
+            assert code == 1 and f"Remote proof at {a}: fail\n" in said and book in said, (code, said)
+            assert open(book, "rb").read() == f"# D\n\n- D1. a rule: yes\n\n## Remote proofs\n\nRemote proof at {a}: open\n".encode() + b"\xff"
+            ruled(noted % 0)
+            os.remove(book)
+            assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], "no file yet: a new one"
+
+        def permission():
+            # the permission: refused before the command, with the reason, and nothing written
+            for pushes in ("ask", None, "standing yes for host.example/other/thing kiss-ci/*", "standing yes for host.example/own/other kiss-ci/*",
+                           "standing yes for else.example/own/thing kiss-ci/*", "standing yes for host.example/own/thing", "standing yes"):
+                ruled(noted % 0, pushes)
+                refused("no yes for host.example/own/thing: ask the owner")
+                assert cli("--yes")[0] == 0 and "Remote push yes for host.example/own/thing: this run (owner)\n" in open(book).read()
+                assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], pushes       # the run's yes lets it run
+            for said in ("no (owner)", "", "this run (owner)? not yet", "this run"):   # only the line that --yes writes is a yes
+                ruled(noted % 0, "ask")
+                write(book, f"Remote push yes for host.example/own/thing: {said}\n")
+                refused("no yes for host.example/own/thing")
+            ruled(noted % 0, "ask")
+            assert cli("--yes")[0] == 0 and cli(a)[0] == 0
+            gh("new/thing")                                                       # the repo moved after that yes
+            os.remove(ran)
+            refused("no yes for host.example/new/thing")
+            gh()
+            for pattern in ("*", "ma*", "main", "master"):
+                ruled(noted % 0, "standing yes for host.example/own/thing " + pattern)
+                refused("main branch")
+            ruled(noted % 0, "standing yes for host.example/own/thing tr*")
+            refused("main branch")
+            # a repo that keeps no default branch of origin: origin answers, or a standing yes does not hold
+            g("symbolic-ref", "-d", "refs/remotes/origin/HEAD")
+            bare = os.path.join(t, "own", "thing.git")
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", bare], check=True)
+            g("remote", "set-url", "origin", bare)
+            for has in (False, True):                                             # an empty origin names no default branch
+                if has:
+                    g("push", "-q", "origin", b + ":refs/heads/trunk")
+                ruled(noted % 0, "standing yes for local/own/thing tr*")
+                refused("main branch" if has else "default branch")
+                ruled(noted % 0, "standing yes for local/own/thing kiss-ci/*")
+                if has:
+                    assert cli(a)[0] == 0
+            g("remote", "set-url", "origin", os.path.join(t, "gone", "own", "thing.git"))
+            ruled(noted % 0, "standing yes for local/own/thing kiss-ci/*")
+            refused("default branch")
+            assert cli("--yes")[0] == 0
+            refused("origin did not list its branches")                           # run 17 D5: also with the owner's yes of this run
+            ruled(noted % 0, "standing yes for local/own/thing ma*")
+            refused("main branch")
+            g("remote", "set-url", "origin", "https://host.example/own/thing.git"), cloned()
+            ruled(noted % 0, "standing yes for own/thing kiss-ci/*")                # the old form, with no host
+            refused("`standing yes for <host>/<owner/name> <branch pattern>`")
+            # github.com sends a push on to the repo's new owner: only its own answer makes a standing yes hold
+            for address in ("https://github.com/own/thing.git", "git@github.com:own/thing.git", "ssh://git@ssh.github.com:443/own/thing.git",
+                            "git@github-work:own/thing.git", "ssh://github-work/own/thing"):
+                g("remote", "set-url", "origin", address)
+                ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
+                refused("GitHub did not say who owns it now")
+                assert cli("--yes")[0] == 0 and "\nRemote push yes for github.com/own/thing: this run (owner)\n" in open(book).read()
+                assert cli(a)[0] == 0, "the owner's yes of this run"
+                gh("own/thing")
+                ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
+                assert cli(a)[0] == 0, address
+                gh("new/thing")
+                ruled(noted % 0, "standing yes for github.com/own/thing kiss-ci/*")
+                refused("no yes for github.com/new/thing")
+                gh()
+            # an ssh address whose real host ssh does not tell: a standing yes does not hold, the owner's yes of this run does
+            g("remote", "set-url", "origin", "git@github-work:own/thing.git")
+            ruled(noted % 0, "standing yes for github-work/own/thing kiss-ci/*")   # a yes for the alias's own name
+            refused("GitHub did not say who owns it now")
+            ssh(works=False), gh("own/thing")
+            for address, host in (("git@github-work:own/thing.git", "github-work"), ("git@host.example:own/thing.git", "host.example")):
+                g("remote", "set-url", "origin", address)
+                for named in {host, "github.com"}:
+                    ruled(noted % 0, f"standing yes for {named}/own/thing kiss-ci/*")
+                    refused(f"`ssh -G {host}` did not name the real host")
+                assert cli("--yes")[0] == 0 and cli(a)[0] == 0, address
+            ssh(), gh(), ruled(noted % 0)
+            g("remote", "set-url", "origin", "https://host.example/own/thing.git")
+            for text in ("# F\n", "- Remote proof: none (owner declined)\n", "- Remote proof: `<command>`\n"):
+                write(facts, text)
+                refused("no `Remote proof: <command>` line")
+                refused("no `Remote proof: <command>` line", "--yes")
+            ruled(noted % 0)
+            for bad in ("no-such-ref", "-x", "0" * 40):
+                refused("is no commit", bad)
+            for address in ("nonsense", "https://host.example/", "../thing"):
+                g("remote", "set-url", "origin", address)
+                refused("cannot be read")
+                refused("cannot be read", "--yes")
+            g("remote", "set-url", "origin", "https://host.example/own/thing"), g("remote", "set-url", "--add", "--push", "origin", "https://host.example/own/thing")
+            g("remote", "set-url", "--add", "--push", "origin", "https://host.example/else/thing")
+            refused("cannot be read")                                             # one push would reach two repos
+            g("remote", "remove", "origin")
+            refused("cannot be read")
+
+        def pushed():
+            # run 17 D5: what the command pushed, with a real remote: a branch or a tag that no yes covers makes the proof fail
+            g("remote", "set-url", "origin", remote), cloned()
+            for does, pushes, where in (
+                    (push + "main", "ask", "branch main"), (push + "main", standing, "branch main"), (push + "main; exit 1", "ask", "branch main"),
+                    (push + "main; exit 5", "ask", "branch main"), (push + "master", "ask", "branch master"), (push + "trunk -f", "ask", "branch trunk"),
+                    (push + "other/x", standing, "branch other/x"), (push + "xkiss-ci/a", standing, "branch xkiss-ci/a"),
+                    ("git push -q origin $0:refs/tags/v1", "ask", "tag v1"), ("git push -q origin $0:refs/tags/kiss-ci/a", standing, "tag kiss-ci/a"),
+                    ("git tag -f -a -m x v2 $0 >&2; git push -q origin refs/tags/v2", "ask", "tag v2"),
+                    (push + "kiss-ci/a; " + push + "main; git push -q origin $0:refs/tags/v1", standing, "branch main and tag v1")):
+                origin_is()
+                assert proves(does, pushes) == (1, no % where), (does, pushes, lines(R))
+            origin_is()
+            # 5 s: a push to a folder, the event this limit must leave time for, was seen to take under 0.3 s
+            assert proves(push + "main; sleep 60", "ask", limit=5) == (1, no % "branch main"), "it pushed to main and then ran out of time"
+            origin_is(default="dev")                                              # the default branch moved after the clone (it keeps trunk)
+            assert proves(push + "dev -f", "ask") == (1, no % "branch dev")
+            for does, pushes, holds, want in (
+                    (push + "kiss-ci/a", standing, (), (0, "pass")), (push + "kiss-ci/a; exit 1", standing, (), (1, "fail")),
+                    (push + "kiss-ci/a; exit 2", standing, (), (3, "could not run: exit 2")), (push + "other/x", "ask", (), (0, "pass")),
+                    (push + "kiss-ci/a; git push -q origin :refs/heads/kiss-ci/a", standing, (), (0, "pass")),
+                    (push + "kiss-ci/a; " + push + "main", standing, ("main", "trunk", "old/x"), (0, "pass")),
+                    ("exit 1", "ask", ("main",), (1, "fail"))):
+                origin_is(holds=holds)
+                assert proves(does, pushes) == want, (does, pushes, holds, lines(R))
+            origin_is()
+            ruled(f"sh -c '{push}other/x'", standing)                             # a yes for the run beside the standing one: any test branch
+            assert cli("--yes")[0] == 0 and cli(a)[0] == 0, lines(R)
+            g("remote", "set-url", "origin", os.path.join(t, "else", "thing")), g("remote", "set-url", "--push", "origin", remote)
+            assert proves(push + "main", "ask") == (1, no % "branch main"), "the address a push goes to is the one listed"
+            g("remote", "remove", "origin"), g("remote", "add", "origin", remote), cloned()
+            for own, code in (("pass", 0), ("fail", 1), ("could not run: exit 7", 7)):
+                origin_is()
+                assert proves(f"rm -rf \"{remote}\"; exit {code}", "ask") == (
+                    3, f"could not run: origin did not list its branches after the command, whose own result was: {own}"), lines(R)
+            ruled(noted % 0, standing)                                            # origin is gone now: the command does not start
+            refused("origin did not list its branches")
+
+        def stops():
+            g("remote", "set-url", "origin", remote), cloned()
+            for how in (signal.SIGTERM, signal.SIGKILL):
+                for pushes in ("ask", standing):
+                    assert stopped(push + "main", pushes, how) == "open"
+                    assert again()[:2] == (1, no % "branch main"), (how, pushes, lines(R))
+            for code, want in ((0, (0, "pass")), (1, (1, "fail"))):
+                assert stopped("true", standing, signal.SIGTERM) == "open" and again(code)[:2] == want, lines(R)
+                assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open" and again(code)[:2] == want, lines(R)
+                assert stopped("true", standing, signal.SIGTERM, ("main", "trunk", "kiss-ci/a")) == "open; already on branch main and branch trunk", lines(R)
+                assert again(code)[:2] == want, lines(R)
+            assert stopped("git push -q origin $0:refs/tags/v1", "ask", signal.SIGTERM, ("main",)) == "open; already on branch main"
+            g("push", "-q", "origin", a + ":refs/tags/v1")                         # pushed by the stopped command: the tag is new, main is not
+            assert again()[:2] == (1, no % "tag v1"), lines(R)
+
+        def named():
+            g("remote", "set-url", "origin", remote), cloned()
+            # a wrong push that a proof has named stays the failure of each next one, until the owner takes the commit off that branch
+            for does, holds, names in ((push + "main", (), "branch main"), (push + "main; git push -q origin $0:refs/tags/v1", (), "branch main and tag v1"),
+                                       (push + "main", ("odd,x",), "branch main"), (push + "odd,x", (), "branch odd,x")):
+                origin_is(holds=holds)
+                assert proves(does, standing) == (1, no % names), lines(R)
+                assert again()[:2] == (1, no % names) and again(1)[:2] == (1, no % names), lines(R)
+                g("push", "-q", "-f", "origin", *(f"{b}:refs/{ref}" for ref in (["tags/v1"] if "tag" in names else []) + [
+                    "heads/" + ("odd,x" if "odd" in names else "main")]))
+                assert again()[:2] == (0, "pass"), lines(R)
+            origin_is()                                                           # the open line of the second proof does not name it as held before
+            assert proves(push + "main", standing)[0] == 1
+            kept = open(book).read()
+            ruled("sh -c 'cp \"../a run/decisions.md\" seen'", standing), write(book, kept)
+            assert cli(a)[0] == 1 and f"Remote proof at {a}: open\n" in open(os.path.join(W, "seen")).read(), open(os.path.join(W, "seen")).read()
+            for code, want in ((0, (0, "pass")), (1, (1, "fail"))):               # a failed test names no push
+                origin_is(holds=("main",))
+                assert proves("exit 1", standing) == (1, "fail") and again(code)[:2] == want, lines(R)
+
+            assert stopped(push + "main", standing, signal.SIGTERM) == "open" and ended() == no % "branch main", lines(R)
+            assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open" and ended() == "could not run: stopped before its result", lines(R)
+            assert stopped("true", standing, signal.SIGTERM, ("main",)) == "open; already on branch main"
+            assert ended() == "could not run: stopped before its result", lines(R)
+            assert stopped(push + "main", standing, signal.SIGTERM) == "open"
+            shutil.rmtree(remote)
+            assert ended() == "could not run: stopped before its result; origin did not list its branches, so what it pushed is not known", lines(R)
+            assert stopped(push + "kiss-ci/a", standing, signal.SIGTERM) == "open"  # the yes does not hold now: a test branch is no wrong push
+            write(facts, open(facts).read().replace("standing yes for local/own/thing kiss-ci/*", "ask"))
+            assert ended().startswith("could not run: stopped before its result; which test branches it may push is not known: "), lines(R)
+            assert stopped(push + "main", standing, signal.SIGTERM) == "open"
+            write(facts, open(facts).read().replace("standing yes for local/own/thing kiss-ci/*", "ask"))
+            assert ended() == no % "branch main", lines(R)
+            g("remote", "remove", "origin")
+
+        def addresses():
+            # the host, owner and name: from the address, or the host's answer for it; sure, but for github.com with no answer
+            for address, want, sure in (
+                    ("https://host.example/own/thing.git", "host.example/own/thing", True), ("https://host.example/own/thing/", "host.example/own/thing", True),
+                    ("https://me:secret@host.example:8443/own/thing", "host.example/own/thing", True), ("git@host.example:own/thing.git", "host.example/own/thing", True),
+                    ("host.example:own/thing", "host.example/own/thing", True), ("ssh://git@host.example:22/own/thing.git", "host.example/own/thing", True),
+                    ("https://host.example/group/own/thing.git", "host.example/group/own/thing", True), ("/some/place/own/thing.git", "local/own/thing", True),
+                    ("file:///some/own/thing.git", "local/own/thing", True), ("https://GitHub.com/own/thing", "github.com/own/thing", False),
+                    ("https://me:secret@www.github.com/own/thing", "github.com/own/thing", False), ("git@github-work:own/thing", "github.com/own/thing", False),
+                    ("Work:own/thing.git", "host.example/own/thing", True), ("ssh://git@Work:22/own/thing", "host.example/own/thing", True)):
+                assert owner_name(address) == (want, "" if sure else NO_ANSWER), (address, owner_name(address))
+            assert "secret" not in open(os.path.join(t, "asked")).read(), "no token in another program's arguments"
+            gh("new/thing")
+            for address, want in (("https://host.example/own/thing.git", "host.example/new/thing"), ("git@github.com:own/thing.git", "github.com/new/thing")):
+                assert owner_name(address) == (want, ""), address
+            gh()
+            with open(os.path.join(t, "ssh-asked"), "w"):
+                pass
+            for address in ("https://github-work/own/thing", "/some/own/thing.git"):
+                owner_name(address)
+            for address in ("-oProxyCommand=x:own/thing", "git@-oProxyCommand=x:own/thing", "ssh://-oProxyCommand=x/own/thing"):
+                assert owner_name(address) is None, address
+            assert open(os.path.join(t, "ssh-asked")).read() == "", "ssh is asked only for an ssh address, and never gets an option"
+            os.remove(os.path.join(t, "bin", "ssh"))
+            path, os.environ["PATH"] = os.environ["PATH"], os.path.join(t, "bin")     # no ssh at all
+            assert owner_name("git@host.example:own/thing") == ("host.example/own/thing", "`ssh -G host.example` did not name the real host")
+            os.environ["PATH"] = path
+            ssh()
+
+        def interrupts():
+            # an interrupt: the open line stays, the metrics record names it, a new proof of the same sha replaces it
+            g("remote", "set-url", "origin", "git@host.example:own/thing.git"), cloned()
+            for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
+                ruled(f"sh -c '{forked}'")
+                write(book, f"Full check at {b}: pass\n")
+                p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])   # also when this test runs under nohup, or behind an &
+                until = time.monotonic() + 60                                      # a backstop: the start takes under a second
+                while not os.path.exists(ran) and time.monotonic() < until:
+                    time.sleep(0.02)
+                try:
+                    p.send_signal(stop)
+                    assert p.wait() == {signal.SIGTERM: 143, signal.SIGHUP: 129}.get(stop, -stop), (stop, p.returncode)
+                    if stop == signal.SIGKILL:                                    # nothing can run after it: end the command here
+                        os.killpg(pids()[0], signal.SIGKILL)
+                    assert gone(), stop
+                    assert lines(R) == [(b, "open")] and f"Remote proof at {b}: open" in metrics.refusal(R), (lines(R), metrics.refusal(R))
+                finally:
+                    reap()
+                os.remove(ran)
+            # ... also when it comes while the command starts: here Popen returns only after the signal
+            go, stops = os.path.join(t, "go"), (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+            late = ("import os, subprocess, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\ngo, real = sys.argv.pop(1), subprocess.Popen\n"
+                    "def popen(args, **more):\n    p, until = real(args, **more), time.monotonic() + 60\n"
+                    "    while args[0] == 'sh' and not os.path.exists(go) and time.monotonic() < until:\n        time.sleep(0.01)\n    return p\n"
+                    "subprocess.Popen = popen\nsys.exit(proof.main(sys.argv))\n")
+
+            def late_stop(does, how, *sent):
+                """The exit of a proof that gets the signals `sent` while its command starts; `how`: what they did before, as it was started."""
+                ruled(f"sh -c '{does}'")
+                for old in (go, ran):
+                    if os.path.exists(old):
+                        os.remove(old)
+                p = subprocess.Popen([sys.executable, "-I", "-c", late, os.path.dirname(os.path.abspath(__file__)), go, R, b], stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, how) for s in stops])
+                until = time.monotonic() + 60                                      # a backstop, as above
+                while not os.path.exists(ran) and time.monotonic() < until:
+                    time.sleep(0.02)
+                for s in sent:
+                    p.send_signal(s)
+                with open(go, "w"):
+                    return p.wait()
+            for stop, code in zip(stops, (143, 129, -signal.SIGINT)):
+                try:
+                    assert late_stop(forked, signal.SIG_DFL, stop) == code, stop
+                    assert gone() and lines(R) == [(b, "open")], (stop, lines(R))
+                finally:
+                    reap()
+            assert late_stop("echo $$ > ran.new; mv ran.new ran; exit 0", signal.SIG_IGN, *stops) == 0 and lines(R) == [(b, "pass")], "ignored at the start: it goes on"
+            # two stops that wait together (the proof is halted while they come): the second cannot end it before the group
             ruled(f"sh -c '{forked}'")
             write(book, f"Full check at {b}: pass\n")
             p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])   # also when this test runs under nohup, or behind an &
-            until = time.monotonic() + 60                                      # a backstop: the start takes under a second
+                                 preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
+            until = time.monotonic() + 60                                          # a backstop, as above
             while not os.path.exists(ran) and time.monotonic() < until:
                 time.sleep(0.02)
             try:
-                p.send_signal(stop)
-                assert p.wait() == {signal.SIGTERM: 143, signal.SIGHUP: 129}.get(stop, -stop), (stop, p.returncode)
-                if stop == signal.SIGKILL:                                    # nothing can run after it: end the command here
-                    os.killpg(pids()[0], signal.SIGKILL)
-                assert gone(), stop
-                assert lines(R) == [(b, "open")] and f"Remote proof at {b}: open" in metrics.refusal(R), (lines(R), metrics.refusal(R))
+                for s in (signal.SIGSTOP, signal.SIGINT, signal.SIGTERM, signal.SIGCONT):
+                    p.send_signal(s)
+                assert p.wait() in (-signal.SIGINT, 143), p.returncode
+                assert gone() and lines(R) == [(b, "open")], lines(R)
             finally:
                 reap()
+            # ... and a second stop in the moment before the kill of the group (here sent by the kill itself), after the first one
+            hooked = ("import os, signal, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\nreal = os.killpg\n"
+                      "def killpg(pid, sig):\n    if sig == signal.SIGKILL:\n        os.kill(os.getpid(), signal.SIGTERM)\n        time.sleep(0.2)\n"
+                      "    return real(pid, sig)\nos.killpg = killpg\nsys.exit(proof.main(sys.argv))\n")
             os.remove(ran)
-        # ... also when it comes while the command starts: here Popen returns only after the signal
-        go, stops = os.path.join(t, "go"), (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
-        late = ("import os, subprocess, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\ngo, real = sys.argv.pop(1), subprocess.Popen\n"
-                "def popen(args, **more):\n    p, until = real(args, **more), time.monotonic() + 60\n"
-                "    while args[0] == 'sh' and not os.path.exists(go) and time.monotonic() < until:\n        time.sleep(0.01)\n    return p\n"
-                "subprocess.Popen = popen\nsys.exit(proof.main(sys.argv))\n")
-
-        def late_stop(does, how, *sent):
-            """The exit of a proof that gets the signals `sent` while its command starts; `how`: what they did before, as it was started."""
-            ruled(f"sh -c '{does}'")
-            for old in (go, ran):
-                if os.path.exists(old):
-                    os.remove(old)
-            p = subprocess.Popen([sys.executable, "-I", "-c", late, os.path.dirname(os.path.abspath(__file__)), go, R, b], stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, how) for s in stops])
-            until = time.monotonic() + 60                                      # a backstop, as above
+            p = subprocess.Popen([sys.executable, "-I", "-c", hooked, os.path.dirname(os.path.abspath(__file__)), R, b], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
+            until = time.monotonic() + 60                                          # a backstop, as above
             while not os.path.exists(ran) and time.monotonic() < until:
                 time.sleep(0.02)
-            for s in sent:
-                p.send_signal(s)
-            with open(go, "w"):
-                return p.wait()
-        for stop, code in zip(stops, (143, 129, -signal.SIGINT)):
             try:
-                assert late_stop(forked, signal.SIG_DFL, stop) == code, stop
-                assert gone() and lines(R) == [(b, "open")], (stop, lines(R))
+                p.send_signal(signal.SIGINT)
+                assert p.wait() == -signal.SIGINT, p.returncode
+                assert gone() and lines(R) == [(b, "open")], lines(R)
             finally:
                 reap()
-        assert late_stop("echo $$ > ran.new; mv ran.new ran; exit 0", signal.SIG_IGN, *stops) == 0 and lines(R) == [(b, "pass")], "ignored at the start: it goes on"
-        # two stops that wait together (the proof is halted while they come): the second cannot end it before the group
-        ruled(f"sh -c '{forked}'")
-        write(book, f"Full check at {b}: pass\n")
-        p = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), R, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
-        until = time.monotonic() + 60                                          # a backstop, as above
-        while not os.path.exists(ran) and time.monotonic() < until:
-            time.sleep(0.02)
-        try:
-            for s in (signal.SIGSTOP, signal.SIGINT, signal.SIGTERM, signal.SIGCONT):
-                p.send_signal(s)
-            assert p.wait() in (-signal.SIGINT, 143), p.returncode
-            assert gone() and lines(R) == [(b, "open")], lines(R)
-        finally:
-            reap()
-        # ... and a second stop in the moment before the kill of the group (here sent by the kill itself), after the first one
-        hooked = ("import os, signal, sys, time\nsys.path.insert(0, sys.argv.pop(1))\nimport proof\nreal = os.killpg\n"
-                  "def killpg(pid, sig):\n    if sig == signal.SIGKILL:\n        os.kill(os.getpid(), signal.SIGTERM)\n        time.sleep(0.2)\n"
-                  "    return real(pid, sig)\nos.killpg = killpg\nsys.exit(proof.main(sys.argv))\n")
-        os.remove(ran)
-        p = subprocess.Popen([sys.executable, "-I", "-c", hooked, os.path.dirname(os.path.abspath(__file__)), R, b], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGHUP, signal.SIGINT)])
-        until = time.monotonic() + 60                                          # a backstop, as above
-        while not os.path.exists(ran) and time.monotonic() < until:
-            time.sleep(0.02)
-        try:
-            p.send_signal(signal.SIGINT)
-            assert p.wait() == -signal.SIGINT, p.returncode
-            assert gone() and lines(R) == [(b, "open")], lines(R)
-        finally:
-            reap()
-        ruled(noted % 0)
-        write(book, f"Full check at {b}: pass\n- Remote proof at `{b}`: open\n\n## Triage\n")
-        assert cli(b)[0] == 0 and metrics.refusal(R) == "", metrics.refusal(R)
-        assert open(book).read() == f"Full check at {b}: pass\nRemote proof at {b}: pass\n\n## Triage\n", open(book).read()
-        assert cli(a)[0] == 0 and open(book).read().split("\n")[1:4] == [f"Remote proof at {b}: pass", f"Remote proof at {a}: pass", ""], "beside the other proofs"
-        assert not [x for x in os.listdir(R) if x.endswith(".tmp")]
-    print("proof selftest ok")
+            ruled(noted % 0)
+            write(book, f"Full check at {b}: pass\n- Remote proof at `{b}`: open\n\n## Triage\n")
+            assert cli(b)[0] == 0 and metrics.refusal(R) == "", metrics.refusal(R)
+            assert open(book).read() == f"Full check at {b}: pass\nRemote proof at {b}: pass\n\n## Triage\n", open(book).read()
+            assert cli(a)[0] == 0 and open(book).read().split("\n")[1:4] == [f"Remote proof at {b}: pass", f"Remote proof at {a}: pass", ""], "beside the other proofs"
+            assert not [x for x in os.listdir(R) if x.endswith(".tmp")]
+
+        {f.__name__: f for f in (results, permission, pushed, stops, named, addresses, interrupts)}[part]()
 
 
 if __name__ == "__main__":

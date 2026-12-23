@@ -1,8 +1,8 @@
 # Glossary: the names KISS uses
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 93cb8387a704.
+Commit: 2266ddea1d7c.
 
 One name for each thing. The docs gate reads the "Old names" column: a living page that uses an old name fails.
 
@@ -10,7 +10,7 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 
 | Name | Means | Old names |
 |---|---|---|
-| owner | The person KISS works for. Only the owner passes a gate. (confirmed: skills/kiss-harness/SKILL.md:216) | |
+| owner | The person KISS works for. Only the owner passes a gate. (confirmed: skills/kiss-harness/SKILL.md:218) | |
 | controller | The main session of a harness run. It writes no product code. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
 | implementer | The one subagent that builds the tickets and gets each fix. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
 | reviewer | The one subagent that uses the running product and reports each issue. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
@@ -21,15 +21,15 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 
 | Name | Means | Old names |
 |---|---|---|
-| run | One pass of `kiss-harness`, from the questions to the merge. Its folder is `.kiss/runs/<date>-<name>/`. (confirmed: skills/kiss-harness/SKILL.md:58) | |
-| facts file | `.kiss/project.md`: how to run, test and check this one project. (confirmed: skills/kiss-harness/SKILL.md:42) | |
-| decision | A choice that is costly to undo, with a number `D<n>`. (confirmed: skills/kiss-harness/SKILL.md:210) | |
-| gate | A fixed point where the owner says go. It has a name and no number. (confirmed: skills/kiss-harness/SKILL.md:216) | |
-| ticket | One piece of work with its acceptance lines, in `tickets.json`. (confirmed: skills/kiss-harness/SKILL.md:82) | |
-| risky ticket | A ticket with a review of its own before the final review. (confirmed: skills/kiss-harness/SKILL.md:140) | |
-| seam | The place where a test meets the code. Each acceptance line names one. (confirmed: skills/kiss-harness/SKILL.md:86) | |
-| seed | CodeGraph's output for a ticket, saved for the implementer. (confirmed: skills/kiss-harness/scripts/briefs.py:8) | |
-| mutant | A fault put in on purpose, to see a test fail. (confirmed: skills/kiss-harness/templates/implementer.md:20) | |
+| run | One pass of `kiss-harness`, from the questions to the merge. Its folder is `.kiss/runs/<date>-<name>/`. (confirmed: skills/kiss-harness/SKILL.md:56) | |
+| facts file | `.kiss/project.md`: how to run, test and check this one project. (confirmed: skills/kiss-harness/SKILL.md:40) | |
+| decision | A choice that is costly to undo, with a number `D<n>`. (confirmed: skills/kiss-harness/SKILL.md:212) | |
+| gate | A fixed point where the owner says go. It has a name and no number. (confirmed: skills/kiss-harness/SKILL.md:218) | |
+| ticket | One piece of work with its acceptance lines, in `tickets.json`. (confirmed: skills/kiss-harness/SKILL.md:79) | |
+| risky ticket | A ticket with a review of its own before the final review. (confirmed: skills/kiss-harness/SKILL.md:137) | |
+| seam | The place where a test meets the code. Each acceptance line names one. (confirmed: skills/kiss-harness/SKILL.md:84) | |
+| seed | CodeGraph's output for a ticket, saved by `briefs.py`. (confirmed: skills/kiss-harness/scripts/briefs.py:8) | |
+| mutant | A fault put in on purpose, to see a test fail. (confirmed: skills/kiss-mini/references/handoff.md:126-127) | |
 | remote proof | The full test on the project's own CI, started by the controller. (confirmed: skills/kiss-harness/references/remote-proof.md:6) | |
 | full check | The project's whole test run, done by the controller at the close. (confirmed: skills/kiss-harness/references/close.md:12) | |
 

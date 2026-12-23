@@ -25,7 +25,10 @@ writes them after each ticket.
 worker with a new brief). Claude Code: `subagent_type: "kiss:kiss-worker"` (it carries its model). Another agent:
 the start tool above, its prompt the brief.
 
-**Models:** the facts file's `Models:` line names each role's model and the effort; with none, the implementer and the
-reviewer get your strongest model at medium effort. A value on the start overrides an agent file's `effort:` line, which
+**Models:** the facts file's `Models:` line names each role's model and the effort. With none, the tickets pick the
+implementer's model: with no `risky` ticket in the run, the next model below your strongest; with one, your strongest.
+The reviewer gets your strongest model. Both work at medium effort. The final review of a run with a `risky` ticket
+goes to two reviewers at the same time (SKILL.md step 7): the reviewer's model and the next one below it. With only one
+model, or no way to set it on a start, every agent gets that model and each review has one reviewer. A value on the start overrides an agent file's `effort:` line, which
 is only that default. A worker keeps its own model. The reviewer starts no subagent of its own. The severity pass runs
 in the controller itself.

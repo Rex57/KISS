@@ -23,8 +23,6 @@ once, before step 4.
 | `codebase-design` | Matt Pocock's skills | step 1, when the run adds or changes a module's interface or a seam: its words (module, interface, seam, depth) and its deepening check | the spec in plain words, with no deepening check |
 | `prototype` | Matt Pocock's skills | step 1, a decision that needs an answer the owner can try (a state model, a UI): a throwaway prototype, never merged into the main branch | the question in words only |
 | `research` | Matt Pocock's skills | step 1, prior art on the owner's yes, when kiss-mini is not installed | kiss-mini's `ask`, or the same read by hand in this session |
-| `tdd` | Matt Pocock's skills | the implementer, every ticket | the implementer prompt's own test rules |
-| `diagnosing-bugs` | Matt Pocock's skills | the implementer, a failure it cannot explain | the implementer's own debugging |
 | `pr` | Matt Pocock's skills | step 10, the push gate: the body of a pull request the owner asks for | a body with the run's summary, tickets and tests |
 | `ponytail` | ponytail | the ticket cut (full level), the implementer, the reviewer | the same rules, as the prompts state them |
 | `ponytail-review` | ponytail | the reviewer: rubric G and its finding rules | rubric G as the reviewer prompt states it |
@@ -79,7 +77,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    no tests is a weak source. On a no, skip it. The **test seams** are one decision `D<n>`: each seam with what it
    catches and misses, asked once. Then write `R/spec.md` from `templates/spec.md` by the spec rules in that file.
 2. **Tickets** in `R/tickets.json`: a list of `{id, title, spec, acceptance: [...], passes: false}`, ids like `T-1`, and optional
-   `files`, `symbols`, `seeds` (CodeGraph queries), `depends_on`, `risky`, `weight`. Give a ticket `"weight": 2` when it
+   `files`, `symbols`, `depends_on`, `risky`, `weight`. Give a ticket `"weight": 2` when it
    adds a 3D view, a drag gesture or a drawer (a whole number from 1 to 3; none counts 1: 10 minutes each in the
    budget). Follow the ticket rules in
    [references/spec-and-tickets.md](references/spec-and-tickets.md): tracer bullets, a refactor first, blocking
@@ -100,7 +98,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    on `check` refuses any change but `passes`); `R/progress.md` with one line: the skills of the table above that the
    run uses and their plugin versions (the version folder in each skill's base path).
 4. **Implementer:** write the run's values once: `prompt.py start R W=W BR=<branch> SCR=<repo>/.kiss/scratch/<run>/
-   MAIN=<main checkout> PROJECT=<facts file> TITLE=<title> BASE=<base sha> SMOKE="<a fast end-to-end test>"
+   MAIN=<main checkout> PROJECT=<facts file> TITLE=<title> BASE=<base sha>
    APP="<how to start the product, and its test data>"` (R/run.json, with the running KISS `VERSION`; add
    `BUDGET=<s>` when the owner set the run's budget). Write R's path in
    full in each `prompt.py` and `metrics.py` command, not a variable: `metrics.py` finds the run by it. Show the owner
@@ -114,10 +112,9 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    session restart can delete. `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file (a run that changes the facts file passes W's copy: the first lines of [references/close.md](references/close.md)).
 5. **When it stops:** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN
    status` (empty for the files the run's diff `git -C W diff --name-only BASE..HEAD` names; another session's files
-   do not stop the run), the commits, and `progress.md` (each ticket ends with what it skipped and any risk; read the log of each test group it says passed). **Triage** each new
+   do not stop the run), the commits, and `progress.md` (each ticket ends with its tests and their results, what it skipped and any risk). **Triage** each new
    `Skipped:` and `Risk:` line into one of three buckets: fix now (in the continue message), owner (a decision,
-   asked at once) or log; write each line and its bucket into the "Triage" part of `R/decisions.md`. Each
-   `Reviewer checks:` line is triaged like a `Skipped:` line; a ticket entry (`## <ID> <commit>`) with no `Mutants:` line is a fix-now line.
+   asked at once) or log; write each line and its bucket into the "Triage" part of `R/decisions.md`.
    A fix-now line on a frozen ticket whose acceptance it changes is written in decisions.md as your ruling, with the
    acceptance line it narrows.
    A triage claim about the base code or about the run's own diff cites its file and line, from a read or a search you ran in this step, never from memory. A fix-now line found after a review goes into that
@@ -152,7 +149,10 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message
    to `R/review-<n>.md` (n = this round's number, from 1; a solo review's `t<n>`, step 6): on Claude Code by script,
    never through your context: `python3 -I "$HB/scripts/metrics.py" --last <the output file its Agent call names> >
-   R/review-<n>.md`; other agents save its last message. **Flake check:** when the run's test diff (`git -C W diff
+   R/review-<n>.md`; other agents save its last message. **Two reviewers:** the final review of a run with a `risky`
+   ticket starts two with that same prompt, at the same time (with "one at a time" in the facts file's `Shared test
+   resources:`, one after the other), on the models of the Models rule (with only one model, one reviewer, as before); save the second one's last message the same way
+   to `R/review-<n>b.md`. **Flake check:** when the run's test diff (`git -C W diff
    BASE..HEAD` of the test files) adds a time value (a timeout, a sleep, a wall-clock bound), start the facts file's
    `Flake check: <command> x <n>` in the background beside the final review; with "one at a time" in the facts file's `Shared test
    resources:`, after that review stops, or on CI. A failure, or a time bound under 2 times
@@ -163,7 +163,7 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    shared app container, tell the implementer to start it again from W. The full check never runs beside a review or a
    recheck (step 10.2), but a remote proof may.
 8. **Sort:** you sort (no subagent) by the rules `prompt.py severity R ROUND=<n>` prints, into `R/sort-<n>.json`
-   (with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
+   (both lists of two reviewers make one sort; with the triage fix-now lines found after that review, each with a severity; a guard or data change is high),
    then go on. Each owner finding is a decision. A review with no findings and no such fix-now line gets no sort file: go on as the
    sort's last step says for no "fix" finding.
 9. **Fix rounds:** write the fix list to `R/fix-<n>.md`, one fix per finding (never options for the implementer to
@@ -171,10 +171,12 @@ is in your skill list; a skill that is not there is skipped, and the step does w
    it with the ticket rules of that page (its failure-path
    lines, and a message to an agent checked against that agent's standing prompt). Then `prompt.py fix R ROUND=<n>`
    → the SAME implementer. Check each test its answer names from the diff and the test output (run the
-   test). Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
+   test). Then run `callcheck.py -p W FIX_BASE..FIX_HEAD` (the round's commits) and read its caller lines, as in step 5.
+   Save the answer to `R/answer-<n>.md` the same way as the review in step 7 (Claude Code:
    `metrics.py --last <its output file> > R/answer-<n>.md`); a round that a handoff split has two answers: append the
    second to the same file (`>>`) under a heading of its own, so the recheck reads both. When the round fixed a critical, high or reproduced-in-app finding, or holds work from an owner decision, `prompt.py recheck R
-   ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`).
+   ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer (its findings, if any, become `R/review-<n+1>.md`; with two reviewers, send it to both and save both
+   `R/review-<n+1>.md` and `R/review-<n+1>b.md`, also when one has no findings).
    When an earlier round of the same review had no recheck, FIX_BASE is the head that review read, so the recheck covers
    that round too. After a recheck, a low finding that touches no guard, data or owner rule opens no fix round, also when
    it lies inside the round's own fix and at the cap: it joins the round that another finding opens, else the merge
@@ -234,4 +236,4 @@ to undo?
 
 ## Traps
 
-Read [references/traps.md](references/traps.md) once, before step 3; the implementer and reviewer read it too.
+Read [references/traps.md](references/traps.md) once, before step 3; the reviewer reads it too.

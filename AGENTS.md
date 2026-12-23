@@ -9,6 +9,8 @@ Code mod in TypeScript. The map of all docs is [docs/README.md](docs/README.md);
 Run them from the repo root. There is no build step and no CI: these commands are the whole test suite.
 
 ```bash
+python3 -I tools/run_tests.py [FILE...]                  # all tests at once, or only those of the changed files
+python3 -I tools/run_tests.py --selftest                 # its own test, which it never starts itself
 python3 -I skills/<skill>/scripts/<name>.py --selftest   # one script's test
 claude plugin test .                                     # the mod's tests (in mods/kiss-mini it finds nothing)
 claude plugin validate .                                 # the manifests and the skill files
@@ -16,7 +18,7 @@ python3 -I tools/check_docs.py .                         # the docs gate
 python3 -I tools/leak_scan.py                            # the leak scan of the new commits, before each push
 ```
 
-All tests in one loop, the type check and what each test covers:
+The type check, and what each test covers:
 [docs/operations/run-the-tests.md](docs/operations/run-the-tests.md).
 
 ## Rules
@@ -45,6 +47,7 @@ All tests in one loop, the type check and what each test covers:
 | You change | Also do |
 |---|---|
 | a skill's rule | read it against every step, template and script that names the same thing |
+| a prompt or a model that a harness run uses | measure it before and after: [bench/README.md](bench/README.md) |
 | a command, an option or an exit code | [docs/reference/commands.md](docs/reference/commands.md) |
 | a file KISS writes | [docs/reference/data.md](docs/reference/data.md) |
 | an environment variable, a facts-file line or a limit | [docs/reference/settings.md](docs/reference/settings.md) |

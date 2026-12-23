@@ -20,9 +20,10 @@
   python3 -I prompt.py --selftest
 
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
-project facts file), TITLE, BASE, SMOKE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
+project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
-review-<ROUND>.md (the reviewer's findings), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
+review-<ROUND>.md (the reviewer's findings; with a
+second reviewer, review-<ROUND>b.md too, both in one sort), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
 implementer's answer); the sort writes sort-<ROUND>.json. Filled here: HB (the skill folder) and CLOCK (ELAPSED and
 BUDGET, in seconds: "Time: elapsed 340s of a 1200s budget.", then what an agent past it does), COPY and DROP (how an agent makes and removes its own copy of W: a git worktree, or a
 clone by the facts file's `Review copy:` line). With no ELAPSED in the call, ELAPSED is now minus the
@@ -39,17 +40,17 @@ import json, os, re, string, sys, time
 HB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(HB))   # the plugin; in a plugin cache, its version folder
 MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "gemini-extension.json", ".antigravity-plugin/plugin.json")
-FACTS = {"Full check time:": "the budget adds no time for the full check", "Smoke check": "the SMOKE value is the only smoke check",
+FACTS = {"Full check time:": "the budget adds no time for the full check",
          "Merge:": "the merge gate asks", "After merge:": "a later commit asks", "Flake check:": "the close starts no flake check",
          "Shared test resources:": "product checks are not held"}   # each line start warns on, and what no line means (D8)
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
-START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "SMOKE", "APP", "BUDGET"}
+START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "APP", "BUDGET"}
 WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause); before `start` it goes to PRE_WAITS"
 BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
-# implementer.md's steps that hold for a fix too (CodeGraph, the build and test rules, the checks); its others are per ticket
-HANDOFF_STEPS = ("2", "3", "4")
+# implementer.md's steps that hold for a fix too (the build, its test, the tests to run); the commit step is per ticket
+HANDOFF_STEPS = ("1", "2", "3")
 BOTH = ("Do the fix round above first, then build the tickets the continue line names; end with one message that holds "
         "both reports, the fix round's first.")
 RECHECK_ONLY = "Do only the recheck below: the prompt above is your standing rules; end with the recheck's json block."
@@ -250,6 +251,12 @@ def handoff_text():
             + "\n".join(f"{n}. {i.split('. ', 1)[1]}" for n, i in enumerate(items, 1)) + "\n")
 
 
+def second_list(R, n):
+    """The path of round n's second review (a risky run's final review has two reviewers), or None."""
+    path = os.path.join(R, f"review-{n}b.md")
+    return path if os.path.exists(path) else None
+
+
 def handoff(R, keys, call, now=time.time):
     """A new agent's prompt for fix round ROUND. ROLE=implementer (the default): the implementer's standing rules, then
     the round's fix prompt; while tickets are open, its whole prompt instead of the standing rules, and after the fix
@@ -265,6 +272,9 @@ def handoff(R, keys, call, now=time.time):
         p = next((f for f in files if os.path.isfile(f)), None)
         if p is None:
             sys.exit(f"handoff: missing {' and '.join(files)}")
+        second = second_list(R, keys["ROUND"])
+        if second:
+            p += f" (the second reviewer's: {second})"
         call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
         return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
                           f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
@@ -299,6 +309,11 @@ def prompt(step, R, call, now=time.time):
         if not os.path.isfile(p):
             sys.exit(f"{step}: missing {p}")
         keys[name] = open(p).read().strip()
+        second = second_list(R, keys["ROUND"])
+        if step == "severity" and second:
+            with open(second) as f:
+                keys[name] = ("two reviewers' lists; sort them as one list: a fault that both found is one finding, and each id "
+                              f"of the second list takes the suffix b (F1b).\n\nFirst list:\n{keys[name]}\n\nSecond list:\n{f.read().strip()}")
         if step == "fix" and FULL_CHECK_ORDER.search(keys[name]):   # the implementer never runs it (T-7)
             print("WARN: the fix list asks for the full check: the controller runs it once at the end; name the tests instead",
                   file=sys.stderr)
@@ -343,7 +358,7 @@ def selftest():
         assert budget(R) == 13800, "11 tickets: 3 h 50 min"
         assert stops("implementer", R).startswith("no "), "a step before start stops"
         run("start", R, "W=/w", "BR=b", "SCR=/s", "MAIN=/m", "PROJECT=/w/.kiss/project.md", "TITLE=Run 9", "BASE=abc",
-            "SMOKE=python3 tests/x.py", "APP=start it on port 1")
+            "APP=start it on port 1")
         assert json.load(open(os.path.join(R, "run.json")))["TITLE"] == "Run 9", "start writes run.json"
         assert "unknown keys HEAD" in stops("start", R, "HEAD=x"), "a per-call key is not a run value"
         assert stops("implementer", "W=/w") == __doc__, "the KEY=VALUE-only form is gone"
@@ -376,6 +391,14 @@ def selftest():
         assert "REVIEW-T1" in solo["severity"] and os.path.join(R, "sort-t1.json") in solo["severity"], solo["severity"]
         assert "FIX-T1" in solo["fix"], solo["fix"]
         assert "ANSWER-T1" in solo["recheck"] and "review-t2" not in solo["recheck"], solo["recheck"]
+        # D8: the second reviewer of a risky run writes review-<n>b.md: one severity pass takes both lists
+        with open(os.path.join(R, "review-1b.md"), "w") as f:
+            f.write("REVIEW-SECOND")
+        both = run("severity", R, "ROUND=1")
+        assert both.index("REVIEW-ONE") < both.index("REVIEW-SECOND") and both.count("sort them as one list") == 1, both
+        assert os.path.join(R, "sort-1.json") in both and "REVIEW-SECOND" not in run("severity", R, "ROUND=t1"), both
+        os.remove(os.path.join(R, "review-1b.md"))
+        assert "sort them as one list" not in run("severity", R, "ROUND=1"), "one reviewer: its list as it is"
         for text, want in ((loop["recheck"], "1"), (solo["recheck"], "t1")):   # fix round 1, F5: valid JSON for every ROUND
             form = next(x for x in text.splitlines() if x.startswith('{"round"'))
             assert json.loads(form)["round"] == want, form
@@ -401,7 +424,7 @@ def selftest():
                         "handoff reviewer t1", "severity 1", "severity t1"}, seen
         sv = loop["severity"]
         assert os.path.join(R, "sort-1.json") in sv and "End with one message" not in sv, "the sort writes a file and goes on"
-        start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "SMOKE=x", "APP=y"]
+        start_keys = ["W=/w", "BR=b", "SCR=/s", "MAIN=/m", "TITLE=Run 9", "BASE=abc", "APP=y"]
         facts = os.path.join(R, "project.md")
         for body, want in (("- Full check time: 12 minutes\n", 13800 + 3 * 720), ("- The full check: make all\n", 13800)):
             with open(facts, "w") as f:
@@ -413,34 +436,22 @@ def selftest():
         skill = open(os.path.join(HB, "SKILL.md")).read()
         for page in ("references/close.md", "references/clock.md"):
             assert f"({page})" in skill and os.path.exists(os.path.join(HB, page)), ("SKILL.md names the page", page)
-        for text in (out, rv):   # every agent of a run reads the same traps
-            assert HB + "/references/traps.md" in text
-    assert "mattpocock-skills:tdd" in out and "Skipped:" in out and "Risk:" in out
-    assert "longer than about 2 minutes goes in the background" in out and "never a sleep or poll loop" in out, "a long command runs in the background, never a poll loop"
-    for rule in ("at least three kinds of bad input", "sweeps every file type", "Never relax the limit or the expected value"):
-        assert out.count(rule) == 1, ("each test rule appears once", rule)
-    assert "write a `Risk:` line instead" in out, "the never-relax rule names its Risk line"
-    assert out.count("run the smoke check before any new work: python3 tests/x.py (when it holds a placeholder in angle brackets, such as "
-                     "a commit sha, fill it first: never run it as written)") == 1, "a SMOKE placeholder is filled"
-    for rule in ("list in its test the forms it must still accept and refuse", "Skip tdd's refactor step and its `code-review` pointer",
-                 "cannot see a script's own `--selftest`"):
-        assert out.count(rule) == 1, ("the parser, refactor and affected rules each appear once", rule)
-    assert "stays out of the loop" not in out and "a mod's tests" in out, "one reading of refactoring; affected's blind spot named"
+        assert HB + "/references/traps.md" in rv
+    for said in ("`ponytail:ponytail`", "W = /w, branch b", "Never touch the main checkout /m", "never push", "through the seam it names",
+                 "see that test fail without your change once", "do not run a test again that passed", "Do not run the full check",
+                 "Commit by explicit path", "`Skipped:` and `Risk:`", 'After a ticket marked "risky"', 'send "continue: <open tickets>"',
+                 'until the controller sends "product free"', 'On "product free", run the held checks first'):
+        assert out.count(said) == 1, ("the short prompt and the three paragraphs that steer a run", said)
+    for step in ("briefs.py", "seed", "utant", "callcheck", "codegraph", "mattpocock", "smoke", "traps.md", "Reviewer checks"):
+        assert step not in out, ("a dropped step", step)
     assert loop["fix"].splitlines()[0] == ("Round 1 of Run 9: these items (review findings or an owner decision), to do now. "
                                            "Time: elapsed 5s of a 13800s budget. Past the budget, finish this step and "
                                            "report: the controller holds the budget gate."), "an owner's decision is not read as a review finding"
-    assert "cannot see a script's own `--selftest`" in loop["fix"] and "a mod's tests" in loop["fix"], "the fix round runs what affected misses"
+    assert "callcheck" not in loop["fix"] and "codegraph" not in loop["fix"], "the fix round asks for no dropped step"
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
-    assert 'codegraph node -p "/w" <name>` for each function the ticket changes' in out and "Never `grep" in out, "one function is read with codegraph node, never grep plus sed"
-    for rule in ("codegraph node -p", "codegraph callers -p", "cgcallers.py", "codegraph sync -q", "codegraph affected",
-                 "Never the full check", "by explicit path", "callcheck.py"):
-        assert out.count(rule) == 1, ("each CodeGraph and commit rule appears once", rule)
-    assert re.search(r'callcheck\.py" -p "/w" --cached`.*keep its output for step 6.*`## <ID> <commit>`, the callcheck output from step 5', out, re.S), "callcheck's output goes into the ticket's progress entry"
-    assert "read every `[grep only]` and `[lsp]` line" in out, "cgcallers' grep-only and lsp lines are read"
     assert "ponytail:ponytail-review" in rv and "G. Risk, load and speed" in rv and "A|B|C|D|E|F|G" in rv
     assert "failed before" in loop["fix"] and '"test":' in loop["fix"], "each fix names its test"
-    assert 'until the controller sends "product free"' in out and 'On "product free", run the held checks first' in out, "the hold and its end"
-    six = {"Full check time:": "- Full check time: 2 minutes", "Smoke check": "- Smoke check (one fast test): `make smoke`",
+    five = {"Full check time:": "- Full check time: 2 minutes",
            "Merge:": "- Merge: ask", "After merge:": "- After merge: ask", "Flake check:": "- Flake check: `make test` x 5",
            "Shared test resources:": "- Shared test resources: none"}
     template = open(os.path.join(T, "project.md")).read()
@@ -464,7 +475,7 @@ def selftest():
         with open(os.path.join(R, "tickets.json"), "w") as f:
             json.dump([{"id": "T-1"}], f)
         facts = os.path.join(R, "project.md")
-        for body, warned in (("# Facts\n- Build steps: none\n", list(six)), ("\n".join(six.values()) + "\n", []), (None, [facts])):
+        for body, warned in (("# Facts\n- Build steps: none\n", list(five)), ("\n".join(five.values()) + "\n", []), (None, [facts])):
             if body is None:
                 os.remove(facts)
             else:
@@ -475,10 +486,9 @@ def selftest():
             warns = [l for l in o.splitlines() if l.startswith("WARN")]
             assert len(warns) == len(warned) and all(sum(w in l for l in warns) == 1 for w in warned), (body, o)
             assert "Models" not in o, o                                     # an optional line: no WARN
-            if warned == list(six):
+            if warned == list(five):
                 assert warns == [
                     "WARN: the facts file has no `Full check time:` line: the budget adds no time for the full check",
-                    "WARN: the facts file has no `Smoke check` line: the SMOKE value is the only smoke check",
                     "WARN: the facts file has no `Merge:` line: the merge gate asks",
                     "WARN: the facts file has no `After merge:` line: a later commit asks",
                     "WARN: the facts file has no `Flake check:` line: the close starts no flake check",
@@ -507,12 +517,6 @@ def selftest():
             o, e = call(root, "start", R, "PROJECT=" + facts, *start_keys)
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == want, (manifest, o)
             assert (e == "") == (manifest is None), ("no manifest: no newer-version line", manifest, e)
-    for rule in ("break it in a scratch copy under /s", "see it fail, and keep the code in W unbroken",
-                 "a time bound is only a backstop", "at least 2 times the slowest time seen of the event it bounds (the test records that time; never a whole-test time)",
-                 "run every acceptance line not marked `(reviewer)`", "goes into a `Reviewer checks:` line"):
-        assert out.count(rule) == 1, ("the guard, clock and acceptance rules appear once", rule)
-    ends = [out.index(w) for w in ("`Mutants:` (each new guard", "`Reviewer checks:` (each acceptance line", "`Skipped:` what", "`Risk:` any risk")]
-    assert ends == sorted(ends), "the entry ends Mutants, Reviewer checks, Skipped, Risk"
     assert "fails on the old code" in loop["fix"] and "write a `Risk:` line for that item" in loop["fix"], "a fix is proven on the old code"
     assert ("triage fix-now line found after this review" in sv and "a guard or data change is high" in sv
             and sv.index("triage fix-now line") < sv.index("Write /") ), "triage fix-now lines join the sort with a severity"
@@ -528,10 +532,7 @@ def selftest():
     assert "an owner's ask at the merge gate have their own 2" in sv, "D14: the owner's ask, as in step 9"
     assert 'A finding of medium or higher severity that fits none of these is a "fix"' in sv, "every finding has a bucket"
     assert "Start no subagent of your own" in rv, "the reviewer starts no subagent"
-    assert "Leave a page's `Reviewed` date as it is" in out, "the date is the close's (D25)"
-    assert ("one `codegraph explore` per symbol of the ticket (its source, its call lines and its tests; a long caller list is cut short"
-            in out and "step 2's `callers --limit 100` still reads them all" in out), "the seed is a reading aid; step 2's callers stays"
-    fx, rc = loop["fix"], loop["recheck"]
+    rc = loop["recheck"]
     assert "round 1 of your findings, or work from an owner decision, with the commits a1..b2" in rc, "the recheck's round: findings or decision work (D21)"
     assert re.search(r"For each owner decision in \S+/fix-1\.md: judge its commits in that range by your rubric A to G, and check each of its `\(reviewer\)` lines in the running product\.", rc), rc
     assert sv.count("touches an owner rule only when it breaks that ruling or its acceptance line") == 1, "one definition (D2)"
@@ -551,8 +552,7 @@ def selftest():
 
         def three():                                                         # the prompts, each with the head of its copy
             values = ("HEAD=def", "ROUND=1", "FIX_BASE=a1", "FIX_HEAD=b2")
-            return [(run("implementer", R), "HEAD"), (run("handoff", R, "ROUND=1"), "HEAD"), (run("reviewer", R, "HEAD=def"), "def"),
-                    (run("recheck", R, *values), "b2"), (run("handoff", R, "ROLE=reviewer", *values), "b2")]
+            return [(run("reviewer", R, "HEAD=def"), "def"), (run("recheck", R, *values), "b2"), (run("handoff", R, "ROLE=reviewer", *values), "b2")]
         run("start", R, "PROJECT=" + facts, *start_keys[:2], "SCR=/s p", *start_keys[3:])
         for body in (None, "- Merge: ask\n", "- Review copy: worktree\n", "- Tests: they clone a repo\n",
                      "- Review copy: `worktree` or `clone (<why>)`\n", template):
@@ -573,7 +573,6 @@ def selftest():
     assert re.search(r"^- Review copy: .*[Ww]ith no line", template, re.M | re.S), "the facts template says what no line means"
     for name in sorted(os.listdir(T)) + ["../SKILL.md"]:
         assert "archive" not in open(os.path.join(T, name)).read(), name       # no template or step tells a reviewer to use git archive
-    assert 'codegraph sync -q "/w"' in fx and fx.index("Fix each one") < fx.index("codegraph sync -q") < fx.index("Run the acceptance"), "the fix prompt syncs CodeGraph after its edits"
     assert 'codegraph sync -q "/w"' in rc and rc.index("codegraph sync -q") < rc.index("CodeGraph"), "the recheck syncs before it reads with CodeGraph"
     # D4: the clock from R/run.json (a fixed clock): now minus the start minus the owner waits; a call value wins
     with tempfile.TemporaryDirectory() as R:
@@ -636,16 +635,15 @@ def selftest():
         fix2 = at("fix", R, "ROUND=2")
         assert ho.startswith(f"Read `{R}/progress.md` first"), ho[:200]
         assert ho.rstrip().endswith(fix2.rstrip()) and "FIX-LIST-TWO" in ho, "it ends with the fix step's prompt"
-        for rule in ("ponytail:ponytail", "mattpocock-skills:tdd", 'codegraph node -p "/w" <name>', 'codegraph callers -p "/w" --limit 100',
-                     "cgcallers.py", "Never relax the limit", "Never touch the main checkout /m", "Never the full check",
+        for rule in ("ponytail:ponytail", "Never touch the main checkout /m", "through the seam it names", "Do not run the full check",
                      "names, also when your agent's own reminder names others"):
             assert ho.count(rule) == 1, ("a standing rule, once", rule)
-        for step in ("You build the open tickets", "1. Seed it", "Stage the ticket's files", 'set this ticket\'s "passes"',
-                     "When no ticket is open", 'After a ticket marked "risky"'):
+        for step in ("You build the open tickets", "Commit by explicit path, one commit for the ticket", "When no ticket is open",
+                     'After a ticket marked "risky"'):
             assert step not in ho, ("no per-ticket step", step)
             assert step in impl, ("the implementer keeps it", step)
         for text in (fix2, ho):                     # F16: the commit step in the fix prompt, which the handoff ends with
-            assert "callcheck.py" in text and "explicit path" in text and "as before" not in text, text
+            assert "callcheck" not in text and "explicit path" in text and "as before" not in text, text
         assert "missing ROUND" in refused("handoff", R) and "fix-3.md" in refused("handoff", R, "ROUND=3")
         with open(os.path.join(R, "fix-t1.md"), "w") as f:               # a solo review's round: ROUND=t1
             f.write("FIX-T1")
@@ -659,7 +657,7 @@ def selftest():
         with open(os.path.join(R, "tickets.json"), "w") as f:
             json.dump([{"id": "T-1", "title": "done one", "passes": True}, {"id": "T-2", "title": "open one", "passes": False}], f)
         hs = at("handoff", R, "ROUND=2")
-        assert hs.startswith(f"Read `{R}/progress.md` first") and "FIX-LIST-TWO" in hs and "1. Seed it" in hs, hs[:300]
+        assert hs.startswith(f"Read `{R}/progress.md` first") and "FIX-LIST-TWO" in hs and "You build the open tickets" in hs and "1. Build what" in hs, hs[:300]
         assert hs.rstrip().endswith("continue: open tickets T-2 (open one). 1 of 2 pass. Build only these, then stop with your final message.\n"
                                     + BOTH), hs[-600:]
         assert hs.index("FIX-LIST-TWO") < hs.index("continue: open tickets"), "the fix round comes first"
@@ -674,6 +672,10 @@ def selftest():
                                         "The implementer answered round 2 of your findings")]
         assert parts == sorted(parts) and "ANSWER-TWO" in rh and "a2..b3" in rh, rh[:300]
         assert not re.search(r"\$[A-Z_]+", rh), "no $NAME left"
+        open(os.path.join(R, "review-2b.md"), "w").close()
+        assert f"Your last findings: {R}/review-2.md (the second reviewer's: {R}/review-2b.md)" in at(
+            "handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3"), "a replaced second reviewer finds its list"
+        os.remove(os.path.join(R, "review-2b.md"))
         os.rename(os.path.join(R, "answer-2.md"), os.path.join(R, "answer-2.md-kept"))
         assert os.path.join(R, "answer-2.md") in refused("handoff", R, "ROLE=reviewer", "ROUND=2", "FIX_BASE=a2", "FIX_HEAD=b3")
         os.rename(os.path.join(R, "answer-2.md-kept"), os.path.join(R, "answer-2.md"))

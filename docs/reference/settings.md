@@ -1,8 +1,8 @@
 # Settings
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 93cb8387a704.
+Commit: 2266ddea1d7c.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -16,6 +16,8 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 | `KISS_BIN` | `~/.local/bin` | `kiss-doctor` copies `cgcallers` into this folder. You put the folder on your PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:827), (confirmed: skills/kiss-doctor/scripts/doctor.py:569) |
 | `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:867) |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:435), (confirmed: skills/kiss-harness/scripts/metrics.py:73) |
+| `KISS_LAB` | `kiss-lab` in the temp folder | The folder that the agents of the benchmark work in. A run refuses one inside a git repo. Only `bench/bench.py` and `bench/judge.py` use it. | (confirmed: bench/bench.py:23) |
+| `KISS_BENCH_RESULTS` | `bench/results/` | Where the benchmark's raw results go. | (confirmed: bench/bench.py:22) |
 | `CODEX_HOME` | `~/.codex` | `kiss-doctor` reads the Codex `config.toml` from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:108) |
 | `XDG_CACHE_HOME` | `~/.cache` | `kiss-dream`'s guard keeps its backups in `<this folder>/kiss-dream`. | (confirmed: skills/kiss-dream/scripts/guard.py:26) |
 | `TMPDIR` | `/tmp` | The mod uses `${TMPDIR}/kiss-mini/<id>` for a task that has no repository. The skill text says the same. | (confirmed: mods/kiss-mini/register.tsx:44-45), (confirmed: skills/kiss-mini/references/handoff.md:6-7) |
@@ -29,34 +31,33 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 
 The harness controller drafts it from a template before the first run, and the owner fills the gaps (confirmed: skills/kiss-harness/templates/project.md:3-5). It lives in the project, not in KISS. [data.md](data.md) has its place among the files KISS writes.
 
-A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:85), (confirmed: skills/kiss-harness/scripts/prompt.py:93). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:83-87). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:44-45).
+A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:85), (confirmed: skills/kiss-harness/scripts/prompt.py:94). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:83-87). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:42-43).
 
-`prompt.py` warns once for each of six lines that is missing, and the last column says what no line means (confirmed: skills/kiss-harness/scripts/prompt.py:42-44).
+`prompt.py` warns once for each of five lines that is missing, and the last column says what no line means (confirmed: skills/kiss-harness/scripts/prompt.py:43-45).
 
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
-| `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:93-96) |
-| `Smoke check` | a command | only the `SMOKE` value of `prompt.py start` is the smoke check | `prompt.py` warns | (confirmed: skills/kiss-harness/scripts/prompt.py:42) |
-| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:219-220), (confirmed: skills/kiss-harness/scripts/prompt.py:43) |
+| `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:94-97) |
+| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:221-222), (confirmed: skills/kiss-harness/scripts/prompt.py:44) |
 | `After merge:` | `ask`, or `same go for tests and docs` | a later commit asks again | the close | (confirmed: skills/kiss-harness/references/close.md:78-81) |
-| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:155-157), (confirmed: skills/kiss-harness/scripts/prompt.py:43) |
+| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:155-157), (confirmed: skills/kiss-harness/scripts/prompt.py:44) |
 | `Shared test resources:` | free text; the words "one at a time" in the item hold the product checks while a solo reviewer runs | product checks are not held | `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:129-145) |
 
 These lines are read too, and no warning follows when they are missing.
 
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
-| `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:108-115), (confirmed: skills/kiss-harness/templates/project.md:24-26) |
+| `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:109-116), (confirmed: skills/kiss-harness/templates/project.md:23-25) |
 | `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:268-270) |
 | `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>` | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:189-207) |
-| `Models:` | a model for each role, and an effort | the strongest model at medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:28-29) |
+| `Models:` | a model for each role, and an effort | the reviewer gets the strongest model; the implementer gets the next one below it, or the strongest when a ticket is `risky`; medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:28-34) |
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |
-| `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:22), (confirmed: skills/kiss-harness/SKILL.md:46-47) |
+| `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:22), (confirmed: skills/kiss-harness/SKILL.md:44-45) |
 | `Build steps:` | which change needs which build | a side task finishes with no build step | the controller | (confirmed: skills/kiss-harness/references/side-tasks.md:20-21) |
-| `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:221-222 calls the trailer a routine fact of the file) |
+| `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:223-224 calls the trailer a routine fact of the file) |
 | `Rules a reviewer checks` section | one rule and its file per line | the reviewer has no project rules | the reviewer | (confirmed: skills/kiss-harness/templates/reviewer.md:15) |
 
-The other lines of the template (the test commands, "Start the product for a reviewer", "Traps") are text for the implementer and the reviewer. No script parses them (confirmed: skills/kiss-harness/templates/implementer.md:5). Their no-line meaning is not set by a script (not confirmed: no code or skill text states it).
+The other lines of the template (the test commands, "Start the product for a reviewer", "Traps") are text for the implementer and the reviewer. No script parses them (confirmed: skills/kiss-harness/templates/implementer.md:3). Their no-line meaning is not set by a script (not confirmed: no code or skill text states it).
 
 ## Fixed limits
 
@@ -64,13 +65,15 @@ Each limit is a constant. To change one, edit the file.
 
 | Limit | Value | Constant, file | Mark |
 |---|---|---|---|
-| Run budget, per ticket | 10 minutes for each unit of ticket weight (weight defaults to 1) | `PER_TICKET_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:46), (confirmed: skills/kiss-harness/scripts/prompt.py:90) |
-| Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:46) |
-| Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:96) |
-| Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:86-88) |
+| Run budget, per ticket | 10 minutes for each unit of ticket weight (weight defaults to 1) | `PER_TICKET_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:47), (confirmed: skills/kiss-harness/scripts/prompt.py:91) |
+| Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:47) |
+| Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:97) |
+| Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:87-89) |
 | Context bound of a subagent | 350,000 tokens; from 90 percent the controller hands the work to a new agent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:69), (confirmed: skills/kiss-harness/scripts/metrics.py:620-621) |
 | Tickets in one implementer turn | 3; 2 when the run has more than 8 tickets | `BATCH`, `LONG_BATCH`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:33-34), (confirmed: skills/kiss-harness/scripts/tickets.py:154) |
 | Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:31), (confirmed: skills/kiss-harness/scripts/proof.py:230) |
+| One test of `run_tests.py` | 600 seconds; past it the test is ended and counts as failed | `LIMIT`, `run_tests.py` | (confirmed: tools/run_tests.py:13) |
+| One run of the benchmark | 45 minutes and 12 dollars; four runs at the same time | `LIMIT`, `BUDGET`, `POOL`, `bench.py` | (confirmed: bench/bench.py:26) |
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:63) |
 | Language-server pass | 120 seconds | `LSP_LIMIT`, `cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:48) |
 | `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |

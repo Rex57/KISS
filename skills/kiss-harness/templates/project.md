@@ -10,7 +10,6 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
 - One test file: `<command>`. One group: `<command>`.
 - Tests `codegraph affected` cannot see: a script's own `--selftest`, tests that load the code without an import (a
   mod's tests), and the command for each.
-- Smoke check (one fast end-to-end test, run before any new work): `<command>`.
 - The full check (the controller runs it at the close, at the head that merges): `<command>`.
 - Full check time: <n> minutes (how long the full check runs; the run's time budget adds it three times: the close and two fix rounds).
 - Remote proof: `<command>` (optional: the full check of one commit on CI; the harness's `references/remote-proof.md` says
@@ -25,7 +24,8 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   git removes after) or `clone (<why>)` (a project whose tests change git state in their own tree: they commit, switch
   a branch or set the config). With no line: `worktree`.
 - Models: implementer <model>, reviewer <model>, effort <level> (optional; with no line, the rule in the harness's
-  `references/agents.md` holds).
+  `references/agents.md` holds: the implementer's model follows the risky tickets). The final review of a run with a
+  risky ticket has two reviewers, with this line or without.
 - Build steps: which change needs which build, and what goes in the same commit (for example: a change under
   `web/` ends with `npm run build`, and the built files go in the same commit).
 - Commit trailer: the exact lines each commit message ends with, or "none".
