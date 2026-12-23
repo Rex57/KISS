@@ -190,6 +190,9 @@ flowchart LR
     product --> docs["<b>kiss-docs</b><br/><b>kiss-housekeeping</b><br/>keep the docs true"]
     product --> code["<b>kiss-code-clean</b><br/>finds code to clean up"]
     product --> memory["<b>kiss-dream</b><br/>tidies the memory"]
+    code ~~~ r1[" "] ~~~ r2[" "]
+    classDef empty fill:none,stroke:none
+    class r1,r2 empty
 ```
 
 Figure: the size of your idea picks the skill that builds it; the other skills keep the product, its docs and the agent's memory
@@ -202,14 +205,17 @@ in order. `kiss-doctor` checks your computer before the first run.
 flowchart LR
     task(["Your<br/>task"]) --> grill["<b>Grill</b><br/>questions<br/>to you"]
     grill --> tickets["<b>Spec and<br/>tickets</b>"]
-    tickets --> go{{"Your<br/>yes"}}
+    tickets --> go["<b>Your<br/>yes</b>"]
     go --> build["<b>Build</b><br/>1 or 2<br/>implementers"]
     build --> review["<b>Review</b><br/>in the running<br/>product"]
     review -- "faults" --> fix["<b>Fix</b>"]
     fix --> review
     review -- "clean" --> check["<b>Full<br/>check</b>"]
-    check --> yes{{"Your<br/>yes"}}
+    check --> yes["<b>Your<br/>yes</b>"]
     yes --> merged(["<b>Merge</b>"])
+    merged ~~~ r1[" "] ~~~ r2[" "] ~~~ r3[" "]
+    classDef empty fill:none,stroke:none
+    class r1,r2,r3 empty
     classDef gate fill:#E3202A,stroke:#E3202A,color:#ffffff
     class go,yes gate
 ```
@@ -235,9 +241,12 @@ flowchart LR
     map --> decide["<b>One decision<br/>at a time</b><br/>grill, research<br/>or prototype"]
     decide -- "more open" --> map
     decide -- "all closed" --> doc["<b>System<br/>design</b>"]
-    doc --> go{{"Your<br/>yes"}}
+    doc --> go["<b>Your<br/>yes</b>"]
     go --> plan["<b>Run plan</b>"]
     plan --> runs["<b>kiss-harness</b><br/>run 1, run 2,<br/>run 3 ..."]
+    runs ~~~ r1[" "] ~~~ r2[" "] ~~~ r3[" "]
+    classDef empty fill:none,stroke:none
+    class r1,r2,r3 empty
     classDef gate fill:#E3202A,stroke:#E3202A,color:#ffffff
     class go gate
 ```
