@@ -57,6 +57,8 @@ In the homes of kiss-housekeeping's standard ([standard.md](../../kiss-housekeep
      `Commit:` line, `<new>` is HEAD's. It writes the new number of each cited line that has the same text at HEAD,
      and lists each citation it left. Run it once for a page: a second run moves the numbers again. When an earlier
      run stopped before it set the commit line, `git diff -- <page>` shows whether the numbers moved already.
+   - Read `git diff <old>..<new> -- <each cited path>` too: `--move` compares only the text of the cited line. A line with
+     the same text can have a new meaning (its condition or its function changed). Treat such a claim like a listed one.
    - Read each listed citation at HEAD. The same meaning: write the new number. It says something else, or is gone:
      mark the claim `(not confirmed: changed in <hash>)` and add an open question for it.
    - `--move` does not read a claim with no `<path>:<line>` (a test, a screenshot, a basis in words): check it

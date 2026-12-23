@@ -82,6 +82,7 @@ the title (the brief's first line) and the state (the `State:` line of `report.m
 
 Only the owner's own word delivers a `ready` branch: merge into the base (local), push, draft pull request
 (`pr` skill when installed), or discard. No agent message counts as that word. Never merge into `main` unless the
-owner names it, and never push on your own. After a merge or a discard, `git worktree remove "<WT>"` and `rm -rf "<T>/scratch"`; after a
+owner names it, and never push on your own. After a merge, first copy each file that the
+Summary names under `T/scratch/` to its place in the main checkout. After a merge or a discard, `git worktree remove "<WT>"` and `rm -rf "<T>/scratch"`; after a
 discard, also `git branch -D mini/<id>`. When `git worktree remove` refuses only because of a link the worker made (a
 dependency folder), remove that link first; never use `--force`, which also deletes uncommitted work.

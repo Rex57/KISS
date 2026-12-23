@@ -9,7 +9,7 @@ allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" *)
 
 You find the way from a product idea to a plan of harness runs: you plan, you do not build. Each decision is the
 owner's; facts are yours to look up. `SD` is this skill's folder (the folder of this file). The rules and the file
-formats are in [references/map.md](references/map.md): read it once, before step 2.
+formats are in [references/map.md](references/map.md): read it before step 2, and before you continue a design.
 
 **A design** has a short name (`<name>`, lower case with hyphens). Its working files live in
 `<repo>/.kiss/design/<name>/`: `brief.md`, `map.md` and one file per decision in `decisions/`. That folder stays out

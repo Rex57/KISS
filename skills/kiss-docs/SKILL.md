@@ -76,9 +76,9 @@ Write the brief at its home by [templates/brief.md](templates/brief.md). When a 
 
 When the change is merged:
 
-1. Check the living FSD again by [back-fill.md](references/back-fill.md) step 4: `cite.py --move`, the citations it
-   lists, the commit line and `Reviewed:` (a fold checks each claim of the page against the code). Do this before
-   you add a line: `--move` would also change the numbers of the new lines.
+1. Check the living FSD again by [back-fill.md](references/back-fill.md) step 4: `cite.py --move`, the diff of
+   the cited files, the citations it lists, the commit line and `Reviewed:` (a fold checks each claim of the page
+   against the code). Do this before you add a line: `--move` would also change the numbers of the new lines.
 2. Put each change of the record into the living FSD (its sections, REQ and KEEP lines and figures). Each line you
    add cites HEAD. Remove the `(planned: <name>)` marks: those REQ lines are built now.
 3. Set the record's status to built, and change no other page.

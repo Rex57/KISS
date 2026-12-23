@@ -98,7 +98,8 @@ With the mod, the receiver can also get:
    - A run of code with your change taken out, or with a fault put in, never reaches a shared container, database or server:
      put a fake of that command (`docker`, `psql`, `ssh`) first on its `PATH`.
    - A file for the main checkout's git-ignored folder (such as `.kiss/`) goes under `T/scratch/`, with paths that name the
-     main checkout: the merge removes the worktree and what git ignores in it. Name it in the Summary: the receiver copies it.
+     main checkout: the merge removes the worktree and what git ignores in it. Name it in the Summary: the receiver
+     copies it before `T/scratch/` goes (the mod removes T 7 days after the task ends).
    - A docs page keeps its `Reviewed` date: only the docs Upkeep sets it.
    - A question task runs in the owner's own working tree. It changes no file outside T and no git state, and
      a question runs only these git commands: status, log, diff, show, rev-parse, rev-list, ls-files, cat-file, blame, grep, merge-base, describe
