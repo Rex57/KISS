@@ -85,6 +85,7 @@
     10. The last line to the owner: start the next run in a new session (`R/` holds the run's state), or in this
        session when the owner asks for it.
     11. **A follow-up** the owner orders after the merge, in the same run: make W and its branch again at the same path
-       from main (step 3), with main's sha as BASE. Its fix rounds go on from the run's numbers, a new budget goes in with
+       from main (step 3), with main's sha as BASE. After two implementers, first `tickets.py plan R --one`: W2 and its
+       branch are gone. Its fix rounds go on from the run's numbers, a new budget goes in with
        `prompt.py budget`, and 10.1 to 10.10 run again (a new full check, a metrics line that replaces the run's, a new
        merge gate and merge).
