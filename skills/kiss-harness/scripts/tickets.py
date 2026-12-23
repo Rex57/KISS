@@ -143,16 +143,16 @@ def needs(rows):
     before it that names the same one, a folder that holds it or a file in it. Paths are compared as written."""
     out, last = {r["id"]: set(r.get("depends_on") or []) for r in rows}, {}
 
-    def after(a, b, seen=()):
-        """a is built after b, directly or through others."""
-        return any(n == b or n not in seen and after(n, b, (*seen, n)) for n in out.get(a, ()))
+    def after(a, b, seen):
+        """a is built after b, directly or through others. seen: one set for one search, so each ticket is visited once."""
+        return any(n == b or n not in seen and not seen.add(n) and after(n, b, seen) for n in out.get(a, ()))
 
     for r in rows:
         files = {os.path.normpath(f) for f in r.get("files") or []}
         for f in sorted(files):
             for e, tid in last.items():
                 # a file link against a need the other way round would make both wait for ever
-                if ((f + os.sep).startswith(e + os.sep) or (e + os.sep).startswith(f + os.sep)) and not after(tid, r["id"]):
+                if ((f + os.sep).startswith(e + os.sep) or (e + os.sep).startswith(f + os.sep)) and not after(tid, r["id"], set()):
                     out[r["id"]].add(tid)
         last.update(dict.fromkeys(files, r["id"]))
     return out
@@ -373,12 +373,13 @@ def continue_text(rows, elapsed=None, budget=None, review=(), lane=None, there=l
     left = open_tickets(rows)
     done = {r["id"] for r in rows if r["passes"]}
     # with two lanes a shared file is a need as good as depends_on: the plan and the lane order count it
-    links = rows if lane is None else [dict(r, depends_on=sorted(needs(rows)[r["id"]])) for r in rows]
+    after = None if lane is None else needs(rows)
+    links = rows if lane is None else [dict(r, depends_on=sorted(after[r["id"]])) for r in rows]
     wait = set().union(*(waits_for(links, r) for r in reviews)) if reviews else set()
     mine = [r for r in left if lane is None or r["id"] in lane]
     go = [r for r in mine if r["id"] not in wait and r["id"] not in reviews]
     if lane is not None:
-        after, ready, have, todo = needs(rows), [], set(), list(go)
+        ready, have, todo = [], set(), list(go)
         while True:   # in file order, but a ticket comes after one of this message that it needs
             r = next((r for r in todo
                       if all(n in have or n in done and (n in lane or there(n)) for n in after[r["id"]])), None)
@@ -857,6 +858,22 @@ def selftest():
     near += [row("T-20", "T-12", weight=2)] + [row(f"U-{n}") for n in range(10)]                        # then 2; 10 free
     line = plan_text(near, plan(near)).splitlines()[0]
     assert line == "plan: 1 implementer (a second one saves 19% of the build, under 20%)", line     # 10 of 51 is 19.6%
+    # 40 tickets that all name one file and each need all before them: a search for a circle visits each ticket once
+    full = [row(f"T-{n}", *(f"T-{m}" for m in range(n)), files=["a.py"]) for n in range(40)]
+    calls = {"needs": 0, "after": 0}
+
+    def count(frame, event, _):
+        name = frame.f_code.co_name
+        if event == "call" and name in calls:
+            calls[name] += 1
+            assert calls["after"] <= 40 * 40, "the search walks every path"
+
+    sys.setprofile(count)
+    try:
+        said = continue_text(full, lane=[r["id"] for r in full])
+    finally:
+        sys.setprofile(None)
+    assert calls["needs"] == 1 and said.startswith("continue: open tickets T-0 (t-0), "), (calls, said)
     print("tickets selftest ok")
 
 
