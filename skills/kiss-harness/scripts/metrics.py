@@ -18,8 +18,8 @@
                                        `subagents <n>` from the transcripts and `minutes <used> of <budget> (owner
                                        wait <n> left out)` from R/run.json's START, WAITS and PRE_WAITS (prompt.py); a typed
                                        value of either is replaced, with a note on stderr
-  python3 -I metrics.py --last <transcript>   the text of a subagent transcript's last assistant message that holds
-                                       text (the output file a background Agent call names): redirect it into a file
+  python3 -I metrics.py --last <transcript>   a subagent's whole last report, up to its json block (the output file a
+                                       background Agent call names): redirect it into a file; an unfinished or cut one is refused
   python3 -I metrics.py --selftest
 
 Transcripts: under CLAUDE_CONFIG_DIR (default ~/.claude), projects/*/<session>/subagents/**/agent-<id>.jsonl, each
@@ -742,9 +742,9 @@ def feedback():
 
 
 def last(path):
-    """`--last`: the text of the transcript's last assistant message that holds text, its text blocks in order.
-    Claude Code writes each block of a message on its own line, under one message id."""
-    texts, error = {}, False                      # message id -> its text blocks, in file order
+    """`--last`: a subagent's whole last report: each text after its last tool call and the last message it got, in file
+    order (a report can be split over messages). An unfinished or cut one is refused, and nothing is printed."""
+    texts, error = [], False
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
@@ -752,20 +752,31 @@ def last(path):
                     row = json.loads(line)
                 except ValueError:                # a line still being written
                     continue
-                m = row.get("message") if isinstance(row, dict) and row.get("type") == "assistant" else None
-                if m is not None:
-                    error = row.get("isApiErrorMessage") is True
-                content = m.get("content") if isinstance(m, dict) else None
+                m = row.get("message") if isinstance(row, dict) and row.get("type") in ("assistant", "user") else None
+                if not isinstance(m, dict):
+                    continue
+                error = row.get("isApiErrorMessage") is True
+                if row["type"] == "user":         # a tool result or a new message: the text before it does not answer it
+                    texts = []
+                    continue
+                content = m.get("content")
                 for b in content if isinstance(content, list) else []:
-                    if isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).strip():
-                        texts.setdefault(m.get("id"), []).append(b["text"])
+                    if isinstance(b, dict) and b.get("type") == "tool_use":
+                        texts = []
+                    elif isinstance(b, dict) and b.get("type") == "text" and str(b.get("text", "")).strip():
+                        texts.append(b["text"])
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(f"metrics.py --last: cannot read {path} ({type(e).__name__})")
     if error:                                     # an earlier text would be a partial report: none is printed
         sys.exit(f"metrics.py --last: the last assistant message is an API error: {path}")
     if not texts:
-        sys.exit(f"metrics.py --last: no assistant text in {path}")
-    return "\n\n".join(list(texts.values())[-1])
+        sys.exit(f"metrics.py --last: no finished report, the agent still works or was stopped: {path}")
+    text = "\n\n".join(texts)
+    try:                                          # each report ends with a json block: a cut one has none, or a broken one
+        json.loads(re.findall(r"```json\s*\n(.*?)\n\s*```", text, re.S)[-1])
+    except (IndexError, ValueError):
+        sys.exit(f"metrics.py --last: the last message has no whole json block, so it is no whole report: {path}")
+    return text
 
 
 def whole(path, text):
@@ -1293,13 +1304,22 @@ def selftest():
         def last_of(rows, at=path):
             put(path, rows)
             return subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--last", at], capture_output=True, text=True)
-        rows = [user("go"), block("msg_1", text("EARLY")), block("msg_2", {"type": "thinking", "thinking": "hm"}),
-                block("msg_2", text("FIRST PART")), block("msg_2", text("SECOND PART")),
-                {"type": "api-request-blob", "agentId": "a1", "message": {"role": "assistant", "content": [text("BLOB")]}}]
-        for case in (rows, rows + [block("msg_3", call), {"type": "user", "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "toolu_1", "content": "x"}]}}]):   # a last line with only a tool call
+        result = {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": "x"}]}}
+        end = 'SECOND PART\n\n```json\n{"findings": []}\n```'
+        blob = {"type": "api-request-blob", "agentId": "a1", "message": {"role": "assistant", "content": [text("BLOB")]}}
+        head = [user("go"), block("msg_1", text("EARLY")), block("msg_1", call), result,
+                block("msg_2", {"type": "thinking", "thinking": "hm"}), block("msg_2", text("FIRST PART"))]
+        rows = head + [block("msg_2", text(end)), blob]
+        for case in (rows, head + [block("msg_3", text(end))]):               # one message; a report split over two
             p = last_of(case)
-            assert p.returncode == 0 and p.stdout == "FIRST PART\n\nSECOND PART\n", (p.stdout, p.stderr)
+            assert p.returncode == 0 and p.stdout == f"FIRST PART\n\n{end}\n", (p.stdout, p.stderr)
+        for more in ([block("msg_3", call)], [block("msg_3", call), result], [user("the next round")]):
+            p = last_of(rows + more)                                          # it works on, or has a message to answer
+            assert p.returncode != 0 and p.stdout == "" and "no finished report" in p.stderr, (more, p.stdout, p.stderr)
+        for cut in ([], [block("msg_2", text('```json\n{"findings": ['))], [block("msg_2", text("```json\n{'a'}\n```"))]):
+            p = last_of(head + cut)                                           # no block, an open one, no JSON in it
+            assert p.returncode != 0 and p.stdout == "" and "no whole json block" in p.stderr, (cut, p.stdout, p.stderr)
         api_error = dict(block("0a1b2c3d-made-up", text("API Error: a made-up error text")), error="made_up_error", isApiErrorMessage=True,
                          apiErrorStatus=400, apiErrorType="invalid_request_error")      # the keys of a real API error line
         api_error["message"]["model"] = "<synthetic>"
