@@ -1,6 +1,6 @@
 # The map of the KISS docs
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
 Start here. This page holds no facts: it leads you to the page that does.
 

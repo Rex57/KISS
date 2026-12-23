@@ -1,8 +1,8 @@
 # How to release KISS
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 93cb8387a704.
+Commit: 2266ddea1d7c.
 
 For the owner, and for an agent that works for the owner. A step with no mark is the owner's rule: no file of the
 repo states it. Each push, tag and release needs the owner's yes. (confirmed: .claude/skills/kiss-check-update/SKILL.md:45)
@@ -69,7 +69,7 @@ what was not.
 
 Users update with `claude plugin marketplace update kiss` and `claude plugin update kiss@kiss`, and start a new
 session. Then they run `kiss-doctor setup`, because a new version can call a new tool.
-(confirmed: README.md:243)
+(confirmed: README.md:281)
 
 To keep KISS in step with the projects it uses, run the repo's own skill `kiss-check-update`.
 (confirmed: .claude/skills/kiss-check-update/SKILL.md:15)

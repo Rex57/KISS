@@ -1,8 +1,8 @@
 # Who owns what
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 93cb8387a704.
+Commit: 2266ddea1d7c.
 
 The owner accepted this page on 2026-12-21. The repo has no CODEOWNERS file.
 
@@ -11,6 +11,6 @@ The owner accepted this page on 2026-12-21. The repo has no CODEOWNERS file.
 | Everything in this repo: skills, scripts, the mod, the docs | Nanami (Rex57) | (inferred: NOTICE:1-5 names the author, and all commits have this author) |
 | Releases, tags and pushes | Nanami (Rex57) | (inferred: .claude/skills/kiss-check-update/SKILL.md:43-46 waits for the owner) |
 | Rules adapted from Matt Pocock's skills | Nanami (Rex57); the license and the credit are Matt Pocock's | (inferred: THIRD_PARTY_NOTICES.md:1-13) |
-| Outside tools: CodeGraph, ponytail, Matt Pocock's skills, kami, diagram-design | Their own projects; KISS only calls them | (inferred: README.md:111-127) |
+| Outside tools: CodeGraph, ponytail, Matt Pocock's skills, kami, diagram-design | Their own projects; KISS only calls them | (inferred: README.md:149-165) |
 
 Report a problem as an issue on the [KISS repo](https://github.com/Rex57/KISS/issues).

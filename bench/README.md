@@ -1,6 +1,6 @@
 # The KISS benchmark
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-22
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
 It answers one question with numbers: does a new model, or a change of KISS, make the work better, faster or cheaper?
 The results are in [report/result.md](report/result.md). The skill `/kiss-benchmark`, for work in this repo, runs the steps.

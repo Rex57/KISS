@@ -18,7 +18,7 @@ python3 -I tools/check_docs.py .                         # the docs gate
 python3 -I tools/leak_scan.py                            # the leak scan of the new commits, before each push
 ```
 
-All tests in one loop, the type check and what each test covers:
+The type check, and what each test covers:
 [docs/operations/run-the-tests.md](docs/operations/run-the-tests.md).
 
 ## Rules

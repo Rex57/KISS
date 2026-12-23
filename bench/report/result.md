@@ -1,6 +1,6 @@
 # Benchmark results
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-22
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
 Averages for each form of KISS and each model, newest first. The commands write this page, with names and numbers only.
 How the benchmark works and what the numbers do not say: [the benchmark](../README.md). Cost is at API prices.

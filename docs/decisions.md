@@ -1,6 +1,6 @@
 # The decision log
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
 Commit: 0b0c4b0c964c.
 
@@ -14,6 +14,34 @@ evidence is marked inferred.
 - "The history gives no reason" and "shows no other option" are gaps for the owner to fill.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
+
+## DEC-39 (2026-12-22): The benchmark is public, and its raw results are not
+
+- **Decided:** `bench/` holds the tasks, their hidden checks, the scripts and the averages in `report/result.md`. The logs and diffs stay in `bench/results/`, which git ignores. `publish` writes names and numbers only, and it refuses a path, a private word, and a repo with no list of private words.
+- **Why:** Another computer can repeat a test, and a user can see what a change gave. A log holds paths and text of the owner's device.
+- **Rejected:** The benchmark in the owner's ignored folder: it would stay on one computer.
+- **Evidence:** the owner's answers of 2026-12-22; commit bbb08ac, not released yet.
+
+## DEC-38 (2026-12-22): One command runs every test at the same time
+
+- **Decided:** `tools/run_tests.py` starts all tests together, or only those of the files it gets. `proof.py` runs the parts of its selftest at the same time, and the mod's tests are in four files.
+- **Why:** The tests took 125 seconds, and an agent waits for them many times in a run. They take 23 now.
+- **Rejected:** A test runner from a package: the scripts use the standard library only.
+- **Evidence:** the owner's answers of 2026-12-22; commits 87fa005, 132cecd, eb986fd and 0cb19a1, not released yet.
+
+## DEC-37 (2026-12-22): The risk of the tickets picks the model
+
+- **Decided:** The next model below the strongest builds a run with no risky ticket. The strongest one builds a run that has one, and two reviewers on two models read that run at its end. A `Models:` line in the facts file still wins.
+- **Why:** In the benchmark the smaller model passed the same ticket checks for less than half of the cost, with 3 points fewer edge cases. As reviewers the two models each found 2 or 3 of 4 known faults, and not the same ones.
+- **Rejected:** The strongest model for every run, and more effort for the smaller one: it cost more than twice as much with no better result.
+- **Evidence:** the owner's answers of 2026-12-22; bench/report/result.md, m2 and m3; commit cc3f55f, not released yet.
+
+## DEC-36 (2026-12-22): The implementer gets a goal and limits, not steps
+
+- **Decided:** The implementer's prompt is about a third of its old length. The smallest change, a test per acceptance line that fails once without the change, and the caller check stay. The brief, the CodeGraph steps, the `tdd` skill, the smoke check and the mutants are out; the controller runs the caller check.
+- **Why:** With the same model and the same checks passed, a ticket took 48% less time and 17% less cost.
+- **Rejected:** No KISS prompt at all: the plain request wrote more product code, 102 lines against 71.
+- **Evidence:** the owner's answers of 2026-12-22; bench/report/result.md, m3 and m4; commit 3cfc010, not released yet.
 
 ## DEC-35 (2026-12-21): The leak scan and the version check are scripts
 
