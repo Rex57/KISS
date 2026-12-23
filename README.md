@@ -2,7 +2,7 @@
 
 # KISS: Keep It Simple Stupid Workflow harness
 
-> Status: current · Owner: Rex57 · Reviewed: 2026-12-21
+> Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
 All the docs: [the map](docs/README.md).
 
@@ -102,9 +102,9 @@ The ideas come from people who build and study coding agents, and the benchmark 
 
 **What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The better edge
 cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3 runs used 3.1.1, and three
-used 3.1.0, which has the same implementer prompt. Against a plain request to the same model, KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS
-adds to a plain request is the rest of the run: your decisions, a review in the running product, the fix rounds and your
-merge. All results, also the ones where KISS loses: [bench/report/result.md](bench/report/result.md).
+used 3.1.0, which has the same implementer prompt. Against a plain request to the same model, KISS 4 writes 30% less
+product code; cost and edge cases show no clear difference. What KISS adds to a plain request is the rest of the run:
+your decisions, a review in the running product, the fix rounds and your merge. All results, also the ones where KISS loses: [bench/report/result.md](bench/report/result.md).
 
 ## What is inside
 
