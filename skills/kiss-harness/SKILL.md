@@ -8,7 +8,7 @@ allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" *)
 
 You are the **controller**: the main session. You settle the decisions and write the spec and the tickets with the
 owner, start one implementer subagent (two when the plan has two lanes), have one reviewer subagent use the running
-product, sort the findings, and send each fix back to the implementer that built it. You never write product code
+product (with two implementers: one for each, then one for the whole), sort the findings, and send each fix back to the implementer that built it. You never write product code
 yourself.
 
 `HB` is this skill's folder (the folder of this file). Run its scripts as `python3 -I "$HB/scripts/<name>.py"`.
@@ -165,6 +165,18 @@ the "Without it" column says.
    - **Two reviewers:** the final review of a run with a `risky` ticket starts two with that same prompt, at the same
      time, on the models of the Models rule (with only one model, one reviewer). The second one's last message goes to
      `R/review-<n>b.md`.
+   - **With two implementers,** each one's work gets a review of its own as soon as it has no open ticket (and no risky
+     review open), while the other may still build: step 7 to 9 on its commits, `prompt.py reviewer R LANE=N
+     HEAD=<the head of N's worktree>` → a new subagent, with `l<N>` in place of n in each file name and as `ROUND`
+     (`review-l1.md`, `sort-l1.json`, `fix-l1.md`, `answer-l1.md`; its second round `l1-2`). That `ROUND` sends the fix
+     list to implementer N. Its recheck goes to the same reviewer, and its two fix rounds are outside the run's 3. After
+     a fix of implementer 2, `merge R 1`.
+   - **The final review** of such a run starts when both are built and `merge R 1` has run: `prompt.py reviewer R
+     HEAD=<W's head>` → a new subagent. Its fix rounds go to implementer 1, with the round numbers of step 7. It may
+     start while a lane's fix round still runs: then, after that round's stop, `merge R 1` and send the final reviewer a
+     recheck with FIX_BASE = the head it read and FIX_HEAD = the new one, also when it had no finding of its own (add the
+     lane's fixes to its answer file). Each lane finding stays in that lane's files until its own recheck; a final finding
+     that an open lane fix list already holds is the same fault: name it there, and send it once. The close waits for both.
    - **Flake check:** when the run's test diff adds a time value (a timeout, a sleep, a wall-clock bound), start the facts
      file's `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2
      times the slowest time seen of the event it bounds (the test records that time; never a whole-test time), is a fix

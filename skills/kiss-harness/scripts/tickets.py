@@ -333,18 +333,17 @@ def merge(run, n):
     if git("merge-base", "--is-ancestor", other, "HEAD", ok=(0, 1)).returncode == 0:
         print(f"nothing new in {other}")
         return 0
-    if git("merge-base", "--is-ancestor", "HEAD", other, ok=(0, 1)).returncode == 0:
-        new = other
-    else:
-        tree = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", other, ok=(0, 1))
-        if tree.returncode == 1:
-            files = ", ".join(tree.stdout.split("\n\n")[0].splitlines()[1:])
-            print(f"Merge conflict: the other implementer's branch {other} does not merge into your branch {br}: {files}. Your "
-                  f"worktree is unchanged. First job of this turn: in {w} run `git merge {other}`, resolve these files so that "
-                  "the work of both holds, commit the merge with the trailer lines, and run the tests of the files you "
-                  "resolved. Then go on.")
-            return 3
-        new = git("commit-tree", tree.stdout.split()[0], "-p", "HEAD", "-p", other, "-m", f"Merge {other} into {br}").stdout.strip()
+    # always a merge commit, also where a fast-forward would do: then `log --first-parent --no-merges` of a branch is
+    # that implementer's own commits, which is what its review reads
+    tree = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", other, ok=(0, 1))
+    if tree.returncode == 1:
+        files = ", ".join(tree.stdout.split("\n\n")[0].splitlines()[1:])
+        print(f"Merge conflict: the other implementer's branch {other} does not merge into your branch {br}: {files}. Your "
+              f"worktree is unchanged. First job of this turn: in {w} run `git merge {other}`, resolve these files so that "
+              "the work of both holds, commit the merge with the trailer lines, and run the tests of the files you "
+              "resolved. Then go on.")
+        return 3
+    new = git("commit-tree", tree.stdout.split()[0], "-p", "HEAD", "-p", other, "-m", f"Merge {other} into {br}").stdout.strip()
     git("merge", "-q", "--ff-only", new)
     print(f"merged {other} into {br}")
     return 0

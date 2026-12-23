@@ -23,7 +23,9 @@
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
 project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional), and for a plan with two
 implementers W2 and BR2 (the second one's worktree and branch). LANE=1 or LANE=2 on implementer, fix and handoff names
-the implementer: implementer then also prints its first `tickets.py continue` line. A step takes only the values that change per call: HEAD, ROUND,
+the implementer: implementer then also prints its first `tickets.py continue` line. `reviewer R LANE=n HEAD=..` reviews
+that implementer's own commits, and with no LANE the merged whole. A ROUND of the form l<n> (l1, l2-2) is the lane's: it
+names the lane's files and implies LANE=n. A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings; with a
 second reviewer, review-<ROUND>b.md too, both in one sort), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
@@ -38,7 +40,7 @@ needs that neither run.json nor the call gives is an error that names it. A dama
 names it and leaves it as it is. Every call prints a line on stderr when
 a KISS version folder beside the running one holds a higher version (in its manifest).
 """
-import json, os, re, string, sys, time
+import glob, json, os, re, string, subprocess, sys, time
 
 HB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(HB))   # the plugin; in a plugin cache, its version folder
@@ -147,6 +149,7 @@ def fill(step, keys, text=None):
     keys = dict(keys)
     keys.setdefault("HB", HB)
     keys.setdefault("LANE", "")
+    keys.setdefault("SCOPE", "")
     e, b = keys.pop("ELAPSED", None), keys.pop("BUDGET", None)
     if e is not None and b is None and "R" in keys:
         b = budget(keys["R"])
@@ -308,6 +311,58 @@ def lane_keys(step, R, keys):
                     "never by rewriting the file. Between your turns the controller merges its finished commits into your branch.")
 
 
+def review_scope(R, run, call, keys):
+    """SCOPE, the sentences of a review in a run with two implementers, and its folders; "" with one implementer and for a
+    risky ticket's own review (BASE in the call)."""
+    n = keys.pop("LANE", None)
+    tickets = tickets_module()
+    lanes = tickets.lanes_of(R)
+    if len(lanes or []) != 2:
+        if n:
+            sys.exit(f"reviewer: LANE={n}: {os.path.join(R, 'lanes.json')} plans {len(lanes or [1])} implementer(s)")
+        return
+    if "BASE" in call:
+        return
+    missing = [k for k in ("W2", "BR2", "HEAD") if k not in keys]
+    if missing:
+        sys.exit(f"reviewer: missing {', '.join(missing)}")
+
+    def own(w, head, *form):
+        """One implementer's own commits: the merges of the other one's work are not on its first-parent line."""
+        args = ["git", "-C", w, "log", "--first-parent", "--no-merges", "--reverse", *form, f"{keys['BASE']}..{head}"]
+        p = subprocess.run(args, capture_output=True, text=True)
+        if p.returncode:
+            sys.exit(f"reviewer: cannot read the commits ({p.stderr.strip()})")
+        return p.stdout.split("\n")
+
+    rows = tickets.load(R)
+    if n:
+        if n not in ("1", "2"):
+            sys.exit(f"reviewer: LANE={n}: 1 or 2")
+        if n == "2":
+            keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
+        keys["SCR"] = os.path.join(keys.get("SCR", ""), f"review-l{n}", "")
+        commits = ", ".join(x for x in own(keys["W"], keys["HEAD"], "--format=%h") if x)
+        keys["SCOPE"] = (f" This is the review of implementer {n} of 2. Review only its tickets, {', '.join(lanes[int(n) - 1])}, "
+                         f"and only its own commits: {commits} (`git show` each one). The other commits of that range are the "
+                         "other implementer's and have their own review. An acceptance line that needs a ticket of the other "
+                         "one is the final review's: name it in cannot_check.")
+        return
+    one, two = (set(x for x in own(keys["W"], head, "--name-only", "--format=") if x) for head in (keys["HEAD"], keys["BR2"]))
+    both = ", ".join(sorted(one & two)) or "none"
+    lane_of = {t: i for i, ids in enumerate(lanes) for t in ids}
+    cross = ", ".join(f"{t} needs {d}" for t, ds in tickets.needs(rows).items() for d in sorted(ds)
+                      if lane_of.get(t) != lane_of.get(d)) or "none"
+    fixes = ", ".join(sorted(glob.glob(os.path.join(glob.escape(R), "fix-l*.md")))) or "none yet"
+    check = ("A ticket of this run is risky: check every acceptance line in the product again." if any(r.get("risky") for r in rows)
+             else "In the product check only these, and write `not checked` for the other tickets: what both implementers "
+                  "touched, the acceptance lines that need both, and each fix of the two reviews. This replaces the line "
+                  "below that checks each ticket's acceptance.")
+    keys["SCOPE"] = (f" This is the final review of a run with two implementers, at the merged head {keys['HEAD']}; each one's "
+                     f"tickets had a review of their own. Read the whole diff. Files that both changed: {both}. Tickets that "
+                     f"need one of the other implementer: {cross}. Fix lists of the two reviews: {fixes}. {check}")
+
+
 def tickets_module():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import tickets   # here, not at the top: tickets.py imports this file
@@ -372,11 +427,18 @@ def prompt(step, R, call, now=time.time):
     run = read_run(R)
     if run is None:
         sys.exit(f"no {os.path.join(R, 'run.json')}: run `prompt.py start {R} KEY=VALUE ...` first")
+    lane_round = re.fullmatch(r"l([12])(?:-\d+)?", call.get("ROUND", ""))     # the files of a lane's review: l1, l2-2
+    if lane_round:
+        if call.get("LANE", lane_round.group(1)) != lane_round.group(1):
+            sys.exit(f"{step}: ROUND={call['ROUND']} is implementer {lane_round.group(1)}'s, not LANE={call['LANE']}")
+        call = dict(call, LANE=lane_round.group(1))
     keys = dict(run, **call, R=R)
     if "ELAPSED" not in call and "START" in keys:           # D4: no ELAPSED typed by hand
         keys["ELAPSED"] = elapsed(keys, now)
     if step in ("implementer", "fix", "handoff") and keys.get("ROLE", "implementer") == "implementer":
         lane_keys(step, R, keys)
+    if step == "reviewer":
+        review_scope(R, run, call, keys)
     if step == "handoff":
         return handoff(R, keys, call, now)
     if step in FILES:
@@ -541,6 +603,77 @@ def selftest():
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
     assert "ponytail:ponytail-review" in rv and "G. Risk, load and speed" in rv and "A|B|C|D|E|F|G" in rv
     assert "failed before" in loop["fix"] and '"test":' in loop["fix"], "each fix names its test"
+    with tempfile.TemporaryDirectory() as top:                           # two implementers: a review for each, then one of all
+        R, w1, w2 = (os.path.join(top, x) for x in ("run", "w", "w-2"))
+        os.makedirs(R)
+        os.makedirs(w1)
+
+        def git(w, *args):
+            return subprocess.run(["git", "-C", w, *args], check=True, capture_output=True, text=True).stdout
+
+        def commit(w, *names):
+            for name in names:
+                with open(os.path.join(w, name), "a") as f:
+                    f.write(w + "\n")
+                git(w, "add", name)
+            git(w, "commit", "-q", "-m", "x")
+            return git(w, "log", "-1", "--format=%h").strip()
+
+        def put(name, body):
+            with open(os.path.join(R, name), "w") as f:
+                f.write(body if isinstance(body, str) else json.dumps(body))
+
+        git(w1, "init", "-q", "-b", "run")
+        git(w1, "config", "user.name", "t")
+        git(w1, "config", "user.email", "t@example.com")
+        commit(w1, "base")
+        base = git(w1, "rev-parse", "HEAD").strip()
+        git(w1, "worktree", "add", "-q", "-b", "run-2", w2)
+        rows = [{"id": f"T-{n}", "title": "t", "spec": "s", "acceptance": ["a"], "passes": True, "files": [f"T-{n}"]}
+                for n in (1, 2, 3)]
+        rows[2]["depends_on"] = ["T-1"]
+        put("tickets.json", rows)
+        put("lanes.json", {"lanes": [["T-1", "T-2"], ["T-3"]], "one": 3, "span": 2})
+        first, second = commit(w1, "one.py", "shared.py"), commit(w2, "two.py", "shared.py")
+        git(w1, "merge", "-q", "-X", "ours", "--no-edit", "run-2")
+        head = git(w1, "rev-parse", "HEAD").strip()
+        run("start", R, f"W={w1}", "BR=run", "SCR=/s/", "MAIN=/m", "PROJECT=/p.md", "TITLE=Run 9", f"BASE={base}", "APP=y",
+            f"W2={w2}", "BR2=run-2")
+        one = run("reviewer", R, "LANE=1", f"HEAD={head}")
+        two = run("reviewer", R, "LANE=2", f"HEAD={git(w2, 'rev-parse', 'HEAD').strip()}")
+        assert f"implementer 1 of 2. Review only its tickets, T-1, T-2, and only its own commits: {first} (" in one, one
+        assert f"implementer 2 of 2. Review only its tickets, T-3, and only its own commits: {second} (" in two, two
+        assert second not in one and first not in two and f"in W = {w2}." in two and "on branch run-2 " in two, two
+        assert "under /s/review-l1/" in one, one
+        final = run("reviewer", R, f"HEAD={head}")
+        for said in ("final review of a run with two implementers", f"at the merged head {head}", "Files that both changed: shared.py.",
+                     "Tickets that need one of the other implementer: T-3 needs T-1.", "Fix lists of the two reviews: none yet.",
+                     "In the product check only these"):
+            assert said in final, (said, final)
+        put("fix-l1.md", "F1: one")
+        put("fix-l2.md", "F1: two")
+        final = run("reviewer", R, f"HEAD={head}")
+        assert f"Fix lists of the two reviews: {os.path.join(R, 'fix-l1.md')}, {os.path.join(R, 'fix-l2.md')}." in final, final
+        put("tickets.json", [dict(rows[0], risky=True), *rows[1:]])
+        assert "check every acceptance line in the product again" in run("reviewer", R, f"HEAD={head}")
+        assert "implementer" not in run("reviewer", R, f"HEAD={head}", f"BASE={base}").split("\n")[0], "a risky ticket's own review"
+        # the two reviews have their own files, and each fix list goes to the implementer that built it
+        for n, w, tickets_ in ((1, w1, "T-1, T-2"), (2, w2, "T-3")):
+            put(f"review-l{n}.md", "F1")
+            assert os.path.join(R, f"sort-l{n}.json") in run("severity", R, f"ROUND=l{n}")
+            fix = run("fix", R, f"ROUND=l{n}")
+            assert f"F1: {'one' if n == 1 else 'two'}" in fix, fix
+            hand = run("handoff", R, f"ROUND=l{n}", "ELAPSED=0")
+            assert f"W = {w}, branch" in hand and f"your tickets are {tickets_} and no others" in hand, hand
+        assert "is implementer 1's, not LANE=2" in stops("fix", R, "ROUND=l1", "LANE=2")
+        os.remove(os.path.join(R, "lanes.json"))                         # one implementer: today's prompt
+        plain = run("reviewer", R, f"HEAD={head}")
+        with open(os.path.join(T, "reviewer.md")) as f:
+            assert "$CLOCK$SCOPE\n" in f.read()
+        assert "two implementers" not in plain and "of 2." not in plain, "with one implementer, the prompt of today"
+        assert plain.split("\n")[0].endswith("the controller holds the budget gate."), plain
+        assert "plans 1" in stops("reviewer", R, "LANE=1", f"HEAD={head}")
+
     with tempfile.TemporaryDirectory() as R:                             # two implementers: each has its own folders
         def row(tid, *deps):
             return dict({"id": tid, "title": tid, "spec": "s", "acceptance": ["a"], "passes": False, "files": [tid]},
