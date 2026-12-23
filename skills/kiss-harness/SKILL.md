@@ -174,7 +174,8 @@ the "Without it" column says.
      list to implementer N. Its recheck goes to the same reviewer, and its two fix rounds are outside the run's 3. After
      a fix of implementer 2, `merge R 1`.
    - **The final review** of such a run starts when both are built and `merge R 1` has run: `prompt.py reviewer R
-     HEAD=<W's head>` → a new subagent. Its fix rounds go to implementer 1, with the round numbers of step 7. It may
+     HEAD=<W's head>` → a new subagent. In the product it checks only what both touched, the lines that need both, each
+     fix of the two reviews and each `(reviewer) ` line; with a risky ticket, every line. Its fix rounds go to implementer 1, with the round numbers of step 7. It may
      start while a lane's fix round still runs: then, after that round's stop, `merge R 1` and send the final reviewer a
      recheck with FIX_BASE = the head it read and FIX_HEAD = the new one, also when it had no finding of its own (add the
      lane's fixes to its answer file). Each lane finding stays in that lane's files until its own recheck; a final finding

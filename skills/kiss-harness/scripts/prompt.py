@@ -357,9 +357,12 @@ def review_scope(R, run, call, keys):
     cross = ", ".join(f"{t} needs {d}" for t, ds in tickets.needs(rows).items() for d in sorted(ds)
                       if lane_of.get(t) != lane_of.get(d)) or "none"
     fixes = ", ".join(sorted(glob.glob(os.path.join(glob.escape(R), "fix-l*.md")))) or "none yet"
+    mine = ", ".join(r["id"] for r in rows if any(a.startswith("(reviewer) ") for a in r.get("acceptance") or []))
+    # no automatic test covers such a line, so a later change of the other implementer can break it unseen
+    looks = f", and each `(reviewer)` acceptance line of {mine}, again in the merged product" if mine else ""
     check = ("A ticket of this run is risky: check every acceptance line in the product again." if any(r.get("risky") for r in rows)
              else "In the product check only these, and write `not checked` for the other tickets: what both implementers "
-                  "touched, the acceptance lines that need both, and each fix of the two reviews. This replaces the line "
+                  f"touched, the acceptance lines that need both, and each fix of the two reviews{looks}. This replaces the line "
                   "below that checks each ticket's acceptance.")
     keys["SCOPE"] = (f" This is the final review of a run with two implementers, at the merged head {keys['HEAD']}; each one's "
                      f"tickets had a review of their own. Read the whole diff. Files that both changed: {both}. Tickets that "
@@ -657,6 +660,13 @@ def selftest():
         put("fix-l2.md", "F1: two")
         final = run("reviewer", R, f"HEAD={head}")
         assert f"Fix lists of the two reviews: {os.path.join(R, 'fix-l1.md')}, {os.path.join(R, 'fix-l2.md')}." in final, final
+        assert "acceptance line of" not in final, "no ticket has such a line"
+        put("tickets.json", [dict(rows[0], acceptance=["(reviewer) a reads well"]), rows[1],
+                             dict(rows[2], acceptance=["b", "(reviewer) the page looks right"])])
+        said = run("reviewer", R, f"HEAD={head}")
+        assert ("and each fix of the two reviews, and each `(reviewer)` acceptance line of T-1, T-3, again in the merged "
+                "product.") in said, said
+        assert "(reviewer)` acceptance line of" not in run("reviewer", R, "LANE=1", f"HEAD={head}"), "a lane's review as it is"
         put("tickets.json", [dict(rows[0], risky=True), *rows[1:]])
         assert "check every acceptance line in the product again" in run("reviewer", R, f"HEAD={head}")
         assert "implementer" not in run("reviewer", R, f"HEAD={head}", f"BASE={base}").split("\n")[0], "a risky ticket's own review"
