@@ -21,8 +21,8 @@ the decisions the owner made.
 
 ## Implementation decisions
 
-<The modules to build or change, their interfaces, schema changes, API contracts, the owner's technical rulings.
-No file paths and no code. For each one-way door: the options rejected, and why.>
+<The modules to build or change, their interfaces, schema changes, API contracts. No file paths and no code. An
+owner's ruling is named by its `D<n>` in decisions.md. For each one-way door: the options rejected, and why.>
 
 ## Security, privacy, observability
 
@@ -32,12 +32,12 @@ No file paths and no code. For each one-way door: the options rejected, and why.
 
 ## Testing decisions
 
-<What a good test is here (behaviour through a public interface). The seams the tests go through, each with a
-one-line note on what it catches and what it misses. Similar tests in the repo to copy.>
+<What a good test is here (behaviour through a public interface, never internals). The seams the tests go through, by
+their `D<n>`. Similar tests in the repo to copy.>
 
 ## Rules it must keep
 
-<The owner's rulings (decisions.md) and the project rules that this feature touches, one line each.>
+<The project rules that this feature touches, one line each, and the `D<n>` of each ruling it must keep.>
 
 ## Out of scope
 

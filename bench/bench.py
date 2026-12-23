@@ -140,7 +140,8 @@ def prepare(task, arm):
         for d in (main, W):
             sh("codegraph", "init", d, stdin=subprocess.DEVNULL)
     script = lambda s, *x: sh(sys.executable, "-I", os.path.join(plug, HB, "scripts", s), *x)
-    script("tickets.py", "render", R)
+    if "render RUN" in read(os.path.join(plug, HB, "scripts/tickets.py")):          # versions before 4 only
+        script("tickets.py", "render", R)
     smoke = ["SMOKE=python3 -I skills/kiss-harness/scripts/prompt.py --selftest"] if "SMOKE" in read(os.path.join(plug, HB, "scripts/prompt.py")) else []   # newer versions refuse it
     script("prompt.py", "start", R, "W=" + W, "BR=" + name, "SCR=" + scratch, "MAIN=" + main, "PROJECT=" + facts, "TITLE=" + t["title"], "BASE=" + base,
            "APP=none: scripts and a mod, their tests are the product", *smoke)

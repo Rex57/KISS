@@ -17,7 +17,7 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
 - Remote pushes: `ask` (one yes per run, at the tickets gate) or `standing yes for <host>/<owner/name> <branch pattern>` (only for
   that repo, and only for a remote proof's test branches). With no line: `ask`.
 - Flake check: `<command> x <n>` (the tests to run n times in a row in the background at the final review, when
-  the run's tests add a time value; a failure, or a time bound under 2 times the slowest time seen of the event it bounds, is a fix).
+  the run's tests add a time value).
 - Shared test resources: what the tests and the full check start (a database, a server, the app), its memory or
   connection limit, and how many agents or sessions may use it at once.
 - Review copy: `worktree` (each review, recheck and mutant runs in a detached git worktree in the scratch folder, which

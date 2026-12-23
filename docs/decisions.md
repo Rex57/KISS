@@ -15,6 +15,20 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-41 (2026-12-23): The harness writes no brief and no seed
+
+- **Decided:** `briefs.py` and `tickets.py render` are gone. The implementer reads the ticket and finds the code itself. A `tickets.json` of an older run that holds `seeds` is still accepted.
+- **Why:** In a large project, 15 agents with a seed made 32 reads before their first edit (the median), and 17 without one made 19. Some of the 17 had easier work, a fix round, so this shows only that a seed saved no reading that we could see. No step of version 4 starts the script.
+- **Rejected:** A faster `briefs.py`: it would give the same text sooner, and the text did not help.
+- **Evidence:** the owner's request of 2026-12-23; commit 8d18900, not released yet.
+
+## DEC-40 (2026-12-23): A skill text names goals, limits and formats, not each step
+
+- **Decided:** Each skill keeps its safety checks, the owner's yes, the facts a model cannot know, the formats that a script reads, and one final check against clear criteria. A step that a strong model takes by itself is out, and so is a second copy of a rule that a script holds. On Claude Code, a new implementer starts only on the mark of `metrics.py --context`; the other agents have no such mark and keep the change after two turns in a long run.
+- **Why:** A fixed method slowed the implementer with no better result (DEC-36). The texts are 16% shorter. Two independent readers compared old and new; six lost rules went back in, and one gate was made exact.
+- **Rejected:** A target length for each text: a guard can be lost to reach a number.
+- **Evidence:** the owner's request of 2026-12-23; commits 4be9d44, a37da99, f75f86c, 98c0de2, 81570e6, d86ecd7, cdf3d13, 8218dd7, 0e0e956, 5a74072, b076a00, not released yet. The benchmark did not measure these texts.
+
 ## DEC-39 (2026-12-22): The benchmark is public, and its raw results are not
 
 - **Decided:** `bench/` holds the tasks, their hidden checks, the scripts and the averages in `report/result.md`. The logs and diffs stay in `bench/results/`, which git ignores. `publish` writes names and numbers only, and it refuses a path, a private word, and a repo with no list of private words.

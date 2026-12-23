@@ -11,32 +11,28 @@
        kiss-docs's fsd job (`skills/kiss-docs/SKILL.md` in the KISS plugin folder) in W; commit by explicit path. No FSD: ask nothing.
     2. **The full check**, yours, at W's HEAD after the docs (the facts file names it; with a `Remote proof:` line, first
        read "In a run", item 5, of [remote-proof.md](remote-proof.md)). Start it only after every agent
-       has stopped and the last recheck has nothing to fix: on a shared test container a reviewer's product run fails
-       timing tests, and a later fix commit makes it run again. Before it, ask each agent to stop every server and
-       watcher it started. Its exit code is the test runner's own (no pipe to `head` or `tail`, or `set -o pipefail`),
-       and you read its summary line (passed, failed) before you write the result. When the host it names is down, run the
-       form of the last run's `Full check at` line, say so in the new line, and propose the facts-file change in the look
-       back. Also run each check the last review lists under `cannot_check` that you can run (a live system only by a
-       ruling), and write its result on a line of its own below. Remove the `(draft)` mark from each facts-file Run line the full check ran. Write `Full check at <sha>:
-       <result>` (`pass`, or `fail: <what failed>`) into `R/decisions.md`. A failure is a fix round, then this step again.
+       has stopped, with the servers and watchers it started, and the last recheck has nothing to fix: another agent's
+       product run fails timing tests, and a later fix commit makes it run again. The result comes from the test runner's
+       own exit code and summary line (a pipe to `head` or `tail` hides the exit code). When the host the facts file names
+       is down, run the form of the last run's `Full check at` line, and say so in the new line. Also run each check the
+       last review lists under `cannot_check` that you can run (a live system only by a ruling), and write its result on a
+       line of its own below. Remove the `(draft)` mark from each facts-file Run line the full check ran. Write `Full check
+       at <sha>: <result>` (`pass`, or `fail: <what failed>`) into `R/decisions.md`. A failure is a fix round, then this
+       step again.
     3. `ponytail-debt` on `git -C W diff <base>..<head>`: each new `shortcut:` comment with its limit.
-    4. **Look back** by [retro.md](retro.md): the candidates for the owner, most severe first
-       (a mechanical mistake → a proposed check, a judgement call → a facts-file rule), each a yes/no line in the
-       merge gate's questions, with its evidence and your recommended answer; change no product file.
+    4. **Look back** by [retro.md](retro.md): its candidates become yes/no lines of the merge gate; change no product
+       file.
     5. **Later commits:** `git -C W log --oneline <the full-check sha>..HEAD`, before the metrics line (and again at
        the merge gate for any commit made after it). A later commit that changes product code gets the full check
        again and its own `Full check at` line. One that changes only tests, docs or built files gets the build step,
        those tests and the docs gate; on a pass, write `Full check at <HEAD>: pass (after <sha>: build step, <tests>,
        docs gate)`.
     6. One **metrics line**: `Metrics: subagents <n>, fix rounds <n>, rechecks <n>, headless sessions <n>, minutes
-       <used> of <budget> (owner wait <n> left out)` (headless sessions: the `claude -p` or `claude --bg` sessions the run starts for tests;
-       subagents and kiss-mini workers do not count), given to `python3 -I "$HB/scripts/metrics.py" R --record "<that line>"`: it fills in
-       the subagent count from the transcripts and the minutes and the owner wait from `R/run.json` (you type the fix rounds, the
-       rechecks and the headless sessions; a typed value of a filled field is replaced, with a note), prints the full
-       line (with the tokens per role and the `CodeGraph share (v2)`) and records it in `<repo>/.kiss/runs/metrics.md`, one line
-       per run (a rerun of the close replaces the run's line), and saves each subagent tool call in `R/calls.jsonl`
-       (the share's evidence after a tidy-up moves the transcripts). It refuses when the last `Full check at` line is not a
-       pass at W's HEAD, and while a `Remote proof at` line is open, or failed at that HEAD.
+       <used> of <budget> (owner wait <n> left out)` given to
+       `python3 -I "$HB/scripts/metrics.py" R --record "<that line>"`. You type the fix rounds, the rechecks and the headless
+       sessions (the `claude -p` or `claude --bg` sessions the run starts for tests; no subagent and no kiss-mini worker);
+       the script fills in the other fields from the run's records (with no transcripts, type the subagent count too), and
+       writes the full line into `<repo>/.kiss/runs/metrics.md`. When it refuses, it says why.
     7. The **merge gate**: each logged item in one table row (the item; its state: done in this run, nothing to fix,
        or fixable; your recommendation) and their count (more than 10 rows: the table goes into `R/merge-gate.md`, and
        the message gives the count, the fixable rows and the path), one row per owner judgement (`Owner approval: D<n>: yes` or

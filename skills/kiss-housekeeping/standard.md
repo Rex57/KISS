@@ -1,16 +1,6 @@
 # The docs standard
 
-This is what "clean" means for housekeeping. It takes the shared practice of large engineering teams and makes it checkable:
-- docs as code: pages in the repo, reviewed and tested like code;
-- a single source of truth: each fact in one home;
-- four kinds of documentation: tutorials, how-to guides, reference and explanation;
-- decision records;
-- design docs with a status;
-- a changelog, newest release first;
-- runbooks and an environments page;
-- an owner and a review date on each page.
-
-`scripts/check_docs.py` enforces each rule marked **(gate)**.
+This is what "clean" means for housekeeping. `scripts/check_docs.py` enforces each rule marked **(gate)**, and its report says what to fix.
 
 When the repo already has a convention that does the same job (its own decision log, its own runbook folder), keep it and fit it to these rules. A rename costs links and memory, and it adds nothing.
 
@@ -23,15 +13,15 @@ Each fact lives in one place: its **home**. Every other page links to the home a
 
 Then cut the other copy down to one line and a link.
 
+Before you add a fact to its home, search that page for the fact's subject and its decision number, not only its exact words: the page can hold the fact in other words, and a second copy makes two homes.
+
 A summary page (a functional spec, a deck, the front door) states each fact at its own level and links the home. It never copies a table the home holds: a copied table goes stale on the day the home changes.
 
-Four topics are spread over many pages in every repo. Look for them first:
+Four topics are spread over many pages in every repo. Look for them first, and give each one home:
 - **status**: what is done and what comes next;
 - **releases**: what changed, and when;
 - **environments**: what runs where;
 - **the code map**: where the code lives.
-
-Each one gets exactly one home.
 
 ## Kinds of page
 
@@ -39,11 +29,11 @@ The kind comes from the path, so a person and the gate read it the same way **(g
 
 | Kind | How the path shows it | Rule |
 |---|---|---|
-| living | everything below that is not another kind | Kept true. Has a status line. The map links it. |
-| log | listed in the gate's `logs` (CHANGELOG, the decision log) | Append-only, newest entry on top. Old entries keep their words. Has a status line. The map links it. |
+| living | everything below that is not another kind | Kept true. |
+| log | listed in the gate's `logs` (CHANGELOG, the decision log) | Append-only, newest entry on top. Old entries keep their words. |
 | record | a path part starts with `YYYY-MM-DD` | Kept as written. A living page or a log links it (its **index**). |
 | history | under `archive/` | Superseded. Never cited as current. `archive/README.md` indexes the folders. |
-| agent | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/...`, `.kiss/...` | Instructions for agents. Links and names are checked; no status line. The agent file has a size bound (see [The agent file](#the-agent-file)). |
+| agent | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/...`, `.kiss/...` | Instructions for agents, with no status line (see [The agent file](#the-agent-file)). |
 
 A record may get one line at its top that names its replacement: `Superseded by <link> (YYYY-MM-DD).` No other edit to a record, except a path update after a move. A design record whose status is not built (a brief, a design doc, a change FSD, a run plan) may still change by its owner's revision, kiss-system-design's loop back and its status line; once built, it is kept as written.
 
@@ -53,9 +43,8 @@ The hard cases, with the action each one gets:
 - **A contract that the code now holds** (its "what is built" table names files that are gone): the code is the home. The page becomes a dated design record, and the map points at the code.
 - **A dated block inside a living page** (an old checklist, a release's notes, a plan): move it to a record and index it. The living page keeps only the current state.
 - **A file that code, UI text or people cite by its name** (`STANDARD.md`, "see STANDARD.md D6" in a help text): keep the name and move only its folder.
-- **A sign-off page with decisions still open** (the ROADMAP or the decision log points at it to sign): living, even when most of its text is old. Date its old blocks in their headings ("Current state on 3 Aug") and send the map's questions to the living homes of its rules; do not move it to a record.
-- **A page that tells you to translate its own old names** ("where it says standard 1.2, read v1.2"): fix the names in its text; the banner is the symptom.
-- **A pile of "Updated <date>" banners** at the top of a page: replace it with the status line and one sentence that points at `git log`.
+- **A page with decisions still open** (the ROADMAP or the decision log points at it to sign): living until they are made, even when most of its text is old. Date its old blocks in their headings ("Current state on 3 Aug").
+- **A banner that explains old text** ("where it says standard 1.2, read v1.2", a pile of "Updated <date>" lines): fix the text, and put the status line in its place. `git log` holds the dates.
 - **A fact that only an agent instructions file holds** (`CLAUDE.md`, `AGENTS.md`: a setup step, a trap's background): give it a docs home, and the agent file links it. The exact build, test and lint commands stay in the agent file as well, as an agent types them, with their docs page as the home: an agent checks its work without a search.
 - **Agent memory that holds facts no page holds** (a team's state, an open list): write them into the home page, and leave the memory as a pointer. kiss-dream's step 2 ([SKILL.md](../kiss-dream/SKILL.md)) applies the same rule from the memory side.
 
@@ -75,8 +64,7 @@ Folders by purpose, not by origin. A folder named for the tool or the person tha
 
 ```
 README.md          front door: what it is, a quick start, the link to the map
-CLAUDE.md          agent rules (or AGENTS.md), see "The agent file": a reference table or a list goes to
-                   a docs page, and this file keeps the rule that points to it
+CLAUDE.md          agent rules (or AGENTS.md), see "The agent file"
 ROADMAP.md         forward only: the current phase, the blockers and whose they are, the next steps
 CHANGELOG.md       releases, newest first (a log)
 ARCHITECTURE.md    how the parts fit, and the one code map
@@ -118,7 +106,7 @@ It holds:
 
 It never holds a layout tour, file-by-file text, a long table, an API reference, status, history or a changelog, what a linter or a config enforces, or general good practice.
 
-Size **(gate: a warning)**: under about 200 lines. The gate warns on a `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` over `agent_lines` lines (default 200) or over 32,768 bytes (32 KiB: an agent can stop reading there). An `@` import does not lower the cost: the imported file loads too. To fix the warning, move the longest part to its docs home and leave one line and a link.
+Size **(gate: a warning)**: at most `agent_lines` lines (default 200) and 32 KiB, where an agent can stop reading. An `@` import does not lower the cost: the imported file loads too.
 
 ## The map: docs/README.md **(gate)**
 
@@ -143,7 +131,7 @@ Keep each pattern narrow. An old name that also means something else (`v2` for a
 
 - Records: `YYYY-MM-DD-slug.md`, the date the content was true.
 - New pages: `lower-case-kebab.md`.
-- Upper case only for the root files that every repo has (README, CHANGELOG, CLAUDE, OWNERS, SPEC...), and for files that already have many links. A rename that adds nothing is churn.
+- Upper case only for the root files that every repo has (README, CHANGELOG, CLAUDE, OWNERS, SPEC...), and for files that already have many links.
 
 ## Where a new page goes
 

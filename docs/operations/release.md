@@ -2,10 +2,10 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2266ddea1d7c.
+Commit: 6deb737443d7.
 
 For the owner, and for an agent that works for the owner. A step with no mark is the owner's rule: no file of the
-repo states it. Each push, tag and release needs the owner's yes. (confirmed: .claude/skills/kiss-check-update/SKILL.md:45)
+repo states it. Each push, tag and release needs the owner's yes. (confirmed: .claude/skills/kiss-check-update/SKILL.md:41-42)
 
 ## Before you change anything
 
@@ -55,21 +55,29 @@ Run them on the exact commit that you release:
 
 ## The release
 
-1. Merge the branch into `main` and delete it. (confirmed: .claude/skills/kiss-check-update/SKILL.md:43-44)
+1. Merge the branch into `main` and delete it. (confirmed: .claude/skills/kiss-check-update/SKILL.md:39-40)
 2. `git push origin main`
-3. `git tag -a v<version> -m "KISS v<version>"`, then `git push origin v<version>`
+3. `git tag -a v<version> -F <tag message>`, then `git push origin v<version>`
 4. `gh release create v<version> --verify-tag --latest --title "KISS v<version>" --notes-file <notes>`. An alpha gets
    `--prerelease` in place of `--latest`.
 5. Check that `git ls-remote --heads origin` shows only `main`, and that the release page shows the new version.
 
-The notes have these parts: what is new, what changed in each skill, what breaks, how to upgrade, what was tested and
-what was not.
+The notes have these parts, in this order. Leave out a part that is empty, but always say when nothing breaks:
+
+1. **Breaking changes:** what stops or acts differently for a user, each with one line on what to do.
+2. **Non-breaking changes:** what is new, what changed and what is fixed, each under its own heading.
+3. **Removed:** what is gone, and why. A removal that breaks a user's setup stands under "Breaking changes" too.
+4. **Upgrade:** the commands.
+5. **Tested:** what was tested and what was not.
+
+A fix of a security hole gets a part of its own, "Security", at the top. The tag message has the first three parts in
+short lines, with no Markdown.
 
 ## After the release
 
 Users update with `claude plugin marketplace update kiss` and `claude plugin update kiss@kiss`, and start a new
 session. Then they run `kiss-doctor setup`, because a new version can call a new tool.
-(confirmed: README.md:281)
+(confirmed: README.md:300-303)
 
 To keep KISS in step with the projects it uses, run the repo's own skill `kiss-check-update`.
-(confirmed: .claude/skills/kiss-check-update/SKILL.md:15)
+(confirmed: .claude/skills/kiss-check-update/SKILL.md:10, 15)
