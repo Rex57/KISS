@@ -58,61 +58,61 @@ Each agent reads the same `skills/` folder. The manifests are `.claude-plugin/` 
 
 ## KISS 4 against KISS 3
 
-In the benchmark, KISS 4 builds a ticket in **56% less time**, for **68% less cost**, and passes the same checks. The agents
+In the benchmark, KISS 4 builds a ticket in **56% less time**, for **69% less cost**, and passes the same checks. The agents
 read 12% less skill text, and the slow scripts take 63% to 95% less time.
 
-### What is new
+### The board: what is new, reworked and updated
 
-- **Two implementers, when the tickets allow it.** A script reads which ticket needs which, and which files they share. It
-  plans a second implementer only when that saves 20% or more of the build. Tickets that need each other stay with one
-  implementer. You see the plan before the build starts, and you can always choose one.
-- **A final review of the whole.** With two implementers, each one's work has its own reviewer. Then your strongest model checks
-  the merged product: what both touched, each fix, and each line that only a reviewer can check.
-- **One queue for heavy tests.** All runs on your computer share it. A second heavy test starts only when the free memory
-  and the processor have room for it; else it waits, and the agents go on with other work.
-- **Tests on your CI, asked once.** When your full test is slow and your repo has a CI workflow, KISS asks once per project
-  whether it may use it. It asks before the build, never in the middle.
-- **A benchmark in the repo.** [bench/](bench/README.md) gives an agent a real KISS ticket and grades the result with checks
-  that the agent never sees.
+| Status | Part | KISS 3 | KISS 4 |
+|---|---|---|---|
+| **New** | Split agents | One implementer builds every ticket | One or two implementers. A script reads which ticket needs which, and which files they share. It plans a second implementer only when that saves 20% or more of the build. You see the plan before the build, and you can always choose one |
+| **New** | A final review of the whole | One review at the end | With two implementers, each one's work has its own reviewer. Then your strongest model checks the merged product: what both touched, each fix, and each line that only a reviewer can check |
+| **New** | A queue for heavy tests | The agents of one run waited for a message from your main session | One queue for all runs on your computer. A second heavy test starts only when the free memory and the processor have room for it; else it waits, and the agents go on with other work |
+| **New** | A benchmark | Not in the repo | [bench/](bench/README.md) gives an agent a real KISS ticket and grades the result with checks that the agent never sees |
+| **Major rework** | The implementer's prompt | A list of steps | The goal and the limits, in less than half of the text |
+| **Major rework** | The model for each job | Your strongest model builds every ticket | The next model below it builds a run with no risky ticket. A risky ticket still gets your strongest model, and its run ends with two reviewers on two models |
+| **Major rework** | The reviewer | It looked up every caller itself, and no rule told it to work during a wait | It starts the product first and reads the code while the product starts. Its copy of the code has its own CodeGraph index and the list of callers. It does each action that changes data twice |
+| **Major rework** | The slow scripts | 2.7 to 51 seconds | 1 to 15 seconds, with the same answers ([the scripts](#the-scripts-speed-wait-and-answers)) |
+| **Updated** | The text of all eight skills | Steps and second copies of rules | 12% shorter; the guards stay ([the skills](#the-skills-less-text-in-the-agents-context)) |
+| **Updated** | Tests on your CI | Offered at the first setup of a project | Offered once per project, before the build and never in the middle, when your full test is slow and your repo has a CI workflow |
+| **Updated** | CodeGraph | Asked first, for every question | Asked about code that the agent does not know yet. The check of every caller before a delete or a rename stays |
+| **Updated** | A long run | A new implementer after every second turn, which read the code again | On Claude Code, the same implementer goes on until its context is near the limit |
+| **Updated** | The files of a run | One fact could stand in several files | Each fact stands in one file, so no second copy goes wrong |
+| **The same** | A second read of the same lines | Allowed | Allowed: it protects against a wrong edit, and it costs little |
+| **Removed** | `briefs.py` | Collected code for each ticket | Agents with it read no less code |
 
-### What changed
+**What the rework gave.** The smaller model brings most of the lower cost. The slim prompt brings most of the time: with the same
+Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained little time.
 
-- **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
-  effort. That brings most of the lower cost. A risky ticket still gets your strongest model, and its run ends with two
-  reviewers on two models.
-- **A slim prompt.** The implementer's prompt is less than half of its old length: it names the goal and the limits, not each
-  step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
-  little time.
-- **A reviewer that does not wait.** It starts the product first and reads the code while the product starts. Its copy of the
-  code has its own CodeGraph index and the list of callers. It does each action that changes data twice.
-- **CodeGraph where it helps.** An agent asks CodeGraph about code it does not know yet. It reads or searches directly when it
-  knows the file or the exact text. The check of every caller before a delete or a rename stays.
-- **Three habits of the agents.** Two of them changed, and one stays:
-  1. **A cold start.** On Claude Code, an agent goes on until its context is near the limit. Before, a long run started a new
-     implementer after every second turn, and each new one had to read the code again.
-  2. **Many reads of the run's files.** Each fact of a run stands in one file only, so there is no second copy to read or
-     to go wrong.
-  3. **The same lines read again.** This one stays: a second read protects against a wrong edit, and it costs little.
-- **Shorter skills and faster scripts.** The two tables below.
+**Before you upgrade from KISS 3,** know the three things that act differently:
+
+1. A smaller model builds the normal tickets. To keep the old way, name your strongest model for the implementer on the
+   `Models:` line of `.kiss/project.md`.
+2. `prompt.py start` refuses `SMOKE=`. This matters only when a script of your own gives it.
+3. An open run does not move to version 4. Finish it with version 3, and start version 4 in a new session.
 
 ### Time and cost: the benchmark now, a real job soon
 
-The same three tickets, nine runs each:
+The same three tickets, nine runs of KISS 3 and six runs of the final KISS 4:
 
 | The build of one ticket | KISS 3 with Opus 5.5 | KISS 4 with Sonnet 5.6 | Change |
 |---|---|---|---|
 | Ticket checks passed | 100% | 100% | the same |
 | Edge cases passed | 71% | 85% | 14 points more |
-| Time (the six pairs that ran side by side) | 8.6 min | 3.8 min | **56% less** |
-| Cost at API prices | $1.86 | $0.60 | **68% less** |
+| Time (six pairs that ran side by side, see below) | 8.6 min | 3.8 min | **56% less** |
+| Cost at API prices | $1.86 | $0.58 | **69% less** |
 
 **A real job is not timed yet: that test comes soon.** What we expect from it is an estimate. A replay of the records of 54 past
 runs says that 25 of them would get a second implementer. Build and review together would then take 27% to 42% less time, for
 about 6% more cost.
 
-**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The benchmark
-measured the model and the implementer's prompt. The other shorter texts and the three habits were checked for lost rules,
-not timed. The better edge cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3
+**The final prompt.** The time against KISS 3 was measured before the split agents and the queue made the implementer's prompt
+longer. So we ran the prompt before that change and the final one side by side, in six pairs: 3.6 and 3.2 minutes, $0.61 and
+$0.58, with the same ticket checks. That is no clear difference; six pairs can find only a large one.
+
+**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run, and no run had two
+implementers. The benchmark measured the model and the implementer's prompt. The other shorter texts and the three habits were
+checked for lost rules, not timed. The better edge cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3
 runs used 3.1.1, and three used 3.1.0, which has the same implementer prompt. Against a plain request to the same model,
 KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS adds to a plain request is the
 rest of the run: your decisions, a review in the running product, the fix rounds and your merge. All results, also the
