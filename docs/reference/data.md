@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2cc4aecd07c6.
+Commit: 8d8638fbdc5d.
 
 Every file and store that KISS reads or writes: its form, who writes it, who reads it, and what you may delete. KISS has
 no database of its own: it keeps files in your repo's `.kiss/` folder, keys in Claude Code's plugin store (the mod only) and a
@@ -17,88 +17,94 @@ In this page, `R` is a run folder, `W` a run's worktree, `SCR` a run's scratch f
 
 | Store | Holds | May you delete it? | Evidence |
 |---|---|---|---|
-| `<repo>/.kiss/project.md` | The facts file: how to run and test the project | No: each run reads it | (confirmed: skills/kiss-harness/SKILL.md:41-46) |
-| `<repo>/.kiss/runs/<YYYY-MM-DD>-<name>/` | One harness run: spec, decisions, tickets, reviews | After its close. First answer its `## Look back: open` lines: the next run reads them there | (inferred: skills/kiss-harness/SKILL.md:55, 59-61, no KISS step deletes a run folder) |
-| `<repo>/.kiss/runs/metrics.md` | One metrics line per run | Yes: the next record makes a new file, the old lines are lost | (confirmed: skills/kiss-harness/scripts/metrics.py:721-730) |
-| `<repo>/.kiss/worktrees/<run>/` | The run's git worktree | The close removes it, never by force | (confirmed: skills/kiss-harness/references/close.md:54-66) |
+| `<repo>/.kiss/project.md` | The facts file: how to run and test the project | No: each run reads it | (confirmed: skills/kiss-harness/SKILL.md:42-48) |
+| `<repo>/.kiss/runs/<YYYY-MM-DD>-<name>/` | One harness run: spec, decisions, tickets, reviews | After its close. First answer its `## Look back: open` lines: the next run reads them there | (inferred: skills/kiss-harness/SKILL.md:57, 61-63, no KISS step deletes a run folder) |
+| `<repo>/.kiss/runs/metrics.md` | One metrics line per run | Yes: the next record makes a new file, the old lines are lost | (confirmed: skills/kiss-harness/scripts/metrics.py:745-754) |
+| `<repo>/.kiss/worktrees/<run>/` | The run's git worktree | The close removes it, never by force | (confirmed: skills/kiss-harness/references/close.md:55-67) |
+| `<repo>/.kiss/worktrees/<run>-2/` | The git worktree of the second implementer, only in a run with two | The close removes it, never by force | (confirmed: skills/kiss-harness/SKILL.md:97-99, skills/kiss-harness/references/close.md:68-70) |
 | `<repo>/.kiss/worktrees/mini-<id>/` | A mini code task's git worktree | Use Discard in the pane: it also removes the branch | (confirmed: mods/kiss-mini/register.tsx:985-1005) |
-| `<repo>/.kiss/scratch/<run>/` | Test logs and copies of the code | After the close: the close removes only the copies that a dead agent left | (inferred: skills/kiss-harness/references/close.md:69-73, no step removes the folder) |
+| `<repo>/.kiss/scratch/<run>/` | Test logs and copies of the code | After the close: the close removes only the copies that a dead agent left | (inferred: skills/kiss-harness/references/close.md:73-77, no step removes the folder) |
 | `<repo>/.kiss/mini/<id>/` | One mini task's brief and report | The mod removes it 7 days after the task ends | (confirmed: mods/kiss-mini/register.tsx:467-488) |
 | `<repo>/.kiss/design/<name>/` | The working files of a system design | Only when no run can reopen the design: the loop back reads its map | (confirmed: skills/kiss-system-design/SKILL.md:14-19, 74-76) |
 | `<repo>/.kiss/clean/<date>.md` | A ranked clean-up list | Yes: no KISS step reads it later | (inferred: skills/kiss-code-clean/SKILL.md:66-73) |
 | `<repo>/.kiss/docs-build/<name>/` | The build files of a PDF | Yes, when the PDF is in `docs/pdf/` | (inferred: skills/kiss-docs/references/pdf.md:20-22, 42-43) |
 | The mod's store keys | The mini tasks and the host's beat | Not by hand: the mod removes them | (confirmed: mods/kiss-mini/register.tsx:482-488, 754-758) |
 | `~/.cache/kiss-dream/<project>@<time>/` | One memory tidy-up's copies and drafts | The run moves it to the Trash at its end | (confirmed: skills/kiss-dream/SKILL.md:105-107) |
+| `~/Library/Caches/kiss-heavy/` on macOS, else `~/.cache/kiss-heavy/` | The queue for the heavy tests of this computer: `gate`, `slot-<n>` and `end-<n>`. The files hold numbers only | Yes, when no heavy test runs or waits | (confirmed: skills/kiss-harness/scripts/heavy.py:18, 32-35, 115-137, 164-194, 237) |
 | `<file>.kiss-backup-<time>` | The file as it was before `kiss-doctor` changed it | Yes, when you do not need the old text | (inferred: skills/kiss-doctor/scripts/doctor.py:496-506, no code removes a backup) |
 
 **Git.** `kiss-harness` asks you to ignore `.kiss/runs/`, `.kiss/worktrees/`, `.kiss/scratch/` and `.playwright-mcp/`, or all of
-`.kiss/` (confirmed: skills/kiss-harness/SKILL.md:47-49). The mod adds `.kiss/` to the repo's `.git/info/exclude` when git does not ignore it yet
+`.kiss/` (confirmed: skills/kiss-harness/SKILL.md:49-51). The mod adds `.kiss/` to the repo's `.git/info/exclude` when git does not ignore it yet
 (confirmed: mods/kiss-mini/register.tsx:65-76). `kiss-system-design`, `kiss-code-clean` and the PDF job add only their own folder to that file
 (confirmed: skills/kiss-system-design/SKILL.md:15-17, skills/kiss-code-clean/SKILL.md:66-68, skills/kiss-docs/references/pdf.md:20-21). The facts file may be a tracked file (confirmed: skills/kiss-harness/references/close.md:7-8).
 
-**Safe writes.** The scripts write `run.json`, `decisions.md`, `metrics.md`, `calls.jsonl` and each file `kiss-doctor` edits into a
+**Safe writes.** The scripts write `run.json`, `lanes.json`, `marks.json`, `decisions.md`, `metrics.md`, `calls.jsonl` and each file `kiss-doctor` edits into a
 temporary file first, then rename it, so a stopped write keeps the old file. A left-over `*.tmp` or `*.kiss-new` file is safe to
-delete (confirmed: skills/kiss-harness/scripts/prompt.py:198-208, skills/kiss-harness/scripts/proof.py:73-80, skills/kiss-harness/scripts/metrics.py:782-792, skills/kiss-doctor/scripts/doctor.py:527-545). The other files of a run are written in place (confirmed: skills/kiss-harness/scripts/tickets.py:396-397).
+delete (confirmed: skills/kiss-harness/scripts/prompt.py:205-215, skills/kiss-harness/scripts/proof.py:73-80, skills/kiss-harness/scripts/metrics.py:806-816, skills/kiss-doctor/scripts/doctor.py:527-545, skills/kiss-harness/scripts/tickets.py:254-263). `tickets.py pass` writes `tickets.json` that way too (confirmed: skills/kiss-harness/scripts/tickets.py:301). The other files of a run are written in place (confirmed: skills/kiss-harness/scripts/tickets.py:897-898).
 
 ## The run folder
 
 `R` = `<repo>/.kiss/runs/<YYYY-MM-DD>-<name>/`. `<n>` is the number of the review round, from 1. A risky ticket's own review uses
-`t<ticket number>` in its place (`review-t3.md`, then `t3-2`) (confirmed: skills/kiss-harness/SKILL.md:124-126, 137).
+`t<ticket number>` in its place (`review-t3.md`, then `t3-2`) (confirmed: skills/kiss-harness/SKILL.md:147-153, 163). The review of one implementer's work, in a run with two, uses `l1` or `l2` (`review-l1.md`, then `l1-2`) (confirmed: skills/kiss-harness/SKILL.md:171-176).
 The folder of a run of KISS 3 can also hold `issues/` and `briefs/`: no script writes or reads them now
-(inferred: skills/kiss-harness/scripts/tickets.py:382 has no `render` word, and `briefs.py` is gone).
+(inferred: skills/kiss-harness/scripts/tickets.py:883 has no `render` word, and `briefs.py` is gone).
 
 | File | Form | Written by | Read by | Evidence |
 |---|---|---|---|---|
-| `spec.md` | Markdown by `templates/spec.md` | Controller | Implementer, reviewer | (confirmed: skills/kiss-harness/SKILL.md:76, skills/kiss-harness/templates/implementer.md:3, skills/kiss-harness/templates/reviewer.md:5) |
-| `decisions.md` | Markdown, see [below](#decisionsmd) | Controller, `proof.py` | Agents, `proof.py`, `metrics.py` | (confirmed: skills/kiss-harness/references/spec-and-tickets.md:24-25, skills/kiss-harness/scripts/proof.py:59-80, skills/kiss-harness/scripts/metrics.py:647-674) |
-| `prior-art.md` | One table row per project looked at | Research worker | Controller | (confirmed: skills/kiss-harness/SKILL.md:69-72) |
-| `tickets.json` | JSON, see [below](#ticketsjson) | Controller; the implementer sets `passes` | `tickets.py`, `prompt.py` | (confirmed: skills/kiss-harness/SKILL.md:78-79, skills/kiss-harness/templates/implementer.md:11, skills/kiss-harness/scripts/prompt.py:91-92) |
-| `tickets.orig.json` | A copy of `tickets.json` at the build start | `tickets.py freeze` | `tickets.py check` | (confirmed: skills/kiss-harness/scripts/tickets.py:387, 394-398) |
-| `run.json` | JSON, see [below](#runjson) | `prompt.py start`, `wait`, `budget` | `prompt.py`, `tickets.py`, `metrics.py`, `proof.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:211-264, skills/kiss-harness/scripts/proof.py:264-265, skills/kiss-harness/scripts/metrics.py:642-646, skills/kiss-harness/scripts/tickets.py:410) |
-| `progress.md` | Markdown, see [below](#progressmd) | Controller (line 1), implementer | Agents, as the handoff | (confirmed: skills/kiss-harness/SKILL.md:93-94, skills/kiss-harness/templates/implementer.md:11, skills/kiss-harness/references/agents.md:20-23) |
-| `review-<n>.md`, and `review-<n>b.md` for a second reviewer | The reviewer's last message; it ends with a JSON block of `findings`, `acceptance`, `checked`, `cannot_check` | Controller (`metrics.py --last`) | `prompt.py severity` | (confirmed: skills/kiss-harness/SKILL.md:135-144, skills/kiss-harness/templates/reviewer.md:25-26, skills/kiss-harness/scripts/prompt.py:63) |
+| `spec.md` | Markdown by `templates/spec.md` | Controller | Implementer, reviewer | (confirmed: skills/kiss-harness/SKILL.md:78, skills/kiss-harness/templates/implementer.md:3, skills/kiss-harness/templates/reviewer.md:5) |
+| `decisions.md` | Markdown, see [below](#decisionsmd) | Controller, `proof.py` | Agents, `proof.py`, `metrics.py` | (confirmed: skills/kiss-harness/references/spec-and-tickets.md:24-25, skills/kiss-harness/scripts/proof.py:59-80, skills/kiss-harness/scripts/metrics.py:654-681) |
+| `prior-art.md` | One table row per project looked at | Research worker | Controller | (confirmed: skills/kiss-harness/SKILL.md:71-74) |
+| `tickets.json` | JSON, see [below](#ticketsjson) | Controller; the implementer sets `passes` with `tickets.py pass` | `tickets.py`, `prompt.py` | (confirmed: skills/kiss-harness/SKILL.md:80-81, skills/kiss-harness/templates/implementer.md:13, skills/kiss-harness/scripts/tickets.py:282-302, skills/kiss-harness/scripts/prompt.py:96-97) |
+| `tickets.orig.json` | A copy of `tickets.json` at the build start | `tickets.py freeze` | `tickets.py check` | (confirmed: skills/kiss-harness/scripts/tickets.py:888, 895-899) |
+| `lanes.json` | `{"lanes": [[ids], ...], "one", "span", "could"}`: the tickets of each implementer; then the build weight with one implementer, with this plan, and with a second implementer | `tickets.py plan` | `tickets.py`, `prompt.py`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:161-186, 274-279, 908, skills/kiss-harness/scripts/prompt.py:294, skills/kiss-harness/scripts/metrics.py:715-722) |
+| `marks.json` | `{"<ticket id>": {"sha", "s"}}`: the commit that holds the ticket, and the run's clock in seconds at the mark | `tickets.py pass` with a worktree | `tickets.py`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:266-271, 291-297, 305-315, skills/kiss-harness/scripts/metrics.py:723-727) |
+| `tickets.lock` | Empty: a lock, so that two implementers never write `tickets.json` at the same time | `tickets.py pass` | `tickets.py pass` | (confirmed: skills/kiss-harness/scripts/tickets.py:282-286) |
+| `run.json` | JSON, see [below](#runjson) | `prompt.py start`, `wait`, `budget` | `prompt.py`, `tickets.py`, `metrics.py`, `proof.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:218-272, skills/kiss-harness/scripts/proof.py:264-265, skills/kiss-harness/scripts/metrics.py:649-653, skills/kiss-harness/scripts/tickets.py:931) |
+| `progress.md` | Markdown, see [below](#progressmd) | Controller (line 1), implementer | Agents, as the handoff | (confirmed: skills/kiss-harness/SKILL.md:100-101, skills/kiss-harness/templates/implementer.md:13, skills/kiss-harness/references/agents.md:21-24) |
+| `review-<n>.md`, and `review-<n>b.md` for a second reviewer | The reviewer's last message; it ends with a JSON block of `findings`, `acceptance`, `checked`, `cannot_check` | Controller (`metrics.py --last`) | `prompt.py severity` | (confirmed: skills/kiss-harness/SKILL.md:161-170, skills/kiss-harness/templates/reviewer.md:26-27, skills/kiss-harness/scripts/prompt.py:68) |
 | `sort-<n>.json` | `{"fix": [], "owner": [{"id", "question"}], "log": [], "dropped": [{"id", "why"}]}` | Controller | Controller | (confirmed: skills/kiss-harness/templates/severity.md:16-17) |
-| `fix-<n>.md` | The fix list, one fix per finding | Controller | `prompt.py fix` | (confirmed: skills/kiss-harness/SKILL.md:154-156, skills/kiss-harness/scripts/prompt.py:63) |
-| `answer-<n>.md` | The implementer's last message; it ends with a JSON block of `round`, `head`, `fixed`, `not_fixed` | Controller (`metrics.py --last`) | `prompt.py recheck` | (confirmed: skills/kiss-harness/SKILL.md:157-159, skills/kiss-harness/templates/fix.md:4-5, skills/kiss-harness/scripts/prompt.py:63) |
-| `merge-gate.md` | The table of logged items, only when it has more than 10 rows | Controller | You | (confirmed: skills/kiss-harness/references/close.md:36-38) |
-| `calls.jsonl` | One line per subagent tool call, see [below](#callsjsonl) | `metrics.py --record` | `metrics.py`, `guard.py unrecorded` | (confirmed: skills/kiss-harness/scripts/metrics.py:719-720, skills/kiss-dream/scripts/guard.py:137-164) |
+| `fix-<n>.md` | The fix list, one fix per finding | Controller | `prompt.py fix` | (confirmed: skills/kiss-harness/SKILL.md:195-197, skills/kiss-harness/scripts/prompt.py:68) |
+| `answer-<n>.md` | The implementer's last message; it ends with a JSON block of `round`, `head`, `fixed`, `not_fixed` | Controller (`metrics.py --last`) | `prompt.py recheck` | (confirmed: skills/kiss-harness/SKILL.md:198-200, skills/kiss-harness/templates/fix.md:4-5, skills/kiss-harness/scripts/prompt.py:68) |
+| `merge-gate.md` | The table of logged items, only when it has more than 10 rows | Controller | You | (confirmed: skills/kiss-harness/references/close.md:37-39) |
+| `calls.jsonl` | One line per subagent tool call, see [below](#callsjsonl) | `metrics.py --record` | `metrics.py`, `guard.py unrecorded` | (confirmed: skills/kiss-harness/scripts/metrics.py:743-744, skills/kiss-dream/scripts/guard.py:137-164) |
 
 One finding in `review-<n>.md` has the keys `id`, `ticket`, `rubric`, `severity`, `title`, `evidence`, `reproduced_in_app` and `fix`
-(confirmed: skills/kiss-harness/templates/reviewer.md:23). A fault that the controller finds goes into a review file marked "not a review" (confirmed: skills/kiss-harness/SKILL.md:165-166).
+(confirmed: skills/kiss-harness/templates/reviewer.md:24). A fault that the controller finds goes into a review file marked "not a review" (confirmed: skills/kiss-harness/SKILL.md:206-207).
 
 ### run.json
 
 | Key | Form | Meaning | Evidence |
 |---|---|---|---|
-| `W`, `MAIN`, `SCR` | path | The run's worktree, the main checkout, the scratch folder | (confirmed: skills/kiss-harness/scripts/prompt.py:23-24, skills/kiss-harness/SKILL.md:96-98) |
-| `PROJECT` | path | The facts file; the scripts read its lines through this path | (confirmed: skills/kiss-harness/scripts/prompt.py:23-24, 93-98, skills/kiss-harness/scripts/tickets.py:124-131) |
-| `BR`, `BASE` | text | The run's branch; the commit it starts from | (confirmed: skills/kiss-harness/scripts/prompt.py:23-24, skills/kiss-harness/SKILL.md:96-97) |
-| `TITLE`, `APP` | text | The run's title; how to start the product, with its test data | (confirmed: skills/kiss-harness/SKILL.md:97-98) |
-| `BUDGET` | whole number, seconds | Your budget; with no key, the scripts compute one | (confirmed: skills/kiss-harness/scripts/prompt.py:84-98, 215-218, 259) |
-| `VERSION` | text | The KISS version that ran `start`, or `unknown` | (confirmed: skills/kiss-harness/scripts/prompt.py:219, 226) |
-| `START` | number, seconds since 1970 | The run's start time | (confirmed: skills/kiss-harness/scripts/prompt.py:211, 226) |
-| `WAITS` | list of seconds | Your answer times after the start; the clock leaves them out | (confirmed: skills/kiss-harness/scripts/prompt.py:101-103, 244-246) |
-| `PRE_WAITS` | list of seconds | Your answer times before the start; only the metrics line counts them | (confirmed: skills/kiss-harness/scripts/prompt.py:244-246, skills/kiss-harness/scripts/metrics.py:691-693) |
+| `W`, `MAIN`, `SCR` | path | The run's worktree, the main checkout, the scratch folder | (confirmed: skills/kiss-harness/scripts/prompt.py:23-28, skills/kiss-harness/SKILL.md:103-105) |
+| `PROJECT` | path | The facts file; the scripts read its lines through this path | (confirmed: skills/kiss-harness/scripts/prompt.py:23-28, 98-103, skills/kiss-harness/scripts/tickets.py:217) |
+| `BR`, `BASE` | text | The run's branch; the commit it starts from | (confirmed: skills/kiss-harness/scripts/prompt.py:23-28, skills/kiss-harness/SKILL.md:103-104) |
+| `W2`, `BR2` | path, text | The worktree and the branch of the second implementer, only in a run with two | (confirmed: skills/kiss-harness/scripts/prompt.py:23-28, skills/kiss-harness/SKILL.md:112-114) |
+| `TITLE`, `APP` | text | The run's title; how to start the product, with its test data | (confirmed: skills/kiss-harness/SKILL.md:104-105) |
+| `BUDGET` | whole number, seconds | Your budget; with no key, the scripts compute one | (confirmed: skills/kiss-harness/scripts/prompt.py:89-103, 222-225, 267) |
+| `VERSION` | text | The KISS version that ran `start`, or `unknown` | (confirmed: skills/kiss-harness/scripts/prompt.py:226, 234) |
+| `START` | number, seconds since 1970 | The run's start time | (confirmed: skills/kiss-harness/scripts/prompt.py:218, 234) |
+| `WAITS` | list of seconds | Your answer times after the start; the clock leaves them out | (confirmed: skills/kiss-harness/scripts/prompt.py:106-108, 252-254) |
+| `PRE_WAITS` | list of seconds | Your answer times before the start; only the metrics line counts them | (confirmed: skills/kiss-harness/scripts/prompt.py:252-254, skills/kiss-harness/scripts/metrics.py:698-700) |
 
-A second `start` keeps `START`, `WAITS`, `PRE_WAITS` and `BUDGET`, and replaces every other key (confirmed: skills/kiss-harness/scripts/prompt.py:224-226).
+A second `start` keeps `START`, `WAITS`, `PRE_WAITS` and `BUDGET`, and replaces every other key (confirmed: skills/kiss-harness/scripts/prompt.py:232-234).
 
 ### tickets.json
 
-A list of tickets in build order. `tickets.py check` refuses any key that is not in this table (confirmed: skills/kiss-harness/scripts/tickets.py:73-75).
+A list of tickets in build order. `tickets.py check` refuses any key that is not in this table (confirmed: skills/kiss-harness/scripts/tickets.py:90-92).
 
 | Field | Form | Meaning | Evidence |
 |---|---|---|---|
-| `id` | like `T-1`, each one once | The ticket's name | (confirmed: skills/kiss-harness/scripts/tickets.py:30, 54-56, 76-77) |
-| `title`, `spec` | text, not blank | What to build | (confirmed: skills/kiss-harness/scripts/tickets.py:57-59) |
-| `acceptance` | list of text, not empty | The definition of done; `(reviewer) ` starts a line that only the reviewer checks | (confirmed: skills/kiss-harness/scripts/tickets.py:60-62, skills/kiss-harness/references/spec-and-tickets.md:52-55) |
-| `passes` | true or false | Starts false; the implementer sets it to true | (confirmed: skills/kiss-harness/scripts/tickets.py:63-64, skills/kiss-harness/templates/implementer.md:11) |
-| `files`, `symbols` | lists, optional | Hints for the implementer and the reviewer. `seeds`, from a run of KISS 3, is still accepted, and no script reads it | (confirmed: skills/kiss-harness/scripts/tickets.py:19-20, 33, 73, skills/kiss-harness/references/spec-and-tickets.md:49-51) |
-| `depends_on` | list of ids, optional | The tickets that must be done first | (confirmed: skills/kiss-harness/scripts/tickets.py:68-70, skills/kiss-harness/references/spec-and-tickets.md:45-47) |
-| `risky` | true or false, optional | The reviewer checks this ticket alone | (confirmed: skills/kiss-harness/scripts/tickets.py:20, 33, skills/kiss-harness/SKILL.md:81-82, 124) |
-| `weight` | 1, 2 or 3; none counts 1 | Its share of the time budget | (confirmed: skills/kiss-harness/scripts/tickets.py:71-72, skills/kiss-harness/scripts/prompt.py:92) |
+| `id` | like `T-1`, each one once | The ticket's name | (confirmed: skills/kiss-harness/scripts/tickets.py:46, 71-73, 93-94) |
+| `title`, `spec` | text, not blank | What to build | (confirmed: skills/kiss-harness/scripts/tickets.py:74-76) |
+| `acceptance` | list of text, not empty | The definition of done; `(reviewer) ` starts a line that only the reviewer checks | (confirmed: skills/kiss-harness/scripts/tickets.py:77-79, skills/kiss-harness/references/spec-and-tickets.md:53-56) |
+| `passes` | true or false | Starts false; the implementer sets it to true | (confirmed: skills/kiss-harness/scripts/tickets.py:80-81, skills/kiss-harness/templates/implementer.md:13) |
+| `files`, `symbols` | lists, optional | Hints for the implementer and the reviewer. `tickets.py plan` also reads `files`: two tickets that name the same file are built one after the other. `seeds`, from a run of KISS 3, is still accepted, and no script reads it | (confirmed: skills/kiss-harness/scripts/tickets.py:29-30, 50, 90, skills/kiss-harness/references/spec-and-tickets.md:49-52) |
+| `depends_on` | list of ids, optional | The tickets that must be done first. With two implementers, a ticket also waits for the earlier one that names the same file | (confirmed: skills/kiss-harness/scripts/tickets.py:85-87, 141-158, 376-391, skills/kiss-harness/references/spec-and-tickets.md:45-47) |
+| `risky` | true or false, optional | The reviewer checks this ticket alone | (confirmed: skills/kiss-harness/scripts/tickets.py:30, 50, skills/kiss-harness/SKILL.md:83-84, 147) |
+| `weight` | 1, 2 or 3; none counts 1 | Its share of the time budget | (confirmed: skills/kiss-harness/scripts/tickets.py:88-89, skills/kiss-harness/scripts/prompt.py:97) |
 
 After `freeze`, `check` compares the list with `tickets.orig.json` and refuses any change but `passes`, also an added, removed or moved
-ticket (confirmed: skills/kiss-harness/scripts/tickets.py:78-85). A second `freeze` replaces the copy with no such check (confirmed: skills/kiss-harness/scripts/tickets.py:394-398).
+ticket (confirmed: skills/kiss-harness/scripts/tickets.py:95-102). A second `freeze` replaces the copy with no such check (confirmed: skills/kiss-harness/scripts/tickets.py:895-899).
 
 ### decisions.md
 
@@ -106,20 +112,20 @@ People and agents read this file. A script or a search reads only these line for
 
 | Line | Written by | Read by, and the rule | Evidence |
 |---|---|---|---|
-| `Full check at <sha>: <result>` | Controller | `metrics.py --record` reads the last one: it must start with `pass`, and the sha (7 or more characters) must be `W`'s HEAD | (confirmed: skills/kiss-harness/references/close.md:19-21, skills/kiss-harness/scripts/metrics.py:652-660) |
-| `Full check at <sha>: pass (remote proof)` | Controller | The same, and HEAD must have a `Remote proof at <sha>: pass` line | (confirmed: skills/kiss-harness/scripts/metrics.py:661-662) |
-| `Remote proof at <40-character sha>: <result>` | `proof.py` only | `proof.py` and `metrics.py`. The result is `open` (`open; already on <names>` when a branch or tag that no yes covers held the commit before), `pass`, `fail`, `fail: the command pushed this commit to <names>, which no yes covers`, or `could not run: <why>`; a second proof of a sha replaces its line | (confirmed: skills/kiss-harness/scripts/proof.py:32, 59-72, 282-327, skills/kiss-harness/scripts/metrics.py:663-673) |
+| `Full check at <sha>: <result>` | Controller | `metrics.py --record` reads the last one: it must start with `pass`, and the sha (7 or more characters) must be `W`'s HEAD | (confirmed: skills/kiss-harness/references/close.md:21-22, skills/kiss-harness/scripts/metrics.py:659-667) |
+| `Full check at <sha>: pass (remote proof)` | Controller | The same, and HEAD must have a `Remote proof at <sha>: pass` line | (confirmed: skills/kiss-harness/scripts/metrics.py:668-669) |
+| `Remote proof at <40-character sha>: <result>` | `proof.py` only | `proof.py` and `metrics.py`. The result is `open` (`open; already on <names>` when a branch or tag that no yes covers held the commit before), `pass`, `fail`, `fail: the command pushed this commit to <names>, which no yes covers`, or `could not run: <why>`; a second proof of a sha replaces its line | (confirmed: skills/kiss-harness/scripts/proof.py:32, 59-72, 282-327, skills/kiss-harness/scripts/metrics.py:670-680) |
 | `Remote push yes for <host>/<owner>/<name>: this run (owner)` | `proof.py --yes` | `proof.py`: your yes to push test branches in this run | (confirmed: skills/kiss-harness/scripts/proof.py:36, 191, 271-278) |
-| `## Look back: open`, one line per question | Controller | Step 1 of the next run finds it with `grep` and asks each line; an answered line moves to `## Look back: answered` | (confirmed: skills/kiss-harness/SKILL.md:59-61, skills/kiss-harness/references/retro.md:23-25) |
+| `## Look back: open`, one line per question | Controller | Step 1 of the next run finds it with `grep` and asks each line; an answered line moves to `## Look back: answered` | (confirmed: skills/kiss-harness/SKILL.md:61-63, skills/kiss-harness/references/retro.md:23-25) |
 
 Lines for people and agents only: `D<n>. <question>: <answer> (owner, or recommended and accepted, or default)`
-(confirmed: skills/kiss-harness/references/spec-and-tickets.md:24-25), the "Triage" part (confirmed: skills/kiss-harness/SKILL.md:111-114), and `## Pause <time>` or `## Stop <time>` (confirmed: skills/kiss-harness/references/clock.md:3-5, 10-11).
+(confirmed: skills/kiss-harness/references/spec-and-tickets.md:24-25), the "Triage" part (confirmed: skills/kiss-harness/SKILL.md:121-124), and `## Pause <time>` or `## Stop <time>` (confirmed: skills/kiss-harness/references/clock.md:3-6, 11-13).
 
 ### progress.md
 
 Line 1 names the skills the run uses and their versions. Each ticket adds a `## <ID> <commit>` part: what was built, each
 test with its result, then `Skipped:` and `Risk:`. Each fix round adds a `## Fix round <n>` part
-(confirmed: skills/kiss-harness/SKILL.md:93-94, skills/kiss-harness/templates/implementer.md:11, skills/kiss-harness/templates/fix.md:4). No script reads it (inferred: the scripts only name its path in a prompt).
+(confirmed: skills/kiss-harness/SKILL.md:100-101, skills/kiss-harness/templates/implementer.md:13, skills/kiss-harness/templates/fix.md:4). No script reads it (inferred: the scripts only name its path in a prompt).
 
 ### calls.jsonl
 
@@ -130,7 +136,7 @@ share from it when the transcripts are gone (confirmed: skills/kiss-harness/scri
 ## metrics.md
 
 `.kiss/runs/metrics.md` has one line per run: `- <run>: Metrics: ...; Tokens: ...`. Only `metrics.py --record` writes it, and a second
-record of a run replaces its line (confirmed: skills/kiss-harness/scripts/metrics.py:708-730). The words of the line are in the close (confirmed: skills/kiss-harness/references/close.md:30-35). `kiss-dream` reads it before it
+record of a run replaces its line (confirmed: skills/kiss-harness/scripts/metrics.py:732-754). The words of the line are in the close (confirmed: skills/kiss-harness/references/close.md:31-36). `kiss-dream` reads it before it
 moves transcripts: a run with a `run.json`, no `calls.jsonl` and no line here still needs them (confirmed: skills/kiss-dream/scripts/guard.py:137-164, skills/kiss-dream/SKILL.md:92-94).
 
 ## A mini task's folder
@@ -237,7 +243,7 @@ old transcripts and this folder go to a dated folder in the Trash, never to `rm 
 | `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | The rule appended, or its old section replaced | No for an append; yes for a replace | (confirmed: skills/kiss-doctor/scripts/doctor.py:107-127, 256-275, 716-721, 867-870) |
 | `~/.local/bin/cgcallers` | A copy of `cgcallers.py` | No | (confirmed: skills/kiss-doctor/scripts/doctor.py:568-570, 736-740, 827) |
 | `<repo>/.git/info/exclude` | The ignore line of a `.kiss/` folder, appended | No | (confirmed: mods/kiss-mini/register.tsx:65-76, skills/kiss-mini/SKILL.md:50-53) |
-| `<repo>/.codegraph/` | CodeGraph's index: `codegraph init` and `sync` write it | No: CodeGraph can build it again | (confirmed: skills/kiss-doctor/scripts/doctor.py:571-572, skills/kiss-harness/SKILL.md:92) |
+| `<repo>/.codegraph/` | CodeGraph's index: `codegraph init` and `sync` write it | No: CodeGraph can build it again | (confirmed: skills/kiss-doctor/scripts/doctor.py:571-572, skills/kiss-harness/SKILL.md:97) |
 | `.kiss/leak-words.txt` of the KISS repo | The private words for `tools/leak_scan.py`: one pattern per line, `#` starts a comment. The owner writes it; only the scan reads it | Keep it, and never commit it: without it the scan refuses | (confirmed: tools/leak_scan.py:11-12, 32-53) |
 | `bench/results/<experiment>/` of the KISS repo | The benchmark's raw logs, diffs and grades. They hold paths of the computer, so git ignores them | Keep it: `report` and `publish` read it | (confirmed: bench/bench.py:23, .gitignore) |
 | `bench/report/result.md` of the KISS repo | The benchmark's public averages: names and numbers only | Git holds it | (confirmed: bench/bench.py:422-462) |
@@ -254,7 +260,7 @@ commands write its plugin and MCP files, not KISS (confirmed: skills/kiss-doctor
 | File | Read by | For | Evidence |
 |---|---|---|---|
 | `~/.claude/projects/*/<session>.jsonl`, and `agent-<id>.jsonl` with `agent-<id>.meta.json` under it | `metrics.py`; `kiss-dream` moves old ones to the Trash | Tokens, tool calls, an agent's last message | (confirmed: skills/kiss-harness/scripts/metrics.py:25-30, 142-156, skills/kiss-dream/SKILL.md:95-100) |
-| The version folders beside the running KISS | `prompt.py` | A newer installed KISS | (confirmed: skills/kiss-harness/scripts/prompt.py:175-195) |
+| The version folders beside the running KISS | `prompt.py` | A newer installed KISS | (confirmed: skills/kiss-harness/scripts/prompt.py:182-202) |
 | Each agent's instructions, plugin list and skill folders | `kiss-doctor` | The CodeGraph rule and the skills | (confirmed: skills/kiss-doctor/scripts/doctor.py:97-127) |
 | `.zshrc` and the other shell profiles, the project's `.claude/` settings, `~/.gemini/settings.json` | `kiss-doctor` | Where the feedback mode is set; CodeGraph's MCP server | (confirmed: skills/kiss-doctor/scripts/doctor.py:404-409, 431-466) |
 
@@ -279,7 +285,7 @@ KISS asks for no password and stores none on purpose (not confirmed: no line of 
 
 - A hand-off brief and a feedback block must hold no secret (confirmed: skills/kiss-mini/references/handoff.md:47, rules/feedback.md:21-23).
 - A reviewer writes a test token to a file in `SCR` and prints only its path, so `.kiss/scratch/` can hold test tokens
-  (confirmed: skills/kiss-harness/templates/reviewer.md:3). The facts file names the test accounts and how to sign in (confirmed: skills/kiss-harness/templates/project.md:42-46).
+  (confirmed: skills/kiss-harness/templates/reviewer.md:3). The facts file names the test accounts and how to sign in (confirmed: skills/kiss-harness/templates/project.md:47-51).
 - `calls.jsonl` keeps each Bash command whole, and the mod's store keeps the start of a worker's last 5 calls, so a secret typed
   into a command is saved there (inferred: skills/kiss-harness/scripts/metrics.py:61, 476-477, mods/kiss-mini/register.tsx:1192-1199).
 - A backup of `settings.json` holds every value of that file, also a secret in its `env` (inferred: skills/kiss-doctor/scripts/doctor.py:496-506).
@@ -291,7 +297,7 @@ KISS asks for no password and stores none on purpose (not confirmed: no line of 
 ## Open questions
 
 - Where does Claude Code keep the plugin store on disk, and how does a user clear it? (not confirmed: the mod only calls `$.store`)
-- Should a step remove `.kiss/scratch/<run>/` after the close? None does (inferred: skills/kiss-harness/references/close.md:69-73).
+- Should a step remove `.kiss/scratch/<run>/` after the close? None does (inferred: skills/kiss-harness/references/close.md:73-77).
 - The `status` word without the mod lists only folders with a `brief.md`, and the mod writes none: must it also list
   the tasks of the mod?
   (confirmed: skills/kiss-mini/SKILL.md:78-79, mods/kiss-mini/register.tsx:820-832)

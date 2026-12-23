@@ -15,6 +15,34 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-50 (2026-12-23): With two implementers, the strongest model reviews the whole
+
+- **Decided:** The work of each implementer gets a review of its own, by the next model below the strongest. After both are merged, the strongest model reads the whole change. In the product it checks what both touched, the lines that need both, each fix of the first two reviews, and again each line that only a reviewer can check. With a risky ticket it checks every line again. A `Models:` line of the facts file wins.
+- **Why:** The first reviews already tested the parts, so a second full test costs time and finds little. A line that only a reviewer can check has no automatic test, so a later change by the other implementer could break it and nobody would see it. Such lines are 15 to 20% of the acceptance lines of past runs.
+- **Rejected:** The reviewer of the last part also checks the whole: the owner wants the strongest model there. A full second test each time: in the replay it takes back 4 to 11 points of the time saved.
+- **Evidence:** the owner's answers of 2026-12-23, not released yet. The numbers come from a replay of past runs, not from a real run with two implementers.
+
+## DEC-49 (2026-12-23): The offer of tests on CI comes once, before the build
+
+- **Decided:** `tickets.py plan` prints the offer of a remote proof for the tickets gate, when the facts file has no answer, the repo has a CI workflow, and the full check takes more than 10 minutes or this computer cannot run two heavy tests side by side. One question has three answers: yes always, yes with a question at each run, or no. The answer goes into the facts file. This adds to DEC-30.
+- **Why:** The offer was only in the steps before a project's first run, and no facts file on the owner's computer had an answer. A question in the middle of a build stops the run when the owner is away.
+- **Rejected:** A question at each run: a standing yes for one repo and one branch pattern is enough.
+- **Evidence:** the owner's answer of 2026-12-23, not released yet.
+
+## DEC-48 (2026-12-23): One queue for the heavy tests of a computer
+
+- **Decided:** Each heavy command and each browser check starts through `heavy.py`. The first one starts at once. Another one starts beside it only when the free memory covers all needs and 2 GB more, and the load is below the number of cores. A value that is not known means: wait. The queue is one for the whole computer, and its files hold numbers only. The messages that held the product checks are gone.
+- **Why:** In a large project, heavy tests, the product and the browser take at least 52% of an implementer's time. Two agents that test at the same time can fill the memory of a small computer. A message between agents needs a turn of a model; the queue adds about 0.03 seconds to a test.
+- **Rejected:** Every other agent stops while a heavy test runs: in the replay that takes back half of the time saved in a large project, and one more agent added only 3 MB of memory. A list of allowed commands: the need of a test is a fact of the project.
+- **Evidence:** the owner's answers of 2026-12-23, not released yet.
+
+## DEC-47 (2026-12-23): Two implementers when the tickets allow it
+
+- **Decided:** A script plans one or two implementers from the links between the tickets and the files they name. It plans a second one only when that saves 20% or more of the build weight. Tickets that need each other stay with one implementer. Each implementer has its own worktree and branch, and the controller merges their finished commits between two turns. The owner sees the plan at the tickets gate. This replaces "one subagent builds all tickets" in DEC-2.
+- **Why:** In a replay of 54 past runs, 25 pass the limit, and their build and review take 27 to 42% less time. A second pair of agents costs about 2 dollars in a run of about 35.
+- **Rejected:** Three or more implementers: a third one adds 1 to 5 points. One agent per ticket: each new agent reads the code again.
+- **Evidence:** the owner's yes of 2026-12-23, not released yet. The replay is a calculation; no real run with two implementers is measured yet.
+
 ## DEC-46 (2026-12-23): The reviewer works while it waits, and repeats each action
 
 - **Decided:** The reviewer starts the product first and reads the code while it starts. Checks that share no data run at the same time, unless the facts file says one at a time. It does each action that changes something twice, and once stops it half-way and runs it again.

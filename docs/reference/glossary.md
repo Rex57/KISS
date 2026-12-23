@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2cc4aecd07c6.
+Commit: 8d8638fbdc5d.
 
 One name for each thing. The docs gate reads the "Old names" column: a living page that uses an old name fails.
 
@@ -10,10 +10,10 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 
 | Name | Means | Old names |
 |---|---|---|
-| owner | The person KISS works for. Only the owner passes a gate. (confirmed: skills/kiss-harness/SKILL.md:196) | |
-| controller | The main session of a harness run. It writes no product code. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
-| implementer | The one subagent that builds the tickets and gets each fix. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
-| reviewer | The one subagent that uses the running product and reports each issue. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
+| owner | The person KISS works for. Only the owner passes a gate. (confirmed: skills/kiss-harness/SKILL.md:237) | |
+| controller | The main session of a harness run. It writes no product code. (confirmed: skills/kiss-harness/SKILL.md:9-12) | |
+| implementer | The subagent that builds the tickets and gets each fix. A run has one, or two when the plan says so. (confirmed: skills/kiss-harness/SKILL.md:9-12, 88-89) | |
+| reviewer | The subagent that uses the running product and reports each issue. With two implementers, each one's work has its own reviewer, and then one checks the whole. (confirmed: skills/kiss-harness/SKILL.md:9-12, 171-179) | |
 | worker | The background subagent that does one side task. (confirmed: skills/kiss-mini/SKILL.md:10) | |
 | host | The background Claude Code session that starts the workers of a repo. (confirmed: skills/kiss-mini/SKILL.md:14-15) | |
 
@@ -21,14 +21,17 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 
 | Name | Means | Old names |
 |---|---|---|
-| run | One pass of `kiss-harness`, from the questions to the merge. Its folder is `.kiss/runs/<date>-<name>/`. (confirmed: skills/kiss-harness/SKILL.md:55) | |
-| facts file | `.kiss/project.md`: how to run, test and check this one project. (confirmed: skills/kiss-harness/SKILL.md:41) | |
-| decision | A choice that is costly to undo, with a number `D<n>`. (confirmed: skills/kiss-harness/SKILL.md:190) | |
-| gate | A fixed point where the owner says go. It has a name and no number. (confirmed: skills/kiss-harness/SKILL.md:196) | |
-| ticket | One piece of work with its acceptance lines, in `tickets.json`. (confirmed: skills/kiss-harness/SKILL.md:78) | |
-| risky ticket | A ticket with a review of its own before the final review. (confirmed: skills/kiss-harness/SKILL.md:124) | |
+| run | One pass of `kiss-harness`, from the questions to the merge. Its folder is `.kiss/runs/<date>-<name>/`. (confirmed: skills/kiss-harness/SKILL.md:57) | |
+| facts file | `.kiss/project.md`: how to run, test and check this one project. (confirmed: skills/kiss-harness/SKILL.md:42) | |
+| decision | A choice that is costly to undo, with a number `D<n>`. (confirmed: skills/kiss-harness/SKILL.md:231) | |
+| gate | A fixed point where the owner says go. It has a name and no number. (confirmed: skills/kiss-harness/SKILL.md:237) | |
+| ticket | One piece of work with its acceptance lines, in `tickets.json`. (confirmed: skills/kiss-harness/SKILL.md:80) | |
+| risky ticket | A ticket with a review of its own before the final review. (confirmed: skills/kiss-harness/SKILL.md:147) | |
+| lane | The tickets of one implementer, in a run with two. (confirmed: skills/kiss-harness/scripts/tickets.py:10-12) | |
+| heavy test | A command that needs much memory, or the browser check. The facts file names it. (confirmed: skills/kiss-harness/templates/project.md:23-27) | |
+| test queue | The one line in which the heavy tests of a computer wait. (confirmed: skills/kiss-harness/scripts/heavy.py:2-8) | |
 | seam | The place where a test meets the code. Each acceptance line names one. (confirmed: skills/kiss-harness/references/spec-and-tickets.md:33, 48) | |
-| mutant | A fault put in on purpose, to see a test fail. (confirmed: skills/kiss-harness/templates/reviewer.md:17) | |
+| mutant | A fault put in on purpose, to see a test fail. (confirmed: skills/kiss-harness/templates/reviewer.md:18) | |
 | remote proof | The full test on the project's own CI, started by the controller. (confirmed: skills/kiss-harness/references/remote-proof.md:6) | |
 | full check | The project's whole test run, done by the controller at the close. (confirmed: skills/kiss-harness/references/close.md:12) | |
 
