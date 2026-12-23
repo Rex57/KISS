@@ -15,7 +15,7 @@ LIMIT = 600  # seconds for one test
 PROMPT_READS = ("skills/kiss-harness/templates/*", "skills/kiss-harness/SKILL.md", "skills/kiss-harness/references/close.md",
                 "skills/kiss-harness/references/clock.md", "skills/kiss-harness/references/traps.md", "mods/kiss-mini/register.tsx",
                 "skills/kiss-mini/references/handoff.md", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json",
-                "gemini-extension.json", ".antigravity-plugin/plugin.json")
+                "gemini-extension.json", ".antigravity-plugin/plugin.json", "skills/kiss-harness/scripts/tickets.py")
 
 
 def plan(root, files):
@@ -188,7 +188,7 @@ def selftest():
             # F3: a file that prompt.py's selftest reads starts it
             write("skills/kiss-harness/scripts/prompt.py", ok), write("skills/kiss-harness/templates/fix.md", "")
             for f, count in (("skills/kiss-harness/templates/fix.md", 3), ("skills/kiss-harness/SKILL.md", 3),
-                             ("skills/kiss-harness/references/clock.md", 3), ("gemini-extension.json", 2)):
+                             ("skills/kiss-harness/references/clock.md", 3), ("gemini-extension.json", 2), ("skills/kiss-harness/scripts/tickets.py", 1)):
                 code, said = cli(f)
                 assert code == 0 and said[-1].startswith("tests: %d passed in " % count), (f, said)
             asked()
