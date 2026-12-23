@@ -92,8 +92,8 @@ What changed, and what each change gave:
   that a strong model takes by itself are gone, and so are second copies of a rule that a script holds. The guards on your
   data, your secrets and your yes stay. A second agent compared each old text with the new one, and the rules it found
   missing went back in.
-- **Fewer new implementers.** An agent now goes on until its context is near the limit. Before, a long run started a new one
-  after every second turn, and each new one had to read the code again.
+- **Fewer new implementers.** On Claude Code, an agent now goes on until its context is near the limit. Before, a long
+  run started a new one after every second turn, and each new one had to read the code again.
 - **Fast scripts.** The scripts that an agent waits for. The first two were timed on this repo, `metrics.py` on a project
   with 259 indexed code files and 1.3 GB of session logs:
 

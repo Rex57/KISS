@@ -24,7 +24,7 @@ evidence is marked inferred.
 
 ## DEC-40 (2026-12-23): A skill text names goals, limits and formats, not each step
 
-- **Decided:** Each skill keeps its safety checks, the owner's yes, the facts a model cannot know, the formats that a script reads, and one final check against clear criteria. A step that a strong model takes by itself is out, and so is a second copy of a rule that a script holds. A new implementer starts only on the mark of `metrics.py --context`.
+- **Decided:** Each skill keeps its safety checks, the owner's yes, the facts a model cannot know, the formats that a script reads, and one final check against clear criteria. A step that a strong model takes by itself is out, and so is a second copy of a rule that a script holds. On Claude Code, a new implementer starts only on the mark of `metrics.py --context`; the other agents have no such mark and keep the change after two turns in a long run.
 - **Why:** A fixed method slowed the implementer with no better result (DEC-36). The texts are 16% shorter. Two independent readers compared old and new; six lost rules went back in, and one gate was made exact.
 - **Rejected:** A target length for each text: a guard can be lost to reach a number.
 - **Evidence:** the owner's request of 2026-12-23; commits 4be9d44, a37da99, f75f86c, 98c0de2, 81570e6, d86ecd7, cdf3d13, 8218dd7, 0e0e956, 5a74072, b076a00, not released yet. The benchmark did not measure these texts.
