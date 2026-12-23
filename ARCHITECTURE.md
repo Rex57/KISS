@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 6deb737443d7.
+Commit: 368d8c4c930b.
 
 This page says how the parts of KISS fit, and it holds the one [code map](#the-code-map). Other facts have other homes:
 [what KISS does for a user](docs/reference/kiss-fsd.md), [every command](docs/reference/commands.md),
@@ -95,12 +95,12 @@ Figure: the controller stands between the owner and the two subagents, and the r
 - The **controller** is the user's main session. It writes the spec and the tickets, sorts the findings, and never writes product code (confirmed: skills/kiss-harness/SKILL.md:9-11).
 - The **implementer** builds in W, a git worktree on its own branch (confirmed: skills/kiss-harness/SKILL.md:92, skills/kiss-harness/templates/implementer.md:5).
 - The **reviewer** only reads W. It runs the product from its own copy of the head, because the implementer can still build in W (confirmed: skills/kiss-harness/templates/reviewer.md:3).
-- A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:153, 157-158, docs/decisions.md:279-280).
+- A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:153, 157-158, docs/decisions.md:293-294).
 - A full context is an exception. `metrics.py --context` marks the agent, and the work goes to a new one, which reads
   `progress.md` first. In a fix round or a recheck, `prompt.py handoff` prints its whole prompt. Between tickets, it gets
   the first prompt again (confirmed: skills/kiss-harness/references/agents.md:14-23,
   skills/kiss-harness/scripts/metrics.py:70, 633-634).
-- An agent that is not marked goes on, however many turns it had (confirmed: skills/kiss-harness/SKILL.md:116-117).
+- An agent that is not marked goes on. Where no script can mark one (Codex, Gemini CLI, Antigravity), a run of more than 8 tickets gets a new implementer after every second turn (confirmed: skills/kiss-harness/SKILL.md:116-117).
 - A risky ticket gets a review of its own, from a new reviewer (confirmed: skills/kiss-harness/SKILL.md:124-128, 135-136).
 - The merge is built in a second worktree beside the main checkout. Then main moves to that commit by a fast-forward (confirmed: skills/kiss-harness/references/close.md:43-53).
 
