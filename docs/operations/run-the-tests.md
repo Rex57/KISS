@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2266ddea1d7c.
+Commit: 6deb737443d7.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -13,7 +13,7 @@ KISS has no CI service. The `.github/` folder holds only an issue template (conf
 | Need | For | Mark |
 |---|---|---|
 | Python 3.9 or later | every script and selftest (the scripts use the standard library only) | (confirmed: skills/kiss-doctor/scripts/doctor.py:361) |
-| `claude` CLI | `claude plugin validate .` and `claude plugin test .` | (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37) |
+| `claude` CLI | `claude plugin validate .` and `claude plugin test .` | (confirmed: tools/run_tests.py:34-35) |
 | TypeScript (`tsc`) and the types that Claude Code writes in `.claude-plugin/types` | the type check of the mod | (confirmed: mods/kiss-mini/tsconfig.json:9), (confirmed: .gitignore:11-12) |
 | `git` | the docs gate and several selftests, which build scratch repos | (inferred: the selftests of check_docs.py and proof.py run git in scratch folders) |
 
@@ -35,35 +35,34 @@ It does not run the leak scan or the type check, and it never starts itself: `py
 
 ## One script
 
-Each script has a `--selftest`. It plants its faults in a scratch folder, checks that the code catches each one, and prints `<name> selftest ok` (inferred: the last line of each of the 17 selftests at this commit). The exit code is 0 on a pass.
+Each script has a `--selftest`. It plants its faults in a scratch folder, checks that the code catches each one, and prints `<name> selftest ok` (inferred: the last line of each of the 16 selftests at this commit). The exit code is 0 on a pass.
 
 ```
 python3 -I skills/kiss-harness/scripts/tickets.py --selftest
 ```
 
-The 17 scripts that take `--selftest`:
+The 16 scripts that take `--selftest`:
 
 | Script | Mark |
 |---|---|
 | `skills/kiss-code-clean/scripts/rank.py` | (confirmed: skills/kiss-code-clean/scripts/rank.py:67) |
-| `skills/kiss-docs/scripts/cite.py` | (confirmed: skills/kiss-docs/scripts/cite.py:125) |
+| `skills/kiss-docs/scripts/cite.py` | (confirmed: skills/kiss-docs/scripts/cite.py:232) |
 | `skills/kiss-doctor/scripts/doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:1791) |
 | `skills/kiss-dream/scripts/check_memory.py` | (confirmed: skills/kiss-dream/scripts/check_memory.py:143) |
 | `skills/kiss-dream/scripts/guard.py` | (confirmed: skills/kiss-dream/scripts/guard.py:313) |
-| `skills/kiss-harness/scripts/briefs.py` | (confirmed: skills/kiss-harness/scripts/briefs.py:202) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:703) |
-| `skills/kiss-harness/scripts/cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368) |
-| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1302) |
+| `skills/kiss-harness/scripts/cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:394) |
+| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1315) |
 | `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:324) |
 | `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:252) |
-| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:407) |
+| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:380) |
 | `skills/kiss-housekeeping/scripts/check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:365) |
 | `skills/kiss-housekeeping/scripts/inventory.py` | (confirmed: skills/kiss-housekeeping/scripts/inventory.py:115) |
 | `skills/kiss-housekeeping/scripts/move_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/move_docs.py:217) |
 | `rules/feedback.py` | (confirmed: rules/feedback.py:54) |
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:255) |
 
-The one command also runs the selftests of `bench/bench.py`, `tools/check_docs.py` and `tools/leak_scan.py`: 20 selftests, and with the mod tests, the plugin check and the docs gate 23 tests (inferred: one run on 2026-12-23, 21 seconds). It finds them by the globs of its `SCRIPTS` line (confirmed: tools/run_tests.py:12), so a new script with a `--selftest` in one of these folders needs no other change. `proof.py --selftest` runs its parts at the same time, and `--selftest <part>` runs one of them (confirmed: skills/kiss-harness/scripts/proof.py:252-253, 332-343).
+The one command also runs the selftests of `bench/bench.py`, `tools/check_docs.py` and `tools/leak_scan.py`: 19 selftests, and with the mod tests, the plugin check and the docs gate 22 tests (inferred: one run on 2026-12-23, 22 seconds). It finds them by the globs of its `SCRIPTS` line (confirmed: tools/run_tests.py:12), so a new script with a `--selftest` in one of these folders needs no other change. `proof.py --selftest` runs its parts at the same time, and `--selftest <part>` runs one of them (confirmed: skills/kiss-harness/scripts/proof.py:252-253, 332-343).
 
 ## The mod tests
 
@@ -71,7 +70,7 @@ The one command also runs the selftests of `bench/bench.py`, `tools/check_docs.p
 claude plugin test .
 ```
 
-This runs the four `*.test.tsx` files of `mods/kiss-mini/`. They share the helpers of `world.tsx`, which come from `claude-code/testing` (confirmed: mods/kiss-mini/world.tsx:1-2). Import `test` from `world.tsx`: it gives each test 60 seconds, not the kit's 5, because the one command runs all tests at the same time (confirmed: mods/kiss-mini/world.tsx:5-6). The tests run the mod against a fake engine: a test has no process to run, so the fake takes the shell text the mod sends (confirmed: mods/kiss-mini/world.tsx:19-20). At this commit: 294 pass, 0 fail, in about 8 seconds when it runs alone (inferred: runs on 2026-12-22).
+This runs the four `*.test.tsx` files of `mods/kiss-mini/`. They share the helpers of `world.tsx`, which come from `claude-code/testing` (confirmed: mods/kiss-mini/world.tsx:1-2). Import `test` from `world.tsx`: it gives each test 60 seconds, not the kit's 5, because the one command runs all tests at the same time (confirmed: mods/kiss-mini/world.tsx:5-6). The tests run the mod against a fake engine: a test has no process to run, so the fake takes the shell text the mod sends (confirmed: mods/kiss-mini/world.tsx:19-20). At this commit: 294 pass, 0 fail, in about 7 seconds when it runs alone (inferred: one run on 2026-12-23).
 
 ## Validate the plugin
 
@@ -87,7 +86,7 @@ It checks the plugin and its manifests and prints "Validation passed". It does n
 tsc -p mods/kiss-mini
 ```
 
-The config sets `strict`, `noUncheckedIndexedAccess` and `noEmit`, and includes the types folder of Claude Code (confirmed: mods/kiss-mini/tsconfig.json:5-6), (confirmed: mods/kiss-mini/tsconfig.json:9). The folder `.claude-plugin/types` and the root `tsconfig.json` appear when Claude Code loads the plugin from a checkout; git ignores them (confirmed: .gitignore:11-12). The command ends with "No errors found" at this commit (inferred: one run with TypeScript 5.9.3). (not confirmed: no file of the repo names this command.)
+The config sets `strict`, `noUncheckedIndexedAccess` and `noEmit`, and includes the types folder of Claude Code (confirmed: mods/kiss-mini/tsconfig.json:5-6), (confirmed: mods/kiss-mini/tsconfig.json:9). The folder `.claude-plugin/types` and the root `tsconfig.json` appear when Claude Code loads the plugin from a checkout; git ignores them (confirmed: .gitignore:11-12). The command prints nothing and exits 0 at this commit (inferred: one run with TypeScript 5.9.3). (not confirmed: no file of the repo names this command.)
 
 ## The docs gate
 
@@ -97,7 +96,7 @@ python3 -I tools/check_docs.py .
 
 The gate reports and exits 1 on any failure; warnings (a stale page, a long agent file) do not fail it (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:4), (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:233-238). `tools/check_docs.py` is this repo's own copy of `skills/kiss-housekeeping/scripts/check_docs.py`: only its `CONFIG` differs. When you change the master, copy it again and keep that `CONFIG`. The keys of its `CONFIG` are in [settings.md](../reference/settings.md). The one command above runs its `--selftest`.
 
-For a page written by `kiss-docs`, also run the citation check. It fails when a cited file or line is not at the commit of the page's `Commit:` line (confirmed: skills/kiss-docs/scripts/cite.py:3-5), (confirmed: skills/kiss-docs/scripts/cite.py:12-14).
+For a page written by `kiss-docs`, also run the citation check. It fails when a cited file or line is not at the commit of the page's `Commit:` line (confirmed: skills/kiss-docs/scripts/cite.py:3-5), (confirmed: skills/kiss-docs/scripts/cite.py:13-15).
 
 ```
 python3 -I skills/kiss-docs/scripts/cite.py . docs/reference/settings.md
@@ -105,7 +104,12 @@ python3 -I skills/kiss-docs/scripts/cite.py . docs/reference/settings.md
 
 ## What "all" means before a release
 
-The update skill's test step lists: every `--selftest`, `claude plugin validate .`, `claude plugin test .`, and the leak scan, `python3 -I tools/leak_scan.py` (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-37). Add the type check and the docs gate to that list (inferred: the type check guards the mod, and the housekeeping skill says to add the gate to the suite, skills/kiss-housekeeping/SKILL.md:85). The version in the four manifests and the tag belong to [release.md](release.md).
+The update skill's test step runs the one command, `python3 -I tools/run_tests.py`
+(confirmed: .claude/skills/kiss-check-update/SKILL.md:33). That is every `--selftest`, `claude plugin validate .`,
+`claude plugin test .` and the docs gate (confirmed: tools/run_tests.py:34-39). Its next step runs the leak scan,
+`python3 -I tools/leak_scan.py`, after the commit (confirmed: .claude/skills/kiss-check-update/SKILL.md:36-38).
+Add the type check (inferred: it guards the mod, and tools/run_tests.py:34-39 does not run it). The version in the four
+manifests and the tag belong to [release.md](release.md).
 
 ## What no test covers
 

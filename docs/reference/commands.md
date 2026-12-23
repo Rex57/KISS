@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2266ddea1d7c.
+Commit: 6deb737443d7.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 
@@ -47,20 +47,20 @@ The other three agents have a form of their own. No skill text, manifest or scri
 | `pdf <name>` | Make a PDF copy of that page in `docs/pdf/<kind>/` | confirmed: skills/kiss-docs/SKILL.md:24 |
 | no word | Find the document from the request; when the request names none, do `all` | confirmed: skills/kiss-docs/SKILL.md:26-27 |
 
-The skill asks for `<name>` when the request gives none (confirmed: skills/kiss-docs/SKILL.md:139-140). A name is lower case with hyphens (confirmed: skills/kiss-docs/SKILL.md:12). The skill never overwrites a page that exists without asking (confirmed: skills/kiss-docs/SKILL.md:47). The kiss-harness close and kiss-housekeeping run the `fsd` job after the owner's yes, so the owner types no second command (confirmed: skills/kiss-docs/SKILL.md:12-13).
+The skill asks for `<name>` when the request gives none (confirmed: skills/kiss-docs/SKILL.md:127). A name is lower case with hyphens (confirmed: skills/kiss-docs/SKILL.md:12). The skill never overwrites a page that exists without asking (confirmed: skills/kiss-docs/SKILL.md:52). The kiss-harness close and kiss-housekeeping run the `fsd` job after the owner's yes, so the owner types no second command (confirmed: skills/kiss-docs/SKILL.md:12-13).
 
 ### kiss-mini
 
-The argument hint of the skill is `[--now] <task> [--base <branch>] | ask <question> | watch pr <n> | watch run <id> | watch <test command> | stop <id> | status` (confirmed: skills/kiss-mini/SKILL.md:5).
+The argument hint of the skill is `[--now] <task> [--base <branch>] | ask <question> | watch pr <n> | watch run <id> | watch <test command> | stop <id> | status` (confirmed: skills/kiss-mini/SKILL.md:4).
 
 | Form | What it does | Mark |
 |---|---|---|
-| `/kiss-mini <task>` | A code task (kind bug when it reports a failure) on its own branch `mini/<id>` | confirmed: skills/kiss-mini/SKILL.md:41-42 |
+| `/kiss-mini <task>` | A code task (kind bug when it reports a failure) on its own branch `mini/<id>` | confirmed: skills/kiss-mini/SKILL.md:35-36 |
 | `--base <branch>` | The task's base branch. Default: the current branch of the checkout | confirmed: mods/kiss-mini/register.tsx:1113-1117 |
-| `--now` | The owner orders the task outright: the brief says `Checks: skip (owner)`. Without it: `Checks: run` | confirmed: skills/kiss-mini/SKILL.md:50-52 |
-| `ask <question>` | A question task: no file and no git state changes. The worker runs only the git commands that read: `status`, `log`, `diff`, `show`, `rev-parse`, `rev-list`, `ls-files`, `cat-file`, `blame`, `grep`, `merge-base`, `describe` | confirmed: skills/kiss-mini/SKILL.md:43-44, mods/kiss-mini/register.tsx:189-191 |
+| `--now` | The owner orders the task outright: the brief says `Checks: skip (owner)`. Without it: `Checks: run` | confirmed: skills/kiss-mini/SKILL.md:43-44 |
+| `ask <question>` | A question task: no file and no git state changes. The worker runs only the git commands that read: `status`, `log`, `diff`, `show`, `rev-parse`, `rev-list`, `ls-files`, `cat-file`, `blame`, `grep`, `merge-base`, `describe` | confirmed: skills/kiss-mini/SKILL.md:37, skills/kiss-mini/references/handoff.md:104-106, mods/kiss-mini/register.tsx:189-191 |
 | `watch pr <n>`, `watch run <id>`, `watch <test command>` | A watch task. A word other than `pr` or `run` makes the rest a test command | confirmed: mods/kiss-mini/register.tsx:495-498 |
-| `stop <id>` | Ask the host to stop that task; the task ends `failed` and keeps its worktree | confirmed: skills/kiss-mini/SKILL.md:47-49 |
+| `stop <id>` | Ask the host to stop that task; the task ends `failed` and keeps its worktree | confirmed: skills/kiss-mini/SKILL.md:40-42 |
 | `status` | One line per task: `<id> <kind> <state>: <title>`, then `- <report>` when there is one | confirmed: mods/kiss-mini/register.tsx:1124-1125 |
 | no argument | Open the kiss-mini pane (mod only) | confirmed: mods/kiss-mini/register.tsx:1095-1098 |
 
@@ -77,7 +77,7 @@ The mod reads `--now` in any place of the arguments (confirmed: mods/kiss-mini/r
 
 The pane has four delivery buttons: Merge into the base, Push, Draft PR and Discard. Only the owner's press runs them (confirmed: mods/kiss-mini/register.tsx:892, 902).
 
-An agent with no mod runs the steps of the skill in place of the mod (confirmed: skills/kiss-mini/SKILL.md:14-24).
+An agent with no mod runs the steps of the skill in place of the mod (confirmed: skills/kiss-mini/SKILL.md:14-18).
 
 ### kiss-doctor
 
@@ -85,9 +85,9 @@ An agent with no mod runs the steps of the skill in place of the mod (confirmed:
 |---|---|---|
 | `kiss-doctor` | Check each agent whose CLI is on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:1809 |
 | `kiss-doctor <agent> ...` | Check only the named agents: `claude`, `codex`, `gemini`, `antigravity` | confirmed: skills/kiss-doctor/scripts/doctor.py:27, skills/kiss-doctor/scripts/doctor.py:1810-1812 |
-| `kiss-doctor setup [<agent> ...]` | Print the numbered plan of what is missing. It installs nothing | confirmed: skills/kiss-doctor/SKILL.md:20-31 |
-| `setup ... --apply <answer> --plan <id>` | Run the plan items named by the answer (`all`, `none` or numbers such as `1,3`). The skill runs it only after the owner's answer | confirmed: skills/kiss-doctor/SKILL.md:32-37, skills/kiss-doctor/scripts/doctor.py:803-813 |
-| `kiss-doctor feedback on` or `feedback off` | Switch the feedback mode for the agent that runs the skill. Claude Code: writes `env.KISS_FEEDBACK` ("1" or "0") in the user settings, after a backup. Other agents: prints what to add by hand | confirmed: skills/kiss-doctor/SKILL.md:13-18, skills/kiss-doctor/scripts/doctor.py:475-493 |
+| `kiss-doctor setup [<agent> ...]` | Print the numbered plan of what is missing. It installs nothing | confirmed: skills/kiss-doctor/SKILL.md:19-23, skills/kiss-doctor/scripts/doctor.py:9-10 |
+| `setup ... --apply <answer> --plan <id>` | Run the plan items named by the answer (`all`, `none` or numbers such as `1,3`). The skill runs it only after the owner's answer | confirmed: skills/kiss-doctor/SKILL.md:24-32, skills/kiss-doctor/scripts/doctor.py:803-813 |
+| `kiss-doctor feedback on` or `feedback off` | Switch the feedback mode for the agent that runs the skill. Claude Code: writes `env.KISS_FEEDBACK` ("1" or "0") in the user settings, after a backup. Other agents: prints what to add by hand | confirmed: skills/kiss-doctor/SKILL.md:13-17, skills/kiss-doctor/scripts/doctor.py:475-493 |
 
 ### Other skills
 
@@ -96,24 +96,23 @@ An agent with no mod runs the steps of the skill in place of the mod (confirmed:
 | kiss-system-design | `<name>` continues a design in a new session. The design name is lower case with hyphens | confirmed: skills/kiss-system-design/SKILL.md:14-19 |
 | kiss-harness | No word. The user names the feature or the list of changes in the request | (inferred: the description at skills/kiss-harness/SKILL.md:3 holds no argument form) |
 | kiss-dream | No word. The user's "tidy up memory", or the skill's name, is the go for the whole flow. Other words get the plan first | confirmed: skills/kiss-dream/SKILL.md:12-13 |
-| kiss-housekeeping | No word. The run is picked from the request: First run, Upkeep or One page | confirmed: skills/kiss-housekeeping/SKILL.md:13-16 |
+| kiss-housekeeping | No word. The run is picked from the request: First run, Upkeep or One page | confirmed: skills/kiss-housekeeping/SKILL.md:11-14 |
 | kiss-code-clean | No word. The scope is the repo, or the folder the owner names | confirmed: skills/kiss-code-clean/SKILL.md:10-12 |
 
 ## 3. Scripts
 
-Every script runs as `python3 -I <path> ...` and uses the standard library only. Each script takes `--selftest` as its one argument and runs its own checks. A wrong call prints the script's docstring on stderr and exits 1 (inferred: each `main` calls sys.exit with the docstring, for example skills/kiss-docs/scripts/cite.py:127-128).
+Every script runs as `python3 -I <path> ...` and uses the standard library only. Each script takes `--selftest` as its one argument and runs its own checks. A wrong call prints the script's docstring on stderr and exits 1 (inferred: each `main` calls sys.exit with the docstring, for example skills/kiss-docs/scripts/cite.py:234-235).
 
 ### kiss-harness (skills/kiss-harness/scripts/)
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `briefs.py RUN W BRANCH ID [ID ...]` | Writes `RUN/briefs/task-<ID>-brief.md` and `seed-<ID>.md`; prints `<ID> <chars> chars <path>` per file | 0 when done. 1 on a wrong or missing index of W (an assert) | confirmed: skills/kiss-harness/scripts/briefs.py:4-10, skills/kiss-harness/scripts/briefs.py:89-121, skills/kiss-harness/scripts/briefs.py:201-205 |
 | `callcheck.py [-p W] --cached` or `<base>..<head>` | The cgcallers block of each removed, renamed or re-signed name, then a count line | 0. 1 on a wrong form | confirmed: skills/kiss-harness/scripts/callcheck.py:4-17, skills/kiss-harness/scripts/callcheck.py:702-712 |
-| `cgcallers.py NAME [-p W] [-f FILE] [--all]` | One block per definition of NAME: the definition, its caller lines marked `[both]`, `[grep only]`, `[cg only]`, `[cg guess]` or `[lsp]`, and a count line | 0. 1 when W has no index of its own (a refusal). 2 with no NAME (argparse) | confirmed: skills/kiss-harness/scripts/cgcallers.py:4-27, skills/kiss-harness/scripts/cgcallers.py:360-381, skills/kiss-harness/scripts/cgcallers.py:736-737 |
-| `metrics.py R` | One line: the token part of the metrics line | 0. 1 with no transcripts and no `calls.jsonl` | confirmed: skills/kiss-harness/scripts/metrics.py:4-5, skills/kiss-harness/scripts/metrics.py:594-606 |
-| `metrics.py R --context` | One line per subagent: role, id, context now; marked from 90% of the bound | 0 | confirmed: skills/kiss-harness/scripts/metrics.py:6-8, skills/kiss-harness/scripts/metrics.py:1306-1307 |
-| `metrics.py R --record "<line>"` | The full metrics line. Writes `metrics.md` (one line per run) and `R/calls.jsonl` | 0. 1 when no passed full check stands at the HEAD of W (a refusal) | confirmed: skills/kiss-harness/scripts/metrics.py:9-20, skills/kiss-harness/scripts/metrics.py:695-719 |
-| `metrics.py --last <transcript>` | The last assistant text of a subagent transcript | 0 | confirmed: skills/kiss-harness/scripts/metrics.py:21-22, skills/kiss-harness/scripts/metrics.py:1304-1305 |
+| `cgcallers.py NAME [-p W] [-f FILE] [--all]` | One block per definition of NAME: the definition, its caller lines marked `[both]`, `[grep only]`, `[cg only]`, `[cg guess]` or `[lsp]`, and a count line | 0. 1 when W has no index of its own (a refusal). 2 with no NAME (argparse) | confirmed: skills/kiss-harness/scripts/cgcallers.py:4-27, skills/kiss-harness/scripts/cgcallers.py:386-407, skills/kiss-harness/scripts/cgcallers.py:782-783 |
+| `metrics.py R` | One line: the token part of the metrics line | 0. 1 with no transcripts and no `calls.jsonl` | confirmed: skills/kiss-harness/scripts/metrics.py:4-5, skills/kiss-harness/scripts/metrics.py:607-619 |
+| `metrics.py R --context` | One line per subagent: role, id, context now; marked from 90% of the bound | 0 | confirmed: skills/kiss-harness/scripts/metrics.py:6-8, skills/kiss-harness/scripts/metrics.py:1319-1320 |
+| `metrics.py R --record "<line>"` | The full metrics line. Writes `metrics.md` (one line per run) and `R/calls.jsonl` | 0. 1 when no passed full check stands at the HEAD of W (a refusal) | confirmed: skills/kiss-harness/scripts/metrics.py:9-20, skills/kiss-harness/scripts/metrics.py:708-732 |
+| `metrics.py --last <transcript>` | The last assistant text of a subagent transcript | 0 | confirmed: skills/kiss-harness/scripts/metrics.py:21-22, skills/kiss-harness/scripts/metrics.py:1317-1318 |
 | `prompt.py start R KEY=VALUE ...` | Writes `R/run.json`; prints `wrote <path>: <keys>, VERSION <v>` and a WARN for each facts line the run needs and lacks | 0. 1 on a bad value, or on a damaged `run.json`: each command of `prompt.py` that reads it, and `tickets.py continue`, names the file and leaves it as it is | confirmed: skills/kiss-harness/scripts/prompt.py:65-80, skills/kiss-harness/scripts/prompt.py:4-6, skills/kiss-harness/scripts/prompt.py:22-23, skills/kiss-harness/scripts/prompt.py:196-204 |
 | `prompt.py <step> R [KEY=VALUE ...]`, step one of `implementer`, `reviewer`, `severity`, `fix`, `recheck` | One filled prompt | 0. 1 on a missing value | confirmed: skills/kiss-harness/scripts/prompt.py:7, skills/kiss-harness/scripts/prompt.py:48, skills/kiss-harness/scripts/prompt.py:323-336 |
 | `prompt.py handoff R [ROLE=...] ROUND=<n> ...` | A new agent's prompt for fix round n | 0. 1 on a wrong form | confirmed: skills/kiss-harness/scripts/prompt.py:8-17, skills/kiss-harness/scripts/prompt.py:326-327 |
@@ -121,11 +120,10 @@ Every script runs as `python3 -I <path> ...` and uses the standard library only.
 | `prompt.py budget R <seconds>` | `recorded a budget of <n>s in <path>` | 0. 1 before `start` or on a bad number | confirmed: skills/kiss-harness/scripts/prompt.py:19, skills/kiss-harness/scripts/prompt.py:235-241 |
 | `proof.py R <sha>` | `Remote proof at <sha>: <result>`, and the same line in `R/decisions.md` | 0 pass. 1 fail, also `fail: the command pushed this commit to <branch or tag>, which no yes covers`. 3 could not run, also when origin does not list its branches after the command. 2 refused, the command did not run, also when origin does not list them before it | confirmed: skills/kiss-harness/scripts/proof.py:4-21, skills/kiss-harness/scripts/proof.py:246-248, skills/kiss-harness/scripts/proof.py:301-326 |
 | `proof.py R --yes` | Records the owner's yes to this run's pushes for the repo that origin names | 0. 2 when refused | confirmed: skills/kiss-harness/scripts/proof.py:18, skills/kiss-harness/scripts/proof.py:271-278 |
-| `tickets.py check RUN` | WARN lines, then `ok: <n> tickets, <p> pass`; or the problems | 0 on no problem (a WARN does not fail). 1 on a problem | confirmed: skills/kiss-harness/scripts/tickets.py:4-8, skills/kiss-harness/scripts/tickets.py:413-420 |
-| `tickets.py freeze RUN` | `frozen: <n> tickets`; copies `tickets.json` to `tickets.orig.json` | 0. 1 when `check` finds a problem (an assert) | confirmed: skills/kiss-harness/scripts/tickets.py:9, skills/kiss-harness/scripts/tickets.py:421-425 |
-| `tickets.py render RUN` | `rendered <n> issues`; writes `issues/<ID>.md` | 0 | confirmed: skills/kiss-harness/scripts/tickets.py:10, skills/kiss-harness/scripts/tickets.py:426-428 |
-| `tickets.py open RUN` | The open tickets, one `<id> TAB <title>` per line | 0 | confirmed: skills/kiss-harness/scripts/tickets.py:11, skills/kiss-harness/scripts/tickets.py:429-430 |
-| `tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]` | The controller's message, or nothing when all tickets pass | 0. 1 on a wrong word or a value that is not a whole number; 1 on an id that is no ticket | confirmed: skills/kiss-harness/scripts/tickets.py:12-18, skills/kiss-harness/scripts/tickets.py:431-451 |
+| `tickets.py check RUN` | WARN lines, then `ok: <n> tickets, <p> pass`; or the problems | 0 on no problem (a WARN does not fail). 1 on a problem | confirmed: skills/kiss-harness/scripts/tickets.py:4-7, skills/kiss-harness/scripts/tickets.py:386-393 |
+| `tickets.py freeze RUN` | `frozen: <n> tickets`; copies `tickets.json` to `tickets.orig.json` | 0. 1 when `check` finds a problem (an assert) | confirmed: skills/kiss-harness/scripts/tickets.py:8, skills/kiss-harness/scripts/tickets.py:394-398 |
+| `tickets.py open RUN` | The open tickets, one `<id> TAB <title>` per line | 0 | confirmed: skills/kiss-harness/scripts/tickets.py:9, skills/kiss-harness/scripts/tickets.py:399-400 |
+| `tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]` | The controller's message, or nothing when all tickets pass | 0. 1 on a wrong word or a value that is not a whole number; 1 on an id that is no ticket | confirmed: skills/kiss-harness/scripts/tickets.py:10-16, skills/kiss-harness/scripts/tickets.py:401-421 |
 
 ### kiss-doctor (skills/kiss-doctor/scripts/)
 
@@ -140,7 +138,8 @@ Every script runs as `python3 -I <path> ...` and uses the standard library only.
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `cite.py REPO PAGE ...` | One line per bad citation, then `citations <n>, bad <n>` | 0 all good. 1 a bad citation or a page with citations and no `Commit:` line. 2 a page that does not exist or a repo that is not a git repo | confirmed: skills/kiss-docs/scripts/cite.py:5-14, skills/kiss-docs/scripts/cite.py:51-75, skills/kiss-docs/scripts/cite.py:124-131 |
+| `cite.py REPO PAGE ...` | One line per bad citation, then `citations <n>, bad <n>` | 0 all good. 1 a bad citation or a page with citations and no `Commit:` line. 2 a page that does not exist or a repo that is not a git repo | confirmed: skills/kiss-docs/scripts/cite.py:5, 9-15, skills/kiss-docs/scripts/cite.py:139-161, skills/kiss-docs/scripts/cite.py:231-238 |
+| `cite.py --move OLD NEW REPO PAGE ...` | Writes into each page the line numbers at commit NEW of each citation whose lines have the same text at OLD and NEW. Prints one line per citation that it left, with the reason, then `moved <n>, left <n>`. It never changes the `Commit:` line. Run it once: a second run moves the numbers again | 0 every citation has its line. 1 some were left. 2 as above, or on a commit that the repo does not have; then nothing is written | confirmed: skills/kiss-docs/scripts/cite.py:6, 17-21, skills/kiss-docs/scripts/cite.py:100-136 |
 | `rank.py ROWS.json OUT.md` | The ranked table (also written to OUT.md) | 0. 2 on an unknown kind or strength, or when OUT.md exists. 1 on a wrong call | confirmed: skills/kiss-code-clean/scripts/rank.py:4-10, skills/kiss-code-clean/scripts/rank.py:20-23, skills/kiss-code-clean/scripts/rank.py:66-79 |
 
 ### kiss-dream (skills/kiss-dream/scripts/)
@@ -177,10 +176,10 @@ Before a write or a move, the guard checks the lock and that MEMDIR still equals
 | `check_update.py --update NAME ...` | `updated: <names>`; writes the current upstream into the record | 0. 1 with no name (the usage line) | confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:6-7, .claude/skills/kiss-check-update/scripts/check_update.py:261-267 |
 | `tools/leak_scan.py [repo [range]]` (default: this folder and `origin/main..HEAD`) | One line per finding with the commit and the place, or how many commits it read and `nothing found` | 0 nothing found. 1 found. 2 refused, with the reason: no word list, a bad pattern, an unknown range, no repository | confirmed: tools/leak_scan.py:4-9, 110-124 |
 | `tools/run_tests.py [FILE...]` (default: every test) | A `FAIL <test> (<why>)` line with the last lines of each failed test, then `tests: <n> passed in <s> s` or `tests: <k> of <n> failed in <s> s`; with files, also each file that no test covers | 0 all passed. 1 on a failed test, on one that runs past 10 minutes, on an unknown option, or when git gives no file list | confirmed: tools/run_tests.py:2-13, 59-110 |
-| `bench/bench.py check, run, review, grade, recheck, report, publish, clean` | The benchmark; its usage text names each form. `run` and `review` start paid sessions | 0. 1 on a wrong call or a wrong name, on a lab inside a git repo, on a run that did not start (the live ones end first), on a refused `publish` (a path, a private word, or no word list), or on a grader that `check` finds wrong | confirmed: bench/bench.py:3-14, 88-99, 163-172, 188-195, 414-454, 472-484, 592-596 |
+| `bench/bench.py check, run, review, grade, recheck, report, publish, clean` | The benchmark; its usage text names each form. `run` and `review` start paid sessions | 0. 1 on a wrong call or a wrong name, on a lab inside a git repo, on a run that did not start (the live ones end first), on a refused `publish` (a path, a private word, or no word list), or on a grader that `check` finds wrong | confirmed: bench/bench.py:3-14, 88-99, 164-173, 189-196, 415-455, 473-485, 593-597 |
 | `check_update.py --record FILE ...` | The same, with another record (for a test) | as above | confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:8, .claude/skills/kiss-check-update/scripts/check_update.py:258-260 |
 
-The check_update script lives in the owner's own skill folder of this repo (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:1). Whether the plugin ships it (not confirmed: only the README lines 37 to 39 say that it does not).
+The check_update script lives in the owner's own skill folder of this repo (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:1). Whether the plugin ships it (not confirmed: only README line 41 says that it does not).
 
 ## 4. MCP tools of the kiss-mini mod
 
