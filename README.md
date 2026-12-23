@@ -73,7 +73,7 @@ What KISS adds:
 KISS measures itself: its [benchmark](bench/README.md) gives an agent a real KISS ticket and grades the result with checks
 that the agent never sees. Version 4 against version 3, on the same three tickets, nine runs each:
 
-| The build of one ticket | KISS 3.1.1 with Opus 5.5 | KISS 4 with Sonnet 5.6 | Change |
+| The build of one ticket | KISS 3 with Opus 5.5 | KISS 4 with Sonnet 5.6 | Change |
 |---|---|---|---|
 | Ticket checks passed | 100% | 100% | the same |
 | Edge cases passed | 71% | 85% | 14 points more |
@@ -83,8 +83,8 @@ that the agent never sees. Version 4 against version 3, on the same three ticket
 What changed, and what each change gave:
 
 - **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
-  effort. That brings most of the lower cost, and the better edge cases. A risky ticket still gets your strongest model,
-  and its run ends with two reviewers on two models.
+  effort. That brings most of the lower cost. A risky ticket still gets your strongest model, and its run ends with two
+  reviewers on two models.
 - **A slim prompt.** The implementer's prompt is about a third of its old length: it names the goal and the limits, not each
   step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
   little time.
@@ -100,8 +100,9 @@ The ideas come from people who build and study coding agents, and the benchmark 
   [pstack](https://github.com/cursor/plugins/tree/main/pstack): turn rules into tests, take out text that does not help, and
   prove it with a blind comparison.
 
-**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. Against a plain
-request to the same model, KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS
+**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The better edge
+cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3 runs used 3.1.1, and three
+used 3.1.0, which has the same implementer prompt. Against a plain request to the same model, KISS 4 writes 30% less product code; cost and edge cases show no clear difference. What KISS
 adds to a plain request is the rest of the run: your decisions, a review in the running product, the fix rounds and your
 merge. All results, also the ones where KISS loses: [bench/report/result.md](bench/report/result.md).
 
