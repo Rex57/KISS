@@ -4,7 +4,7 @@ Standard library only. It starts headless Claude Code sessions, which use your p
 
   bench.py check                                 prove the graders: the old code must fail, HEAD must pass (no paid run)
   bench.py run EXP TASKS ARMS SETUPS REP [CAP]   every task x arm x setup in random order, four at a time
-  bench.py review EXP SOURCE SETUPS REP [CAP]    the reviewer prompt on saved results: SOURCE is EXP0/run-id,...
+  bench.py review EXP SOURCE SETUPS REP [CAP] [ARM]   ARM's reviewer prompt on saved results: SOURCE is EXP0/run-id,...
   bench.py grade EXP [PART]                      grade each run that has no grade (only ids that hold PART)
   bench.py recheck EXP TASK                      after a change to a grader: that task again, from the saved diffs
   bench.py report EXP [ARM]                      the tables; with ARM, each other arm against it, pair by pair
@@ -591,7 +591,7 @@ def selftest():
 
 
 def main(a):
-    calls = {"run": (run, 5, 6), "review": (review, 4, 5), "grade": (grade, 1, 2), "recheck": (recheck, 2, 2), "report": (report, 1, 2), "publish": (publish, 2, 3), "clean": (clean, 1, 1), "check": (prove, 0, 0), "--selftest": (selftest, 0, 0)}
+    calls = {"run": (run, 5, 6), "review": (review, 4, 6), "grade": (grade, 1, 2), "recheck": (recheck, 2, 2), "report": (report, 1, 2), "publish": (publish, 2, 3), "clean": (clean, 1, 1), "check": (prove, 0, 0), "--selftest": (selftest, 0, 0)}
     if not a or a[0] not in calls or not calls[a[0]][1] <= len(a) - 1 <= calls[a[0]][2]:
         sys.exit(__doc__)
     return calls[a[0]][0](*a[1:])
