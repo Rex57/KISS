@@ -103,6 +103,25 @@ def elapsed(run, now=time.time):
     return max(0, int(now() - run["START"] - sum(run.get("WAITS", []))))
 
 
+def indexed(folder):
+    """The folder has a CodeGraph index of its own."""
+    return os.path.isfile(os.path.join(folder, ".codegraph", "codegraph.db"))
+
+
+def graph_keys(step, keys):
+    """INDEX, the tail of the copy command: it indexes the copy and prints the callers of what the step's commits changed;
+    GRAPH, what to do with that. Both are empty when W has no index: the project does not use CodeGraph."""
+    if not indexed(keys.get("W") or ""):
+        return {"INDEX": "", "GRAPH": ""}
+    new = f"{keys.get('SCR')}/<name>"
+    base, head = (keys.get(k) for k in (("FIX_BASE", "FIX_HEAD") if step == "recheck" else ("BASE", "HEAD")))
+    return {"INDEX": f' && codegraph init "{new}" </dev/null >/dev/null && python3 -I "{keys["HB"]}/scripts/callcheck.py" -p "{new}" {base}..{head}',
+            "GRAPH": "Give that command a 10-minute timeout: it also makes a CodeGraph index of your copy, and prints the callers of each "
+                     "function that the commits removed, renamed or re-signed: check each caller line that is not a namesake. For a shared "
+                     f'function with a changed body, check the callers that `codegraph callers -p "{new}" --limit 100 <function>` lists; for code '
+                     f'you do not know, ask `codegraph explore -p "{new}" "<names>"`. '}
+
+
 def copy_keys(keys):
     """COPY, the command that makes an agent's own copy of W (the commit follows it), and DROP, the sentence that removes it: a
     detached git worktree, or a clone when the facts file says `Review copy: clone (<why>)` (its tests change git state; D2)."""
@@ -129,8 +148,8 @@ def fill(step, keys, text=None):
         b = budget(keys["R"])
     keys["CLOCK"] = (f"Time: elapsed {e}s of a {b}s budget. Past the budget, finish this step and report: the controller holds "
                      "the budget gate.") if e is not None and b is not None else ""
-    keys.update(copy_keys(keys))
-    names = set(re.findall(r"\$([A-Z_]+)", text))
+    keys.update(copy_keys(keys), **graph_keys(step, keys))
+    names = set(re.findall(r"\$\{?([A-Z_]+)", text))
     missing = sorted(names - set(keys))
     if missing:
         sys.exit(f"{step}: missing {', '.join(missing)}")
@@ -200,8 +219,7 @@ def start(R, values, root=ROOT, now=time.time):
     v = version(root) or "unknown"
     old = read_run(R) or {}
     W, MAIN = values.get("W"), values.get("MAIN")
-    own = lambda folder: os.path.isfile(os.path.join(folder, ".codegraph", "codegraph.db"))
-    if W and MAIN and own(MAIN) and not own(W):   # CodeGraph then answers for W from MAIN's index, with no warning
+    if W and MAIN and indexed(MAIN) and not indexed(W):   # CodeGraph then answers for W from MAIN's index, with no warning
         sys.exit(f'start: {W} has no CodeGraph index of its own: run `codegraph init "{W}" </dev/null`, then start again')
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
     kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
@@ -574,7 +592,7 @@ def selftest():
     assert re.search(r"Never touch the main checkout /m, a live system \(except the exact read-only commands a ruling in \S+/decisions\.md names\), ssh or a git remote\.", rv), "D7"
     assert "with no ruling, report that line in cannot_check and do not run it" in rv and "names its `D<n>`" in rv, "a live read, with a ruling and with none"
     assert rv.count("Read and run the code at def from your own copy under /s, because the implementer may still build in W") == 1, rv
-    assert "so check a line against your copy. Where the start command names W, use your copy in its place." in rv, rv
+    assert "Where the start command names W, use your copy in its place." in rv, rv
     assert "from a new copy under /s, because a copy at an older head reports a fixed item as not fixed" in loop["recheck"], loop["recheck"]
     assert "its start moved the container" in rv, "a shared app container: the reviewer says so"
     # D2: the copies are detached worktrees that git removes; clones only by the facts line
@@ -609,7 +627,20 @@ def selftest():
     assert re.search(r"^- Review copy: .*[Ww]ith no line", template, re.M | re.S), "the facts template says what no line means"
     for name in sorted(os.listdir(T)) + ["../SKILL.md"]:
         assert "archive" not in open(os.path.join(T, name)).read(), name       # no template or step tells a reviewer to use git archive
-    assert 'codegraph sync -q "/w"' in rc and rc.index("codegraph sync -q") < rc.index("CodeGraph"), "the recheck syncs before it reads with CodeGraph"
+    # W with an index: the copy command also indexes the copy and lists the callers, over the step's own commits; with none, no word on it
+    assert not re.search("codegraph|callcheck", rv + rc, re.I), "a project with no index"
+    with tempfile.TemporaryDirectory() as R:
+        W = os.path.join(R, "w")
+        os.makedirs(os.path.join(W, ".codegraph"))
+        open(os.path.join(W, ".codegraph", "codegraph.db"), "w").close()
+        with open(os.path.join(R, "answer-1.md"), "w") as f:
+            f.write("the report\n")
+        run("start", R, "PROJECT=/w/.kiss/project.md", "W=" + W, *start_keys[1:])
+        for text, span in ((run("reviewer", R, "HEAD=def", "ELAPSED=1", "BUDGET=2"), "abc..def"),
+                           (run("recheck", R, "ROUND=1", "FIX_BASE=a1", "FIX_HEAD=b2", "ELAPSED=1", "BUDGET=2"), "a1..b2")):
+            made = re.search(r'`(git -C "[^"]+" worktree add [^`]*)`', text).group(1)
+            assert made.endswith(f' {span.split("..")[1]} && codegraph init "/s/<name>" </dev/null >/dev/null && python3 -I "{HB}/scripts/callcheck.py" -p "/s/<name>" {span}'), made
+            assert 'codegraph callers -p "/s/<name>"' in text and f'-p "{W}"' not in text and "codegraph sync" not in text, text
     # D4: the clock from R/run.json (a fixed clock): now minus the start minus the owner waits; a call value wins
     with tempfile.TemporaryDirectory() as R:
         with open(os.path.join(R, "tickets.json"), "w") as f:
