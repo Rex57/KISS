@@ -363,7 +363,9 @@ def continue_text(rows, elapsed=None, budget=None, review=(), lane=None, there=l
     reviews = [review] if isinstance(review, str) else list(review or ())
     left = open_tickets(rows)
     done = {r["id"] for r in rows if r["passes"]}
-    wait = set().union(*(waits_for(rows, r) for r in reviews)) if reviews else set()
+    # with two lanes a shared file is a need as good as depends_on: the plan and the lane order count it
+    links = rows if lane is None else [dict(r, depends_on=sorted(needs(rows)[r["id"]])) for r in rows]
+    wait = set().union(*(waits_for(links, r) for r in reviews)) if reviews else set()
     mine = [r for r in left if lane is None or r["id"] in lane]
     go = [r for r in mine if r["id"] not in wait and r["id"] not in reviews]
     if lane is not None:
@@ -822,6 +824,10 @@ def selftest():
     assert said.startswith("continue: open tickets T-2 (t-2), T-1 (t-1). "), said
     around = [row("T-1", "T-3", files=["a.py"]), row("T-2", files=["a.py", "b.py"]), row("T-3", files=["b.py"])]
     assert needs(around) == {"T-1": {"T-3"}, "T-2": {"T-1"}, "T-3": set()}, "no ring through a second file either"
+    # with a lane, a ticket that only shares a file with a risky one waits for its review too
+    risk = [dict(row("T-3", files=["c.py"]), passes=True, risky=True), row("T-5", files=["c.py"]), row("T-6", "T-5"), row("T-7")]
+    said = continue_text(risk, review=["T-3"], lane=["T-5", "T-6", "T-7"], there=lambda t: True)
+    assert said.startswith("continue: open tickets T-7 (t-7). ") and "do not start T-5, T-6 until" in said, said
     print("tickets selftest ok")
 
 
