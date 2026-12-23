@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: d407e9a1b291.
+Commit: bcb4d08a28fd.
 
 For the owner, and for an agent that works for the owner. A step with no mark is the owner's rule: no file of the
 repo states it. Each push, tag and release needs the owner's yes. (confirmed: .claude/skills/kiss-check-update/SKILL.md:41-42)

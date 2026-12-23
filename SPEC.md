@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: d407e9a1b291.
+Commit: bcb4d08a28fd.
 
 ## How to read this page
 
@@ -20,9 +20,9 @@ Other pages: what KISS does for a user is in the [FSD](docs/reference/kiss-fsd.m
 
 | Rule | What must hold | Held by | Test | Basis |
 |---|---|---|---|---|
-| SPEC-1 | KISS never pushes, tags, releases or opens a pull request without the owner's yes for that act; SPEC-2 is the one exception. | skill text | the reviewer's "no git remote" line: `prompt.py --selftest`; the rest: none | (inferred: skills/kiss-harness/SKILL.md:195-199, skills/kiss-harness/references/close.md:41-42, 78-80, skills/kiss-harness/templates/implementer.md:5, skills/kiss-mini/SKILL.md:83-85, skills/kiss-harness/scripts/prompt.py:574) |
+| SPEC-1 | KISS never pushes, tags, releases or opens a pull request without the owner's yes for that act; SPEC-2 is the one exception. | skill text | the reviewer's "no git remote" line: `prompt.py --selftest`; the rest: none | (inferred: skills/kiss-harness/SKILL.md:196-200, skills/kiss-harness/references/close.md:41-42, 78-80, skills/kiss-harness/templates/implementer.md:5, skills/kiss-mini/SKILL.md:83-85, skills/kiss-harness/scripts/prompt.py:574) |
 | SPEC-2 | A remote proof may push only a test branch, and only on the owner's yes for this run or a standing yes for that one repo on that one host. The proof fails when its command put the commit on a main branch, on a tag or on a branch outside the yes. | `proof.py`: the yes before the command starts, the branches of origin before and after it. It sees a wrong push and does not stop it. | `proof.py --selftest`, the permission and the wrong-push cases | (inferred: skills/kiss-harness/scripts/proof.py:153-207, 286-326, 555-576, 599-613, skills/kiss-harness/references/remote-proof.md:6-14) |
-| SPEC-3 | A run moves main only after the merge gate (the owner's "merge", or `Merge: after a green close` in the facts file), and only by a fast-forward to a commit that passed its checks. | skill text | none | (inferred: skills/kiss-harness/SKILL.md:197-199, skills/kiss-harness/references/close.md:43-53, skills/kiss-harness/templates/project.md:32-33) |
+| SPEC-3 | A run moves main only after the merge gate (the owner's "merge", or `Merge: after a green close` in the facts file), and only by a fast-forward to a commit that passed its checks. | skill text | none | (inferred: skills/kiss-harness/SKILL.md:198-200, skills/kiss-harness/references/close.md:43-53, skills/kiss-harness/templates/project.md:32-33) |
 | SPEC-4 | In kiss-mini only the owner's press in the pane merges, pushes or opens a pull request; the same act by a worker is denied, also when the guard itself fails. | the mod | the mod's tests on a worker's push, on GitHub tools and on messages that ask for a delivery | (inferred: mods/kiss-mini/register.tsx:898, 1168, 1276-1283, mods/kiss-mini/host.test.tsx:159-169, 274-298, mods/kiss-mini/tasks.test.tsx:749-755) |
 | SPEC-5 | Only the owner answers a worker that waits; a message from an agent never counts as the owner's word. | the mod (an answer needs the task's key); skill text for a run | the mod's ANSWER test | (inferred: mods/kiss-mini/register.tsx:1212-1225, skills/kiss-harness/references/side-tasks.md:24-25, mods/kiss-mini/tasks.test.tsx:652-659) |
 | SPEC-6 | Setup runs only the items the owner picked from the plan they saw, never a `sudo` command, and never writes a shell profile. | `doctor.py` | `doctor.py --selftest`: a wrong answer, a `sudo` item, a plan that changed | (inferred: skills/kiss-doctor/scripts/doctor.py:691, 755-762, 785-786, 1248-1251, 1261-1264, 1268-1273) |

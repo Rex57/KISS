@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: d407e9a1b291.
+Commit: bcb4d08a28fd.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -38,9 +38,9 @@ A script reads a line by its first words. The match allows a list mark or bold b
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
 | `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:95-98) |
-| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:198-199), (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
+| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:199-200), (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
 | `After merge:` | `ask`, or `same go for tests and docs` | a later commit asks again | the close | (confirmed: skills/kiss-harness/references/close.md:74-77) |
-| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:144-147), (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
+| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:145-148), (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
 | `Shared test resources:` | free text; the words "one at a time" in the item hold the product checks while a solo reviewer runs | product checks are not held | `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:124-140) |
 
 These lines are read too, and no warning follows when they are missing.
@@ -54,7 +54,7 @@ These lines are read too, and no warning follows when they are missing.
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |
 | `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:22), (confirmed: skills/kiss-harness/SKILL.md:45) |
 | `Build steps:` | which change needs which build | a side task finishes with no build step | the controller | (confirmed: skills/kiss-harness/references/side-tasks.md:20-21) |
-| `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:200-201 calls the trailer a routine fact of the file) |
+| `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:201-202 calls the trailer a routine fact of the file) |
 | `Rules a reviewer checks` section | one rule and its file per line | the reviewer has no project rules | the reviewer | (confirmed: skills/kiss-harness/templates/reviewer.md:15) |
 
 The other lines of the template (the test commands, "Start the product for a reviewer", "Traps") are text for the implementer and the reviewer. No script parses them (confirmed: skills/kiss-harness/templates/implementer.md:3). Their no-line meaning is not set by a script (not confirmed: no code or skill text states it).
