@@ -290,7 +290,9 @@ def lsp_refs(W, defs, text, servers, clock, limit=LSP_LIMIT):
         if key == "js" and tsc and not os.path.isdir(os.path.join(root, "node_modules", "typescript")):
             options = {"tsserver": {"path": os.path.join(os.path.dirname(os.path.realpath(tsc)), "..", "lib", "tsserver.js")}}
         try:
-            server.ask("initialize", {"processId": os.getpid(), "rootUri": uri("").rstrip("/"), "capabilities": {},
+            # typescript-language-server reports on a file only to a client with this capability; without it each name waits 30 s
+            server.ask("initialize", {"processId": os.getpid(), "rootUri": uri("").rstrip("/"),
+                                      "capabilities": {"textDocument": {"publishDiagnostics": {}}},
                                       "initializationOptions": options,
                                       "workspaceFolders": [{"uri": uri("").rstrip("/"), "name": "W"}]}, deadline, clock)
             server.send({"method": "initialized", "params": {}})
@@ -547,9 +549,10 @@ while True:
     m = read()
     if m.get("method") == "initialize":
         root = m["params"]["rootUri"]
+        reports = "publishDiagnostics" in m["params"]["capabilities"].get("textDocument", {})   # as typescript-language-server 6.0.3 does
         send({"id": 0, "method": "workspace/configuration", "params": {"items": [{}]}})   # a request back, as pyright sends
         send({"id": m["id"], "result": {"capabilities": {}}})
-    elif m.get("method") == "textDocument/didOpen":
+    elif m.get("method") == "textDocument/didOpen" and reports:
         send({"method": "textDocument/publishDiagnostics", "params": {"uri": m["params"]["textDocument"]["uri"], "diagnostics": []}})
     elif m.get("method") == "textDocument/references":
         send({"id": m["id"], "result": [{"uri": root + "/" + f, "range": {"start": {"line": n - 1, "character": 4},
@@ -704,7 +707,9 @@ def selftest():
         # T-2: the LSP pass, with a fake server that speaks the protocol over stdio
         assert out("helper", "-p", W).rstrip().endswith("no language server for python: LSP pass skipped")
         lsp["python"] = [sys.executable, "-c", FAKE_LSP, json.dumps([["app.py", 6], ["other.py", 2], ["app.py", 17]])]
+        began = time.monotonic()
         o = out("helper", "-p", W, "-f", "lib/util.py")
+        assert time.monotonic() - began < 20, "the pass waited 30 s for a report the server never sends"
         lines = o.splitlines()
         assert "[both     ] app.py:6  go  return helper()" in lines, o                     # a CodeGraph edge stays
         assert "[lsp      ] other.py:2  elsewhere  return helper()" in lines, o            # a reference nobody else found
