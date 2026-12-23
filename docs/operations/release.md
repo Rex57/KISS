@@ -57,13 +57,21 @@ Run them on the exact commit that you release:
 
 1. Merge the branch into `main` and delete it. (confirmed: .claude/skills/kiss-check-update/SKILL.md:39-40)
 2. `git push origin main`
-3. `git tag -a v<version> -m "KISS v<version>"`, then `git push origin v<version>`
+3. `git tag -a v<version> -F <tag message>`, then `git push origin v<version>`
 4. `gh release create v<version> --verify-tag --latest --title "KISS v<version>" --notes-file <notes>`. An alpha gets
    `--prerelease` in place of `--latest`.
 5. Check that `git ls-remote --heads origin` shows only `main`, and that the release page shows the new version.
 
-The notes have these parts: what is new, what changed in each skill, what breaks, how to upgrade, what was tested and
-what was not.
+The notes have these parts, in this order. Leave out a part that is empty, but always say when nothing breaks:
+
+1. **Breaking changes:** what stops or acts differently for a user, each with one line on what to do.
+2. **Non-breaking changes:** what is new, what changed and what is fixed, each under its own heading.
+3. **Removed:** what is gone, and why. A removal that breaks a user's setup stands under "Breaking changes" too.
+4. **Upgrade:** the commands.
+5. **Tested:** what was tested and what was not.
+
+A fix of a security hole gets a part of its own, "Security", at the top. The tag message has the first three parts in
+short lines, with no Markdown.
 
 ## After the release
 
