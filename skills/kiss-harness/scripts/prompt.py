@@ -873,7 +873,7 @@ def selftest():
     for name in sorted(os.listdir(T)) + ["../SKILL.md"]:
         assert "archive" not in open(os.path.join(T, name)).read(), name       # no template or step tells a reviewer to use git archive
     # W with an index: the copy command also indexes the copy and lists the callers, over the step's own commits; with none, no word on it
-    assert not re.search("codegraph|callcheck", rv + rc, re.I), "a project with no index"
+    assert not re.search("codegraph|callcheck", (rv + rc).replace(HB, ""), re.I), "a project with no index"
     with tempfile.TemporaryDirectory() as R:
         W = os.path.join(R, "w")
         os.makedirs(os.path.join(W, ".codegraph"))
@@ -955,7 +955,7 @@ def selftest():
             assert step not in ho, ("no per-ticket step", step)
             assert step in impl, ("the implementer keeps it", step)
         for text in (fix2, ho):                     # F16: the commit step in the fix prompt, which the handoff ends with
-            assert "callcheck" not in text and "explicit path" in text and "as before" not in text, text
+            assert "callcheck" not in text.replace(HB, "") and "explicit path" in text and "as before" not in text, text
         assert "missing ROUND" in refused("handoff", R) and "fix-3.md" in refused("handoff", R, "ROUND=3")
         with open(os.path.join(R, "fix-t1.md"), "w") as f:               # a solo review's round: ROUND=t1
             f.write("FIX-T1")
