@@ -1,0 +1,27 @@
+{
+ "base": "69ecc69",
+ "title": "A damaged run record stops the command and stays as it is",
+ "spec": "The prompt script reads the run record through one reader with three answers: no file; a good record; a damaged one (JSON that does not parse, JSON that is no object, a folder or a file that cannot be read in its place). start, wait and budget stop on a damaged one. So does each step that prints a prompt, and the continue command of the tickets script. No file keeps today's behaviour for each of them.",
+ "acceptance": [
+  "through the prompt script's selftest: with a record cut off in the middle, start, wait and budget each exit 1, name the file, say that it is unchanged and to move it away and run start again; the file is byte for byte the same",
+  "through the prompt script's selftest: the same refusal for a record that is a JSON list and for a folder in its place",
+  "through the prompt script's selftest: with no record, start and wait work as before, and budget and a prompt step give their messages of today",
+  "through the prompt script's and the tickets script's selftests: a prompt step and the continue command name the damaged file in one line, with no traceback"
+ ],
+ "files": [
+  "skills/kiss-harness/scripts/prompt.py",
+  "skills/kiss-harness/scripts/tickets.py"
+ ],
+ "symbols": [
+  "start",
+  "wait",
+  "set_budget",
+  "budget",
+  "prompt"
+ ],
+ "decisions": [
+  "A damaged run.json: start, wait and budget stop, name the file and change nothing; a missing file stays allowed.",
+  "Tests: each script's own --selftest.",
+  "docs/reference, SPEC.md and ARCHITECTURE.md are updated later by the owner: leave them as they are."
+ ]
+}

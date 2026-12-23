@@ -1,0 +1,24 @@
+{
+ "base": "69ecc69",
+ "title": "One command for the leak scan",
+ "spec": "A script in the repo's tools folder searches the files, the file names and the message of every commit in a range (default: what main has and origin does not, up to HEAD), and the files of HEAD. Its patterns come only from the local words file of the main checkout, one per line, upper and lower case alike, lines that start with # left out. The script and its test hold none of the owner's words. The release page, the update skill's test step and the agent file name the command. The command: `python3 -I tools/leak_scan.py [repo [range]]`, by default the current folder and `origin/main..HEAD`. The words file: `.kiss/leak-words.txt` of the main checkout, one regular expression per line. Exit 0: nothing found; 1: found; 2: refused.",
+ "acceptance": [
+  "through the script's selftest, with real git: a clean range prints the number of commits read and that nothing was found, exit 0; with no new commit it still reads HEAD",
+  "through the script's selftest: a word in a file at HEAD, in a file that only an older commit of the range holds, in a commit message, and in a file name: each is found, exit 1, with the commit and the place",
+  "through the script's selftest: no words file, a file with only comments, a pattern that does not parse, an unknown range and a folder that is no repository: each refuses with its reason, exit 2, and never says that nothing was found",
+  "through the script's selftest: from a linked worktree it reads the words file of the main checkout",
+  "through the docs gate: the release page, the update skill and the agent file name the command, and the gate passes"
+ ],
+ "files": [
+  "tools/leak_scan.py",
+  "docs/operations/release.md",
+  ".claude/skills/kiss-check-update/SKILL.md",
+  "AGENTS.md"
+ ],
+ "symbols": [],
+ "decisions": [
+  "A leak-scan script in the repo; the private words in a local file that git ignores (.kiss/leak-words.txt of the main checkout); the script refuses when that file is missing.",
+  "Tests: the script's own --selftest, with real git in scratch folders.",
+  "docs/reference, SPEC.md and ARCHITECTURE.md are updated later by the owner: leave them as they are."
+ ]
+}

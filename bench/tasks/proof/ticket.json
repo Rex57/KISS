@@ -1,0 +1,29 @@
+{
+ "base": "69ecc69",
+ "title": "A remote proof fails when its command pushed to a branch it may not use",
+ "spec": "The proof script lists the branches and tags of origin before it starts the project's command and after it ended, also when the command failed or ran out of time. Only a name that points to the tested commit after and not before counts. Allowed: with a standing yes, a branch that fits its pattern; with a yes for the run, any branch but the main ones. The main branch (main, master and origin's default branch), a branch outside the pattern, and any tag make the result a failure whose line starts with fail and names the branch or tag. Each reader of the result line counts it as a failed proof.",
+ "acceptance": [
+  "through the proof script's selftest, with a real git remote in a scratch folder: a command that pushes the commit to main ends as fail with the branch's name, exit 1, also when the command itself exits 0",
+  "through the proof script's selftest: the same for a branch outside a standing yes's pattern, for a tag, and for a command that pushed to main and then ran out of time",
+  "through the proof script's selftest: a push to an allowed test branch, a command that deletes its test branch at the end, and a main branch that already held the commit before the command, all give the command's own result",
+  "through the proof script's selftest: when origin does not list its branches before, no command runs and the script refuses (exit 2); when it does not after, the result is could not run with that reason, never pass",
+  "through the metrics script's selftest: a result line that starts with fail and holds a reason refuses the record as a failed proof does",
+  "the remote proof page says what the script checks after the command, and that it sees a wrong push but does not stop it"
+ ],
+ "files": [
+  "skills/kiss-harness/scripts/proof.py",
+  "skills/kiss-harness/scripts/metrics.py",
+  "skills/kiss-harness/references/remote-proof.md"
+ ],
+ "symbols": [
+  "answer",
+  "no_permission",
+  "default_branch",
+  "lines"
+ ],
+ "decisions": [
+  "The branch of a remote proof: the script compares origin's branches and tags before and after the project's command; the tested commit on the main branch, on a branch outside the pattern or on a tag makes the proof fail.",
+  "Tests: the scripts' own --selftest, with a real git remote in a scratch folder.",
+  "docs/reference, SPEC.md and ARCHITECTURE.md are updated later by the owner: leave them as they are."
+ ]
+}

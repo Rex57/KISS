@@ -240,6 +240,8 @@ old transcripts and this folder go to a dated folder in the Trash, never to `rm 
 | `<repo>/.git/info/exclude` | The ignore line of a `.kiss/` folder, appended | No | (confirmed: mods/kiss-mini/register.tsx:65-76, skills/kiss-mini/SKILL.md:57-60) |
 | `<repo>/.codegraph/` | CodeGraph's index: `codegraph init` and `sync` write it | No: CodeGraph can build it again | (confirmed: skills/kiss-doctor/scripts/doctor.py:571-572, skills/kiss-harness/SKILL.md:99) |
 | `.kiss/leak-words.txt` of the KISS repo | The private words for `tools/leak_scan.py`: one pattern per line, `#` starts a comment. The owner writes it; only the scan reads it | Keep it, and never commit it: without it the scan refuses | (confirmed: tools/leak_scan.py:11-12, 32-53) |
+| `bench/results/<experiment>/` of the KISS repo | The benchmark's raw logs, diffs and grades. They hold paths of the computer, so git ignores them | Keep it: `report` and `publish` read it | (confirmed: bench/bench.py:22, .gitignore) |
+| `bench/report/result.md` of the KISS repo | The benchmark's public averages: names and numbers only | Git holds it | (confirmed: bench/bench.py:371-407) |
 | `<repo>/tools/check_docs.py` | The docs gate, your own copy; its `CONFIG` stays yours | Git holds it | (confirmed: skills/kiss-housekeeping/SKILL.md:85, 112) |
 | `inventory.json` | kiss-housekeeping's list of the Markdown files, in the folder the command runs in; you may delete it after the run | No | (confirmed: skills/kiss-housekeeping/SKILL.md:40) |
 | `<repo>/docs/` and the root pages | The pages of `kiss-docs` and `kiss-housekeeping`; their homes are in [the docs standard](../../skills/kiss-housekeeping/standard.md) | Git holds them | (confirmed: skills/kiss-docs/SKILL.md:29-32) |

@@ -9,7 +9,7 @@ Exit 0 when each test passes; 1 when one fails or runs past its limit."""
 import fnmatch, os, signal, subprocess, sys, tempfile, time
 
 ME = "tools/run_tests.py"
-SCRIPTS = ("skills/*/scripts/*.py", "rules/*.py", ".claude/skills/*/scripts/*.py", "tools/*.py")
+SCRIPTS = ("skills/*/scripts/*.py", "rules/*.py", ".claude/skills/*/scripts/*.py", "tools/*.py", "bench/bench.py")
 LIMIT = 600  # seconds for one test
 # the files of the repo that prompt.py's selftest reads: a change to one starts it
 PROMPT_READS = ("skills/kiss-harness/templates/*", "skills/kiss-harness/SKILL.md", "skills/kiss-harness/references/close.md",

@@ -5,5 +5,8 @@ __pycache__/
 # A project's KISS runs (the harness writes them inside a project, never here)
 .kiss/runs/
 
+# The benchmark's raw logs and diffs: they hold paths of the computer they ran on (bench/README.md)
+bench/results/
+
 # What Claude Code writes when it loads this plugin from a checkout (its types folder ignores itself)
 /tsconfig.json

@@ -47,6 +47,7 @@ All tests in one loop, the type check and what each test covers:
 | You change | Also do |
 |---|---|
 | a skill's rule | read it against every step, template and script that names the same thing |
+| a prompt or a model that a harness run uses | measure it before and after: [bench/README.md](bench/README.md) |
 | a command, an option or an exit code | [docs/reference/commands.md](docs/reference/commands.md) |
 | a file KISS writes | [docs/reference/data.md](docs/reference/data.md) |
 | an environment variable, a facts-file line or a limit | [docs/reference/settings.md](docs/reference/settings.md) |

@@ -263,6 +263,8 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | Compares that record with the newest versions | (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:1-16) |
 | `tools/check_docs.py` | This repo's own copy of the docs gate, with its `CONFIG` | (confirmed: tools/check_docs.py:1-41) |
 | `tools/leak_scan.py` | Reads each new commit for private words before a push | (confirmed: tools/leak_scan.py:1-15) |
+| `.claude/skills/kiss-benchmark/` | `SKILL.md`: how the owner measures a model or a change of KISS | (confirmed: .claude/skills/kiss-benchmark/SKILL.md:1-18) |
+| `bench/` | The benchmark: tasks with hidden checks, the forms of KISS it compares, its scripts and its public results | (confirmed: bench/bench.py:1-19) |
 | `.github/ISSUE_TEMPLATE/` | The issue form for a feedback block | (confirmed: .github/ISSUE_TEMPLATE/kiss-feedback.md:1-6) |
 | `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` | Apache 2.0, the author credit, and Matt Pocock's MIT license | (confirmed: LICENSE:2-3, NOTICE:1-8, THIRD_PARTY_NOTICES.md:1-14) |
 | `docs/`, `SPEC.md`, `OWNERS.md` | The pages that the top of this page links | (confirmed: docs/README.md:9-26) |

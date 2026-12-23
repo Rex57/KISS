@@ -1,0 +1,35 @@
+{
+ "base": "69ecc69",
+ "title": "kiss-mini deletes no uncommitted file, and a question worker changes no git state",
+ "spec": "Before the mod removes a worktree after a merge that the host saw, or after a press on Merge, Push or Draft PR, it knows one of four states: clean; uncommitted files; unknown (git status failed or did not run, and git still lists the worktree, or the list failed too); gone (git no longer lists it). Clean: removed as today. Gone: the task forgets it as today. Uncommitted or unknown: the worktree stays on the task, the task still ends as delivered, and the toast (and the message to the sender, where one is sent today) names the reason and the folder. The state is read after the delivery and right before the remove. Discard is unchanged. A question worker's Bash command that holds a git command outside the mod's list of read commands is denied; the denial names the commands it may run. The worker's rules page and the skill text say the same for an agent without the mod.",
+ "acceptance": [
+  "through the mod's tests: a merged task whose git status fails (exit 128, no output, as real git prints it for a damaged index) while git still lists the worktree ends done, keeps the worktree, runs no worktree remove, and its toast says that git could not read it and names the folder",
+  "through the mod's tests: the same when the worktree list fails too; when the list works and no longer names the worktree, the task forgets it as before",
+  "through the mod's tests: a press on Merge, on Push and on Draft PR, each with an uncommitted file in the worktree: the delivery happens, the worktree stays, the toast names the folder; the same three with a git status that fails",
+  "through the mod's tests: the three presses with a clean worktree, and with only the CodeGraph index in it, remove the worktree as before",
+  "through the mod's tests: a task that kept its worktree still offers Discard, and Discard removes a worktree with uncommitted files, as before",
+  "through the mod's tests: a question worker's git stash, checkout, commit, reset and branch -D are denied, also behind a cd, in bash -c and with -C to its checkout; the denial names the allowed commands",
+  "through the mod's tests: its git status, log, diff, show and blame, and a command with no git, run as before; when the guard itself fails, a git command that writes is denied",
+  "through the mod's tests: the brief of a question holds the rule on git commands, and the worker's rules page holds the same words"
+ ],
+ "files": [
+  "mods/kiss-mini/register.tsx",
+  "mods/kiss-mini/mini.test.tsx",
+  "skills/kiss-mini/references/handoff.md",
+  "skills/kiss-mini/SKILL.md"
+ ],
+ "symbols": [
+  "tick",
+  "deliverOnce",
+  "uncommitted",
+  "writesOutside",
+  "gitOutside"
+ ],
+ "decisions": [
+  "A failed git status at a merge the host sees: the worktree stays, and the toast says why.",
+  "Merge, Push and Draft PR: the delivery still happens; a worktree with uncommitted files, or whose state git does not give, stays, and the message names its folder; Discard still removes everything.",
+  "A question task may run no git command that writes; other shell writes stay a known limit. Which git commands it may run: the mod's existing list of read commands; a refusal names them.",
+  "Tests: the mod's tests with the fake engine, whose git answers are copied from a real run.",
+  "docs/reference, SPEC.md and ARCHITECTURE.md are updated later by the owner: leave them as they are."
+ ]
+}
