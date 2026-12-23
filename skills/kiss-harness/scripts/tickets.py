@@ -141,11 +141,19 @@ def waits_for(rows, tid):
 def needs(rows):
     """Each ticket's id -> the ids it is built after: its depends_on, and for each file or folder it names the ticket
     before it that names the same one, a folder that holds it or a file in it. Paths are compared as written."""
-    out, last = {}, {}
+    out, last = {r["id"]: set(r.get("depends_on") or []) for r in rows}, {}
+
+    def after(a, b, seen=()):
+        """a is built after b, directly or through others."""
+        return any(n == b or n not in seen and after(n, b, (*seen, n)) for n in out.get(a, ()))
+
     for r in rows:
         files = {os.path.normpath(f) for f in r.get("files") or []}
-        out[r["id"]] = set(r.get("depends_on") or []) | {
-            tid for f in files for e, tid in last.items() if (f + os.sep).startswith(e + os.sep) or (e + os.sep).startswith(f + os.sep)}
+        for f in sorted(files):
+            for e, tid in last.items():
+                # a file link against a need the other way round would make both wait for ever
+                if ((f + os.sep).startswith(e + os.sep) or (e + os.sep).startswith(f + os.sep)) and not after(tid, r["id"]):
+                    out[r["id"]].add(tid)
         last.update(dict.fromkeys(files, r["id"]))
     return out
 
@@ -359,11 +367,15 @@ def continue_text(rows, elapsed=None, budget=None, review=(), lane=None, there=l
     mine = [r for r in left if lane is None or r["id"] in lane]
     go = [r for r in mine if r["id"] not in wait and r["id"] not in reviews]
     if lane is not None:
-        after, ready = needs(rows), []
-        for r in go:
-            have = {g["id"] for g in ready}
-            if all(n in have or n in done and (n in lane or there(n)) for n in after[r["id"]]):
-                ready.append(r)
+        after, ready, have, todo = needs(rows), [], set(), list(go)
+        while True:   # in file order, but a ticket comes after one of this message that it needs
+            r = next((r for r in todo
+                      if all(n in have or n in done and (n in lane or there(n)) for n in after[r["id"]])), None)
+            if r is None:
+                break
+            todo.remove(r)
+            ready.append(r)
+            have.add(r["id"])
         go = ready
     if not go:
         return ""
@@ -802,6 +814,14 @@ def selftest():
         assert code == 3 and state(w2) == before and before[2] is False, (code, state(w2))
         assert out.startswith("Merge conflict: the other implementer's branch one does not merge into your branch two: c.txt. ") \
             and f"in {w2} run `git merge one`" in out, out
+    # two tickets that name one file, the earlier one depending on the later: no file link against that, so no wait for ever
+    ring = [row("T-1", "T-2", files=["a.py"]), row("T-2", files=["a.py"]),
+            *(dict(row(f"T-{n}", *(["T-3"] if n > 3 else [])), passes=True) for n in (3, 4, 5, 6))]
+    assert needs(ring)["T-1"] == {"T-2"} and needs(ring)["T-2"] == set(), needs(ring)
+    said = continue_text(ring, lane=["T-1", "T-2"], there=lambda t: True)
+    assert said.startswith("continue: open tickets T-2 (t-2), T-1 (t-1). "), said
+    around = [row("T-1", "T-3", files=["a.py"]), row("T-2", files=["a.py", "b.py"]), row("T-3", files=["b.py"])]
+    assert needs(around) == {"T-1": {"T-3"}, "T-2": {"T-1"}, "T-3": set()}, "no ring through a second file either"
     print("tickets selftest ok")
 
 
