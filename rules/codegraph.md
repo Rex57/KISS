@@ -26,8 +26,8 @@ the code itself: search for the same name again only when it found nothing.
 
 **`callers` is incomplete:** it misses a method called on an untyped parameter or value, and a call through `getattr`
 or an index with a string. 0 callers proves nothing: with 0 callers or two or more definitions, and before a delete,
-rename or signature change, run `cgcallers NAME -p "W"` and read every `[grep only]` and `[lsp]` line. Ask `explore`
-with names, not a sentence.
+rename or signature change, run `cgcallers NAME -p "W"` and read every `[grep only]` and `[lsp]` line. Neither reads a
+template, an XML or a config file: search those for the name as text. Ask `explore` with names, not a sentence.
 
 **Subagents** get in their brief `W`, indexed and status-checked, the exact commands with `-p "W"`, and
 `codegraph sync -q "W"` after their edits; paste no code into it. Before you accept the work, check its changes by script:
