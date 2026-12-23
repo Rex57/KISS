@@ -6,14 +6,15 @@ this rule holds its content.
 **Which index.** Decide once per checkout, before the first query. `W` = `git rev-parse --show-toplevel` in the folder
 of the files you read or edit. `W/.codegraph/` exists → use it. Else, when `W` is a git worktree whose main checkout
 has an index → run `codegraph init "W" </dev/null` now. Else skip CodeGraph: indexing is the user's decision.
-`codegraph status "W"` must print `Project: W`; any other path is another branch's index.
+`codegraph status "W"` must print `Project: W`; any other path is another branch's index, and every other command then
+answers from it with no warning.
 
 **Every call names `W`:** CLI `-p "W"`; `status`, `sync` and `init` take `"W"` as their argument; MCP
 `projectPath: "W"`. Never rely on the shell's folder or the MCP server's default project. A result "from a different
 git worktree (<path>)" is W's when that path is W; any other path is the wrong index.
 
-**Keep it fresh:** a worktree runs no watcher: after each batch of edits run `codegraph sync -q "W"` (give it a long
-timeout after a large change).
+**Keep it fresh:** a worktree runs no watcher. Once you have edited, sync in the same command as each question:
+`codegraph sync -q "W"; codegraph explore -p "W" "<names>"` (give it a long timeout after a large change).
 
 **CodeGraph for code you do not know yet:** how an area works, what calls a function, what a change breaks →
 `codegraph explore -p "W" "<names or question>"`; one function you cannot place → `codegraph node -p "W" <name>` (a
