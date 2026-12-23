@@ -20,6 +20,10 @@ The results are in [report/result.md](report/result.md). The skill `/kiss-benchm
 | `guard` | The kiss-mini mod keeps unsaved files, and a question worker changes no git state | 35 |
 | `proof` | A CI proof fails when its command pushed to a wrong branch | 20 |
 
+A second kind tests the reviewer: `reviews/<name>/` holds a finished change with planted faults that its own tests do not see.
+`bench.py review mytest reviews/lookup claude-opus-5-6:medium 1 10 v3.1.1,HEAD` gives it to the reviewer of each version. Read the
+answers against the list of faults in its `check.py`: a finding counts only when it names the fault, not only its place.
+
 ## Run it
 
 ```bash
@@ -44,6 +48,7 @@ An arm is a name of `arms.json`, or any git ref of this repo: KISS as it was the
 | Path | What it holds |
 |---|---|
 | `tasks/` | the tickets, their hidden checks, and the facts file that each agent reads |
+| `reviews/` | the changes with planted faults, for the reviewer |
 | `arms.json`, `arms/` | the named forms of KISS |
 | `bench.py` | runs, grades, compares, publishes |
 | `judge.py` | a blind judge: another model scores the diffs by letter |

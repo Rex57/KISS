@@ -4,7 +4,8 @@ Standard library only. It starts headless Claude Code sessions, which use your p
 
   bench.py check                                 prove the graders: the old code must fail, HEAD must pass (no paid run)
   bench.py run EXP TASKS ARMS SETUPS REP [CAP]   every task x arm x setup in random order, four at a time
-  bench.py review EXP SOURCE SETUPS REP [CAP] [ARM]   ARM's reviewer prompt on saved results: SOURCE is EXP0/run-id,...
+  bench.py review EXP SOURCE SETUPS REP [CAP] [ARMS]   the reviewer prompt of each arm on finished work: SOURCE is EXP0/run-id,...
+                                                 (a saved result) or reviews/<name> (a change with planted faults)
   bench.py grade EXP [PART]                      grade each run that has no grade (only ids that hold PART)
   bench.py recheck EXP TASK                      after a change to a grader: that task again, from the saved diffs
   bench.py report EXP [ARM]                      the tables; with ARM, each other arm against it, pair by pair
@@ -59,8 +60,13 @@ def tasks():
     return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(HERE, "tasks", "*", "ticket.json")))
 
 
+def home(task):
+    """A task's folder; a change with planted faults has the same files in reviews/, and its faults.diff."""
+    return next((d for d in (os.path.join(HERE, k, task) for k in ("tasks", "reviews")) if os.path.isfile(os.path.join(d, "ticket.json"))), None)
+
+
 def ticket(task):
-    return json.loads(read(os.path.join(HERE, "tasks", task, "ticket.json")))
+    return json.loads(read(os.path.join(home(task), "ticket.json")))
 
 
 def arm_of(name):
@@ -88,7 +94,7 @@ def top_of(W):
 def known(names, arms, setups):
     """Stops on a wrong name before the first paid run starts."""
     for t in names:
-        if t not in tasks():
+        if not home(t):
             raise SystemExit("no such task: %s (there are %s)" % (t, ", ".join(tasks())))
     for a in arms:
         ref = arm_of(a).get("ref")
@@ -229,15 +235,16 @@ def run(exp, names, arms, setups, rep, cap="60"):
     return pool(exp, "runs.jsonl", [start(t, a, s) for t in names for a in arms for s in setups], cap)
 
 
-def review(exp, sources, setups, rep, cap="25", arm="kiss"):
-    """The reviewer's prompt on a finished run: the saved diff is its commit."""
-    def start(source, setup):
+def review(exp, sources, setups, rep, cap="25", arms="kiss"):
+    """The reviewer's prompt on finished work: the saved diff, or the one with the planted faults, is its commit."""
+    def start(source, arm, setup):
         def go(name, d):
             e, run_id = source.split("/")
             task = run_id.split("-")[0]
+            diff = os.path.join(home(task), "faults.diff") if e == "reviews" else os.path.join(RESULTS, e, run_id + ".diff")
             W, base, _ = prepare(task, arm)
             g = lambda *x: sh("git", "-C", W, *x)
-            g("apply", "--index", os.path.join(RESULTS, e, run_id + ".diff")), g("commit", "-q", "-m", ticket(task)["title"])
+            g("apply", "--index", diff), g("commit", "-q", "-m", ticket(task)["title"])
             head, top = g("rev-parse", "HEAD").strip(), top_of(W)
             R = os.path.join(top, "KISS/.kiss/runs", os.path.basename(W))
             tk = json.loads(read(os.path.join(R, "tickets.json")))
@@ -247,17 +254,17 @@ def review(exp, sources, setups, rep, cap="25", arm="kiss"):
                   "changed files, all pass.\nMutants: each new guard was broken once in a copy, its test failed.\nSkipped: none\nRisk: none\n" % head[:7])
             prompt = sh(sys.executable, "-I", os.path.join(top, "kiss-plugin", HB, "scripts/prompt.py"), "reviewer", R, "HEAD=" + head)
             return launch(name, W, base, prompt, arm, setup, {"task": task, "source": source, "rep": rep}, d)
-        return "review-%s-by-%s-%s" % (source.split("/")[1], short(setup), rep), go
-    sources, setups = sources.split(","), setups.split(",")
-    known([x.split("/")[1].split("-")[0] for x in sources], [arm], setups)
-    return pool(exp, "reviews.jsonl", [start(x, s) for x in sources for s in setups], cap)
+        return "review-%s-%s-by-%s-%s" % (source.split("/")[1], arm.replace("/", "_"), short(setup), rep), go
+    sources, arms, setups = sources.split(","), arms.split(","), setups.split(",")
+    known([x.split("/")[1].split("-")[0] for x in sources], arms, setups)
+    return pool(exp, "reviews.jsonl", [start(x, a, s) for x in sources for a in arms for s in setups], cap)
 
 
 # ---- the grade ----
 
 def graded(task, folder):
     """The hidden checks of a task on a folder: [{id, level: must|deep, ok, note}]."""
-    p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "tasks", task, "check.py"), folder], capture_output=True, text=True, timeout=900)
+    p = subprocess.run([sys.executable, "-I", os.path.join(home(task), "check.py"), folder], capture_output=True, text=True, timeout=900)
     try:
         return json.loads(p.stdout[p.stdout.index("["):])
     except ValueError:
@@ -481,6 +488,14 @@ def prove():
             good = all(x["ok"] for x in c) if want else not all(x["ok"] for x in c if x["level"] == "must")
             ok = ok and good
             print("%s at %s: %d of %d%s" % (task, ref, sum(x["ok"] for x in c), len(c), "" if good else "  WRONG: this grader proves nothing"))
+    for p in sorted(glob.glob(os.path.join(HERE, "reviews", "*", "faults.diff"))):
+        task, t = os.path.basename(os.path.dirname(p)), os.path.join(LAB, "prove", "faults")
+        shutil.rmtree(t, ignore_errors=True)
+        checkout(ticket(task)["base"], t), sh("git", "init", "-q", t), sh("git", "-C", t, "apply", p)
+        c = graded(task, t)
+        shutil.rmtree(t, ignore_errors=True)
+        ok = ok and len(c) > 1 and not any(x["ok"] for x in c)
+        print("%s: %d of %d planted faults are there" % (task, sum(not x["ok"] for x in c), len(c)))
     return 0 if ok else 1
 
 
@@ -581,9 +596,10 @@ def selftest():
         raise AssertionError("a wrong name passed: %r" % (bad,))
     known(["scan"], ["bare", "HEAD"], ["claude-m:low"])
     # the tasks and the arms are whole
-    for task in tasks():
+    for task in tasks() + [os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(HERE, "reviews", "*", "faults.diff"))]:
         k = ticket(task)
-        assert {"title", "spec", "acceptance", "decisions", "files", "symbols", "base"} <= set(k) and os.path.isfile(os.path.join(HERE, "tasks", task, "check.py")), task
+        assert {"title", "spec", "acceptance", "decisions", "files", "symbols", "base"} <= set(k) and os.path.isfile(os.path.join(home(task), "check.py")), task
+    assert home("lookup") and not home("gone")
     for name, a in json.loads(read(os.path.join(HERE, "arms.json"))).items():
         assert a.get("about") and all(os.path.isfile(os.path.join(HERE, f)) for f in a.get("files", {}).values()), name
     assert arm_of("v3.1.1")["ref"] == "v3.1.1" and "ref" not in arm_of("bare")

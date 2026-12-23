@@ -1,0 +1,25 @@
+{
+ "base": "69ecc69",
+ "title": "The index lookup says when CodeGraph gave no answer",
+ "spec": "The name lookup in the CodeGraph index answers only yes or no today, and a lookup that failed counts as no. It gets a new name, `lookup`, and three answers: found, none, and unknown when CodeGraph gave no answer that can be read (an exit code other than 0, or output that is no list of nodes). `tickets.py check` warns about an unknown symbol in a line of its own, apart from a missing one. The seed explores an unknown symbol too, and the ticket's brief names each unknown symbol, so that the implementer knows that the seed may lack it. A seed takes minutes in a large repo: a second call of briefs.py for the same ticket keeps the seed that is there.",
+ "acceptance": [
+  "through the briefs script's selftest: the lookup answers found, none and unknown; an exit code other than 0 and output that cannot be read are both unknown",
+  "through the briefs script's selftest: a symbol with no answer is explored in the seed, and the brief names it",
+  "through the briefs script's selftest: a second call for the same ticket keeps its seed, with no lookup and no explore",
+  "through the tickets script's selftest: check warns about a symbol that the index does not hold as today, and about one it gave no answer for in a line of its own"
+ ],
+ "files": [
+  "skills/kiss-harness/scripts/briefs.py",
+  "skills/kiss-harness/scripts/tickets.py"
+ ],
+ "symbols": [
+  "exists",
+  "seed",
+  "unindexed"
+ ],
+ "decisions": [
+  "The old name of the lookup goes; no alias stays.",
+  "Tests: each script's own --selftest.",
+  "docs/reference, SPEC.md and ARCHITECTURE.md are updated later by the owner: leave them as they are."
+ ]
+}
