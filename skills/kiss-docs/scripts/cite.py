@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The citation check of kiss-docs back-fill (references/back-fill.md, steps 3 and 4): every `<path>:<line>` that a
-page's marks cite must exist at the commit in the page's `Commit:` line.
+page's marks cite must exist at the commit in the page's `Commit:` line. A relative PAGE is read from REPO, not from the
+shell's folder.
 
   python3 -I cite.py REPO PAGE...
   python3 -I cite.py --move OLD NEW REPO PAGE...   write the new line numbers into each page, from commit OLD to commit NEW
@@ -226,6 +227,18 @@ def selftest():
         assert move("0" * 40, "HEAD", repo, [page]) == (2, ["%s: no such commit" % ("0" * 40)])
         assert move(sha, "HEAD", repo, [os.path.join(d, "none.md")])[0] == 2
         assert open(page, "rb").read() == want.encode() + b"\xff", "a refusal writes nothing"
+
+        other = os.path.join(d, "other")                                                        # a shell in another checkout
+        os.makedirs(other)
+        for folder in (repo, other):
+            open(os.path.join(folder, "p.md"), "w").write("Commit: %s\n- A (confirmed: src/app.py:3).\n" % sha)
+        cli = lambda *a: subprocess.run([sys.executable, "-I", os.path.abspath(__file__), *a, repo, "p.md"], cwd=other, capture_output=True, text=True)
+        r = cli("--move", sha, "HEAD")
+        got = [open(os.path.join(folder, "p.md")).read().split("app.py:")[1] for folder in (repo, other)]
+        assert (r.returncode, got) == (0, ["4).\n", "3).\n"]), ("a relative PAGE is REPO's", r, got)
+        os.remove(os.path.join(other, "p.md"))
+        r = cli()
+        assert (r.returncode, r.stdout) == (0, "citations 1, bad 0\n"), r
     print("cite selftest ok")
 
 
@@ -234,7 +247,9 @@ def main(argv):
         return selftest()
     if len(argv) < 3 or argv[1] == "--move" and len(argv) < 6:
         sys.exit(__doc__)
-    code, out = move(*argv[2:5], argv[5:]) if argv[1] == "--move" else report(argv[1], argv[2:])
+    at = 4 if argv[1] == "--move" else 1
+    repo, pages = argv[at], [os.path.join(argv[at], p) for p in argv[at + 1:]]      # the shell can stand in another checkout
+    code, out = move(argv[2], argv[3], repo, pages) if at == 4 else report(repo, pages)
     print("\n".join(out))
     sys.exit(code)
 
