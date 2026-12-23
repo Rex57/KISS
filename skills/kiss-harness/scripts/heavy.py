@@ -353,8 +353,8 @@ def selftest():
             until(lambda: err("after"))
             assert "a running test is not known" in err("after")[0], err("after")
             end("unlisted", "after")
-            # two at the same moment, room for one beside the running one: exactly one starts. A slow look at the
-            # memory holds both inside the check, where only the gate keeps them apart
+            # two at the same moment, room for one beside the running one: exactly one starts, also with both held in a
+            # slow look at the memory. The locks of the places prevent two starts; the gate prevents a false wait
             def slow():
                 time.sleep(0.3)
                 return 4.5           # one more needs 4, two more 5
