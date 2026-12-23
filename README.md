@@ -44,7 +44,7 @@ How KISS uses them:
 What KISS adds:
 
 - **Few agents.** One implementer and one reviewer, not one agent per ticket: fewer tokens, and each fix goes back
-  to the agent that has the context. A long run gets a fresh implementer every few tickets, and a risky ticket gets a
+  to the agent that has the context. An agent near its context limit hands over to a fresh one, and a risky ticket gets a
   review of its own. A run with a risky ticket ends with two reviewers, on two models.
   An agent with one model uses one reviewer.
 - **Proof in the running product.** The reviewer uses the product (its UI, API or CLI), not only the diff, and
@@ -88,6 +88,24 @@ What changed, and what each change gave:
 - **A slim prompt.** The implementer's prompt is 40% of its old length: it names the goal and the limits, not each
   step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
   little time.
+- **Shorter skills.** The text of the eight skills is 16% shorter: from 7% (`kiss-docs`) to 39% (`kiss-doctor`). Steps
+  that a strong model takes by itself are gone, and so are second copies of a rule that a script holds. The guards on your
+  data, your secrets and your yes stay. A second agent compared each old text with the new one, and the rules it found
+  missing went back in.
+- **Fewer new implementers.** An agent now goes on until its context is near the limit. Before, a long run started a new one
+  after every second turn, and each new one had to read the code again.
+- **Fast scripts.** The scripts that an agent waits for. The first two were timed on this repo, `metrics.py` on a project
+  with 259 indexed code files and 1.3 GB of session logs:
+
+  | Script | When it runs | KISS 3 | KISS 4 |
+  |---|---|---|---|
+  | `callcheck.py`, for commits with JavaScript or TypeScript names | at each stop of the implementer | 34 s | 4 s |
+  | `cgcallers.py`, for one JavaScript or TypeScript name | before a delete or a rename | 32 s | 2 s |
+  | `metrics.py --context` | before each new round | 2.7 s | 1.0 s |
+  | `metrics.py` | once, at the close | 51 s | 15 s |
+  | `briefs.py`, which collected code for a ticket | before each ticket | in each run | gone: agents with it read no less code |
+
+  Each other script takes less than 6 seconds.
 - **Fast tests.** All tests of this repo run at the same time with one command: 23 seconds, not 125.
 
 The ideas come from people who build and study coding agents, and the benchmark tested them here:
@@ -100,7 +118,8 @@ The ideas come from people who build and study coding agents, and the benchmark 
   [pstack](https://github.com/cursor/plugins/tree/main/pstack): turn rules into tests, take out text that does not help, and
   prove it with a blind comparison.
 
-**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The better edge
+**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The benchmark
+measured the model and the implementer's prompt; the other shorter texts were checked for lost rules, not timed. The better edge
 cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3 runs used 3.1.1, and three
 used 3.1.0, which has the same implementer prompt. Against a plain request to the same model, KISS 4 writes 30% less
 product code; cost and edge cases show no clear difference. What KISS adds to a plain request is the rest of the run:
