@@ -162,9 +162,10 @@ def take(entry):
     """Wait for a place and return its locked file; the place is free again when the file closes, also by a kill.
     None when this computer can hold no queue, after one line that says so."""
     folder = cache_dir()
+    if fcntl is None:
+        say("no queue (no file lock on this computer): starts at once")
+        return None
     try:
-        if fcntl is None:
-            raise OSError("no file lock on this computer")
         os.makedirs(folder, exist_ok=True)
         gate = open(os.path.join(folder, "gate"), "a")
         said, t0 = False, time.time()
@@ -192,7 +193,8 @@ def take(entry):
                     said = True
                 time.sleep(POLL_S)
     except OSError as e:
-        say(f"no queue ({e.strerror or e}): starts at once")
+        say(f"no queue ({e.strerror or e}): starts at once; run the call outside the sandbox, or set KISS_HEAVY_DIR "
+            "to a folder that every agent can write")
         return None
 
 
@@ -491,6 +493,11 @@ def selftest():
                 direct = ["/usr/bin/true"]
                 cost = best([sys.executable, "-I", os.path.abspath(__file__), "run", "--", *direct]) - best(direct)
                 assert cost <= 0.1, cost
+            # a folder that cannot be written (here: a file stands in its place): the command starts, the line says what to do
+            r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "run", "--", sys.executable, "-c", "print(1)"],
+                               env=dict(os.environ, KISS_HEAVY_DIR=job), capture_output=True, text=True)
+            assert r.returncode == 0 and r.stdout == "1\n" and r.stderr.startswith("heavy: no queue (") and r.stderr.endswith(
+                "): starts at once; run the call outside the sandbox, or set KISS_HEAVY_DIR to a folder that every agent can write\n"), r
             kept, fcntl = fcntl, None              # no file lock: at once, one line
             try:
                 out = io.StringIO()
