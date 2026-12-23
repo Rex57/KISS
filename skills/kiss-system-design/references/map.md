@@ -5,21 +5,17 @@ Matt Pocock). KISS keeps its rules and keeps the map in files instead of an issu
 
 ## Rules
 
-- **Plan, do not build.** Each decision file settles a decision; the design is done when nothing is left to decide
-  before the first harness run. The pull to build is the sign that you reached the edge of the map.
-- **Name the destination first:** it fixes the scope, and every session reads it before it picks a decision.
 - **The map is an index:** each decision lives in one place, its file; the map gives a one-line gist and a link.
   Refer to a decision by its title, never by a bare number.
 - **Types.** `research` (the agent alone: a fact outside the repo that a decision waits on), `prototype` (with the
   owner: a cheap rough thing to react to, when "how should it look or behave" is the question), `grilling` (with the
   owner: talk, the default), `task` (work that must happen before a decision; the agent does it, or gives the owner
-  a checklist). In a decision with the owner, only the owner answers.
+  a checklist).
 - **Not yet clear (fog).** The test is whether you can state the question exactly now, not whether you can answer
   it. Exact, even if blocked: a decision file. Not exact yet: a line in Not yet clear, coarser than a decision; one
   line may become several decisions, or none. It holds nothing decided, nothing open, nothing out of scope.
 - **Out of scope.** Work beyond the destination. It never comes back into this design; a new destination is a new
   design. A decision found to lie beyond it is closed with one line there and the reason, not in Decisions so far.
-- **One decision per session**, except research, which may run side by side.
 
 ## `map.md`
 
