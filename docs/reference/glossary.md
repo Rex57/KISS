@@ -39,7 +39,6 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 | kiss-mini | The skill and the Claude Code mod for side tasks. (confirmed: skills/kiss-mini/SKILL.md:3) | kiss-mini-agent |
 | brief | The short text a worker starts from. (confirmed: skills/kiss-mini/references/handoff.md:15) | |
 | task folder | `.kiss/mini/<id>/` in the main checkout: the scratch files and the report of one task, and the brief when the mod is not there. (confirmed: skills/kiss-mini/references/handoff.md:3-4, skills/kiss-mini/SKILL.md:56) | |
-| seed | CodeGraph's output on the words of a side task, saved by the mod as `seed.md` in the task folder. (confirmed: skills/kiss-mini/references/handoff.md:42-43) | |
 
 ## Docs and memory
 

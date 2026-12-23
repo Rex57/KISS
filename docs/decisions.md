@@ -15,6 +15,13 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-42 (2026-12-23): CodeGraph for unknown code, a direct read for known code
+
+- **Decided:** An agent asks CodeGraph how an area works, what calls a function and what a change breaks. When it knows the file or the exact text, it reads or searches directly. The check of every caller before a delete, a rename or a new signature stays. No brief holds a seed, also not the brief of kiss-mini. This replaces the order in DEC-4 and the seed in DEC-18.
+- **Why:** Agents did not follow the old order. In a large project, 35 implementers asked CodeGraph 107 times about a name or an area, and searched the text 945 times for a name that the index holds. An answer was enough: only 5 times did an agent search the same name again, each time after CodeGraph did not find a name. In the benchmark, three pairs of runs took 35% less time without CodeGraph, and the same checks passed. The new rule itself is not measured yet.
+- **Rejected:** No CodeGraph: a word search does not tell a call from another use of the word. CodeGraph alone for callers: on 80 functions of a large project it found 83% of the call lines, so `cgcallers` stays.
+- **Evidence:** the owner's yes of 2026-12-23, not released yet.
+
 ## DEC-41 (2026-12-23): The harness writes no brief and no seed
 
 - **Decided:** `briefs.py` and `tickets.py render` are gone. The implementer reads the ticket and finds the code itself. A `tickets.json` of an older run that holds `seeds` is still accepted.

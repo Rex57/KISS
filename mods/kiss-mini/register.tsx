@@ -208,7 +208,7 @@ const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
 const unprivate = (p: string) => p.replace(/^\/private(?=\/(?:var|tmp)(?:\/|$))/, '')
 /** Whether `git worktree list --porcelain`'s output lists the worktree `wt`. */
 const lists = (porcelain: string, wt: string) => porcelain.split('\n').some(l => l.startsWith('worktree ') && unprivate(l.slice(9)) === unprivate(wt))
-/** The changes in `git status --porcelain`'s output; the index the seed made (`?? .codegraph/`) is no change of the worker's. */
+/** The changes in `git status --porcelain`'s output; the index startWorker made (`?? .codegraph/`) is no change of the worker's. */
 const changed = (porcelain: string) => porcelain.split('\n').filter(l => l.trim() && l.trim() !== '?? .codegraph/')
 /** Whether a `git branch --list <branch>` that worked names nothing: the branch is deleted. */
 const branchDeleted = (list?: { exitCode: number; stdout: string }) => list?.exitCode === 0 && list.stdout.trim() === ''
@@ -329,7 +329,7 @@ const bashPrefix = (t: Task, home = `'${(t.worktree ?? t.cwd).replace(/'/g, `'\\
 const fromCheckout = (t: Task, path: string) => (path.startsWith(`${t.cwd}/`) ? `<Checkout>${path.slice(t.cwd.length)}` : path)
 
 /** The brief; `text` is the part that may be cut: the owner's task text, or a hand-off's own brief. */
-function briefLines(t: Task, text: string, rules: string, dir: string, seed = false, short = false) {
+function briefLines(t: Task, text: string, rules: string, dir: string, indexed = false, short = false) {
   // Short: the lines that only say "not given" go first, before any of the task's own text.
   const given = (line: string) => !(short && line.endsWith(NOT_GIVEN))
   const where = [...(isCode(t)
@@ -340,7 +340,7 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
   ...(isCode(t) ? [] : [`Git: ${QUESTION_GIT}`]),
   // $PWD is W: the worker starts in its worktree (a question: its checkout); after a cd into the Checkout, -p "$PWD"
   // would query the base branch's index. Two full paths here would cost the task text 150 characters.
-  ...(seed ? ['CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder'] : [])]
+  ...(indexed ? ['CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits'] : [])]
   // The report's first line and the progress tool are in the brief itself: a worker may not open the Rules file.
   const rule = `Final message: ${isCode(t) ? '"State: ready|failed|waiting for you", then Summary:, Branch:, Tests:' : '"State: done|failed|waiting for you", then Summary:'}. Call mcp__kiss__progress (step, total) at each step.`
   if (t.brief !== undefined) {
@@ -374,27 +374,27 @@ function briefLines(t: Task, text: string, rules: string, dir: string, seed = fa
 }
 
 /** The brief in handoff.md's format, at most 1,500 characters: a text that does not fit is cut, its whole text is in the task folder. */
-function brief(t: Task, rules: string, dir: string, seed = false): { text: string; whole: string; isCut: boolean } {
+function brief(t: Task, rules: string, dir: string, indexed = false): { text: string; whole: string; isCut: boolean } {
   const whole = t.brief ?? t.title
   dir = fromCheckout(t, dir)
-  const full = briefLines(t, whole, rules, dir, seed)
+  const full = briefLines(t, whole, rules, dir, indexed)
   if (full.length <= BRIEF_MAX) return { text: full, whole, isCut: false }
-  const short = briefLines(t, whole, rules, dir, seed, true)
+  const short = briefLines(t, whole, rules, dir, indexed, true)
   if (short.length <= BRIEF_MAX) return { text: short, whole, isCut: false }
   const more = '... (whole text: task.md in the Task folder)'
   // At least the first 200 characters of the task's own text stay in the brief.
   // shortcut: a brief can pass 1,500 characters when the paths alone leave less than 200 characters for the task text;
   // upgrade: shorten the paths in the brief, for example to names relative to the task folder.
-  const room = Math.max(TEXT_MIN, BRIEF_MAX - briefLines(t, '', rules, dir, seed, true).length - more.length)
-  return { text: briefLines(t, whole.slice(0, room) + more, rules, dir, seed, true), whole, isCut: true }
+  const room = Math.max(TEXT_MIN, BRIEF_MAX - briefLines(t, '', rules, dir, indexed, true).length - more.length)
+  return { text: briefLines(t, whole.slice(0, room) + more, rules, dir, indexed, true), whole, isCut: true }
 }
 
-/** Host: when the checkout has a CodeGraph index, indexes the worker's worktree and saves `codegraph explore` on the task's words as T/seed.md. */
-async function seedFile($: $, t: Task, dir: string): Promise<boolean> {
+/** Host: when the checkout has a CodeGraph index, indexes the worker's worktree too; true when the worker can use it. */
+async function hasIndex($: $, t: Task): Promise<boolean> {
   // The index sits at the repo's root, also when the task started in a subfolder.
   const top = (await $.process.run(['git', '-C', t.cwd, 'rev-parse', '--show-toplevel']).catch(() => undefined))?.stdout.trim() || t.cwd
   const w = t.worktree ?? top
-  // A missing or slow codegraph is no seed, never a failed task. Stdin is closed: `init` must not wait for an answer.
+  // A missing or slow codegraph is no index, never a failed task. Stdin is closed: `init` must not wait for an answer.
   const cg = (...argv: string[]) => $.process.run(['codegraph', ...argv], { cwd: w, timeoutMs: 600_000, stdin: '' }).catch(() => undefined)
   // The checkout's own index, by CodeGraph's JSON status (no colour codes): initialized, its project, no worktree mismatch.
   let status: { initialized?: unknown; projectPath?: unknown; worktreeMismatch?: unknown } | undefined
@@ -404,11 +404,7 @@ async function seedFile($: $, t: Task, dir: string): Promise<boolean> {
     return false
   }
   if (status?.initialized !== true || status.projectPath !== top || status.worktreeMismatch) return false
-  if (w !== top && (await cg('init', w))?.exitCode !== 0) return false
-  const r = await cg('explore', '-p', w, t.title.slice(0, 200))
-  if (r?.exitCode !== 0 || !r.stdout.trim()) return false
-  await $.fs.write(`${dir}/seed.md`, r.stdout)
-  return true
+  return w === top || (await cg('init', w))?.exitCode === 0
 }
 
 /** A field's text and items: its own line plus a list right under it (also after one blank line), a wrapped item joined. */
@@ -804,7 +800,7 @@ async function run($: $, id: string) {
   }
 }
 
-/** Host: a claimed task's worktree, seed and worker. */
+/** Host: a claimed task's worktree, its index and its worker. */
 async function startWorker($: $, t: Task) {
   const id = t.id
   // Before the first write in .kiss/: the worktree's, or the task folder's.
@@ -822,11 +818,11 @@ async function startWorker($: $, t: Task) {
     await save($, { ...((await $.store.get(TASK + id)) as Task), made: true })
   }
   const rules = `${$.plugin.root}/skills/kiss-mini/references/handoff.md`
-  const b = brief(t, rules, dir, await seedFile($, t, dir))
-  // The 90 minutes start at the spawn: a slow seed is the host's time, not the worker's. A stop meanwhile stands.
-  const seeded = (await $.store.get(TASK + id)) as Task
-  if (seeded.stopped || seeded.state !== 'working') return
-  await save($, { ...seeded, claimed: await $.clock.now() })
+  const b = brief(t, rules, dir, await hasIndex($, t))
+  // The 90 minutes start at the spawn: a slow index is the host's time, not the worker's. A stop meanwhile stands.
+  const current = (await $.store.get(TASK + id)) as Task
+  if (current.stopped || current.state !== 'working') return
+  await save($, { ...current, claimed: await $.clock.now() })
   if (b.isCut) await $.fs.write(`${dir}/task.md`, b.whole)
   const r = await $.agent.spawn({
     subagentType: 'kiss:kiss-worker',

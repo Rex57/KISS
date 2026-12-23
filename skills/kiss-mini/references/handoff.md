@@ -23,7 +23,7 @@ Checkout: <absolute path>    Base: <branch>    Branch: mini/<id>    Worktree: <a
 Task folder: <T>             Return: harness | owner    Checks: run | skip (owner)
 Rules: <the absolute path of this file>
 Bash: cd '<Worktree>' && <command>
-CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder
+CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits
 Summary: <one line: what must happen>
 Current behaviour: <what happens now>
 Expected behaviour: <what happens after the work>
@@ -39,8 +39,7 @@ Suggested skills: <the skills for this kind, from rule 2 below>
   PYTEST_ADDOPTS="-p no:cacheprovider"; cd '<Checkout>' && <command>`, and a `Git:` line below it holds rule 3's words on
   its git commands.
 - The `CodeGraph` line is there only when the checkout has a CodeGraph index. Its `$PWD` is the folder of the `Bash` line:
-  after another `cd`, `-p "$PWD"` can read another branch's index, with no warning. The mod makes the worktree's index and
-  `seed.md`, the output of `codegraph explore` on the task's words.
+  after another `cd`, `-p "$PWD"` can read another branch's index, with no warning. The mod makes the worktree's index.
 - An acceptance check is never a name for a command ("the tests", "the full check"): the worker's `Tests:` line repeats
   each check as the brief writes it.
 - A git-ignored file that a check or the task needs (a facts file, a run folder) is named by its absolute path in the

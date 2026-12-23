@@ -233,7 +233,7 @@ test('when the paths leave under 200 characters for the task text, its first 200
   expect(w.spawned[0]?.prompt).not.toContain(text.slice(0, 201))
 })
 
-test('in an indexed repo a code task\'s brief names W, the CodeGraph commands with -p and the seed file, within 1,500 characters', async ($, on) => {
+test('in an indexed repo a code task\'s brief names W and the CodeGraph commands with -p, within 1,500 characters', async ($, on) => {
   // A long cwd, so pin() has room to shorten it for a long checkout path; Linux's /tmp/ keeps the brief's budget. The
   // brief's task text keeps exactly its 200 characters here: the path is 33 characters shorter since the Bash line (D24).
   const tmp = '/tmp/'
@@ -242,27 +242,25 @@ test('in an indexed repo a code task\'s brief names W, the CodeGraph commands wi
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: `fix ${'the long bug text '.repeat(30)}`.trim() } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  const dir = `${cwd}/.kiss/mini/${ID}`
   const prompt = w.spawned[0]?.prompt ?? ''
   expect(prompt.length).toBeLessThanOrEqual(1500)
   const wt = `${cwd}/.kiss/worktrees/mini-${ID}`
   // The worktree sits in the checkout: the brief names it from the Checkout field, as the Bash line names <Worktree>.
   expect(prompt).toContain(`Worktree: <Checkout>/.kiss/worktrees/mini-${ID}\nTask folder: <Checkout>/.kiss/mini/${ID}\n`)
-  expect(prompt).toContain('CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits; seed: seed.md in the Task folder')
+  expect(prompt).toContain('CodeGraph (no other cd): codegraph explore|node|callers -p "$PWD" <names>; codegraph sync -q "$PWD" after edits\n')
   // The worker starts in W, so "$PWD" in the line is W.
   expect(w.spawned[0]?.cwd).toBe(wt)
-  expect(w.files[`${dir}/seed.md`]).toBe('SEED: calc.py add()\n')
-  // The new worktree gets its own index before the seed reads it.
+  // The new worktree gets its own index; nothing else is asked of CodeGraph.
   const cg = w.runs.filter(a => a[0] === 'codegraph').map(a => a.slice(0, 4).join(' '))
-  expect(cg).toEqual([`codegraph status -j ${cwd}`, `codegraph init ${wt}`, `codegraph explore -p ${wt}`])
+  expect(cg).toEqual([`codegraph status -j ${cwd}`, `codegraph init ${wt}`])
 })
 
-test('with FORCE_COLOR set, `codegraph status -j` of the checkout gives the worker its seed, and the worktree\'s index starts with no -y and stdin closed', async ($, on) => {
+test('with FORCE_COLOR set, `codegraph status -j` of the checkout gives the worker its CodeGraph line, and the worktree\'s index starts with no -y and stdin closed', async ($, on) => {
   const w = world(on, { indexed: true, colour: true })
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(w.files[`/repo/.kiss/mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
+  expect(w.spawned[0]?.prompt).toMatch(/^CodeGraph /m)
   expect(w.runs.filter(a => a[1] === 'init')).toEqual([['codegraph', 'init', WT]])
   expect(w.initStdin).toEqual([''])
 })
@@ -276,24 +274,23 @@ test('a code task\'s brief names ponytail first, as handoff.md\'s rule on skills
     'Suggested skills: ponytail first, tdd, CodeGraph; pr for the pull request body')
 })
 
-test('a repo with no index gets no seed and no CodeGraph line; the task still starts', async ($, on) => {
+test('a repo with no index gets no CodeGraph line; the task still starts', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   // the CodeGraph command line, not the word: the plugin's own path may hold "codegraph"
   expect(w.spawned[0]?.prompt).not.toMatch(/^CodeGraph |codegraph (explore|node|callers|sync)\b/m)
-  expect(Object.keys(w.files).some(f => f.endsWith('seed.md'))).toBe(false)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('working')
 })
 
-test('with no codegraph on the machine the task starts with no seed and no error', async ($, on) => {
+test('with no codegraph on the machine the task starts with no CodeGraph line and no error', async ($, on) => {
   const w = world(on, { hang: ['codegraph'] })
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
   expect(w.spawned).toHaveLength(1)
-  expect(Object.keys(w.files).some(f => f.endsWith('seed.md'))).toBe(false)
+  expect(w.spawned[0]?.prompt).not.toMatch(/^CodeGraph /m)
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('working')
 })
 
@@ -308,8 +305,8 @@ test('a question whose worker returns no answer ends failed: the worker returned
   expect([w.store[`kiss-mini/task/${ID}`].state, w.store[`kiss-mini/task/${ID}`].report]).toEqual(['failed', 'the worker returned no answer'])
 })
 
-test('a slow seed does not count toward the 90 minutes of a code task', async ($, on) => {
-  const w = world(on, { indexed: true, seedMs: 20 * 60_000 })
+test('a slow index does not count toward the 90 minutes of a code task', async ($, on) => {
+  const w = world(on, { indexed: true, indexMs: 20 * 60_000 })
   tools(on)
   await working($, w)
   w.store[`kiss-mini/task/${ID}`].claimed -= 60 * 60_000                 // an hour of work, with no real advance (slow here)
@@ -398,12 +395,12 @@ test('a code answer that says done with 0 commits stays done', async ($, on) => 
   expect(w.store[`kiss-mini/task/${ID}`].state).toBe('done')
 })
 
-test('a task started in a subfolder of an indexed repo still gets its seed', async ($, on) => {
+test('a task started in a subfolder of an indexed repo still gets its CodeGraph line', async ($, on) => {
   const w = world(on, { cwd: '/repo/pkg', top: '/repo', indexed: true })
   await $.session.start({ cwd: '/repo/pkg', surface: 'terminal', isInteractive: true } as never)
   await $.command.run({ command: 'kiss:kiss-mini', args: 'fix add so it returns the sum --base main' } as never)
   await $.session.receive({ origin: { kind: 'peer', plugin: 'kiss' }, text: w.sent[0]?.text ?? '' } as never)
-  expect(w.files[`/repo/.kiss/mini/${ID}/seed.md`]).toBe('SEED: calc.py add()\n')
+  expect(w.spawned[0]?.prompt).toMatch(/^CodeGraph /m)
 })
 
 for (const cwd of ['/repo', '/repo/.kiss/worktrees/run9']) {
@@ -542,12 +539,11 @@ test('a host stopped after the worktree was made leaves a task whose worktree th
 
 for (const [name, opts] of [['another project', { project: '/elsewhere' }], ['a worktreeMismatch', { mismatch: { indexRoot: '/elsewhere' } }],
   ['no index', { indexed: false }]] as const) {
-  test(`a \`codegraph status -j\` with ${name} gives no seed and no CodeGraph line; the task still starts`, async ($, on) => {
+  test(`a \`codegraph status -j\` with ${name} gives no CodeGraph line; the task still starts`, async ($, on) => {
     const w = world(on, { indexed: true, ...opts })
     await codeTask($, w)
     expect(w.runs.some(a => a[0] === 'codegraph' && a[1] === 'status' && a[2] === '-j')).toBe(true)
     expect(w.runs.some(a => a[0] === 'codegraph' && a[1] !== 'status')).toBe(false)
-    expect(Object.keys(w.files).some(f => f.endsWith('seed.md'))).toBe(false)
     expect(w.spawned[0]?.prompt).not.toMatch(/^CodeGraph /m)
     expect(w.store[`kiss-mini/task/${ID}`].state).toBe('working')
   })
@@ -895,7 +891,7 @@ for (const [name, tests] of [
   })
 }
 
-test('the seed\'s index folder alone is no change: the report is ready at once', async ($, on) => {
+test('the index folder alone is no change: the report is ready at once', async ($, on) => {
   const w = world(on)
   w.dirty = '?? .codegraph/\n'
   await handoff($, w, true)
@@ -970,7 +966,7 @@ test('a ready report of a task that is already merged changes nothing, and its w
 // T-6 (D13): a task's folder is in the main checkout's git-ignored .kiss/, so a restart keeps its brief and report.
 for (const cwd of ['/repo', RUN]) {
   for (const [kind, args] of [['code', 'fix --base main'], ['question', 'ask']] as const) {
-    test(`a ${kind} task from ${cwd} keeps its text, seed and report in <main checkout>/.kiss/mini/<id>, excluded before the first write`, async ($, on) => {
+    test(`a ${kind} task from ${cwd} keeps its text and report in <main checkout>/.kiss/mini/<id>, excluded before the first write`, async ($, on) => {
       const w = world(on, { cwd, common: '/repo', indexed: true })
       w.ignored = false
       await $.session.start({ cwd, surface: 'terminal', isInteractive: true } as never)
@@ -979,7 +975,7 @@ for (const cwd of ['/repo', RUN]) {
       await $.turn.start({ agentId: 'w1', text: w.spawned[0]?.prompt ?? '', turnId: 't1' })
       await turnEnds($, READY)
       const T = `/repo/.kiss/mini/${ID}`
-      expect(w.writes).toEqual([[`${T}/seed.md`, true], [`${T}/task.md`, true], [`${T}/report.md`, true]])
+      expect(w.writes).toEqual([[`${T}/task.md`, true], [`${T}/report.md`, true]])
       expect(entry(w, ID).log).toBe(`${T}/report.md`)
     })
   }

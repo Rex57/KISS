@@ -209,7 +209,7 @@ yourself from its link, once per device, then run `kiss-doctor`: it checks the o
 | git | Worktrees, one commit per ticket | `kiss-doctor setup` (your package manager), or [git-scm.com](https://git-scm.com/downloads) |
 | Python 3.9 or later | The scripts (standard library only) | `kiss-doctor setup` (your package manager), or [python.org](https://www.python.org) or [uv](https://docs.astral.sh/uv/) |
 | Node.js and npm | CodeGraph runs on Node | `kiss-doctor setup` (your package manager), or [nodejs.org](https://nodejs.org) |
-| [CodeGraph](https://github.com/colbymchenry/codegraph) | The kiss-mini seeds, the reviewer's caller checks, the global rule | `kiss-doctor setup`, or `npm install -g @colbymchenry/codegraph` (1.6.4 or later: `kiss-doctor` WARNs on an older one), then `codegraph init "<repo>" </dev/null` in each project (after an upgrade `kiss-doctor` WARNs when an index needs `codegraph index "<repo>"`) |
+| [CodeGraph](https://github.com/colbymchenry/codegraph) | The index of a kiss-mini worktree, the reviewer's caller checks, the global rule | `kiss-doctor setup`, or `npm install -g @colbymchenry/codegraph` (1.6.4 or later: `kiss-doctor` WARNs on an older one), then `codegraph init "<repo>" </dev/null` in each project (after an upgrade `kiss-doctor` WARNs when an index needs `codegraph index "<repo>"`) |
 | [ponytail](https://github.com/DietrichGebert/ponytail) | `ponytail`: the smallest complete change per ticket and the reviewer's rubric F; `ponytail-review`: the reviewer's rubric G (risk, load, speed); `ponytail-debt`: the list of new `shortcut:` comments at the close; `ponytail-audit` and `ponytail-debt`: `kiss-code-clean`'s audit report and debt ledger | `kiss-doctor setup`, or see "Install ponytail" below |
 | [Matt Pocock's skills](https://github.com/mattpocock/skills) | `grilling`: the questions; `domain-modeling`: a glossary and ADRs, when the project turns domain docs on; `tdd`: a kiss-mini worker's red-green loop; `codebase-design` and `prototype`: step 1, for an interface change and a decision the owner can try; `diagnosing-bugs`: a kiss-mini worker, a failure it cannot explain; `pr`: a pull request body at the push gate; `research`: prior art in `kiss-harness` step 1 (on your yes), `kiss-system-design`'s research decisions and `kiss-mini`'s question task; `writing-for-agents`: `kiss-housekeeping`'s agent file | `kiss-doctor setup`, or see "Install Matt Pocock's skills" below |
 | `cgcallers` (in this repo) | CodeGraph's callers plus a word search of the importing files, before a delete or rename | `kiss-doctor setup` (into `~/.local/bin`, or the folder `KISS_BIN` names), or `install -m 755 skills/kiss-harness/scripts/cgcallers.py ~/.local/bin/cgcallers` (that folder on your `PATH`) |
@@ -346,8 +346,9 @@ Each agent reads the same `skills/` folder. The manifests are `.claude-plugin/` 
 
 ## The CodeGraph rule: one per device, for each agent
 
-[`rules/codegraph.md`](rules/codegraph.md) tells every agent how to use CodeGraph: which index, a `-p` on every
-call, the gaps of `callers`, and how to brief a subagent. Each agent you use needs it once per device:
+[`rules/codegraph.md`](rules/codegraph.md) tells every agent how to use CodeGraph: ask it about code you do not
+know yet, read or search directly when you know the file or the exact text, which index, a `-p` on every call, the gaps
+of `callers`, and how to brief a subagent. Each agent you use needs it once per device:
 
 | Agent | Where it goes | Command (from this repo's folder) |
 |---|---|---|

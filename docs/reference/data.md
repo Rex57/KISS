@@ -23,7 +23,7 @@ In this page, `R` is a run folder, `W` a run's worktree, `SCR` a run's scratch f
 | `<repo>/.kiss/worktrees/<run>/` | The run's git worktree | The close removes it, never by force | (confirmed: skills/kiss-harness/references/close.md:54-66) |
 | `<repo>/.kiss/worktrees/mini-<id>/` | A mini code task's git worktree | Use Discard in the pane: it also removes the branch | (confirmed: mods/kiss-mini/register.tsx:989-1009) |
 | `<repo>/.kiss/scratch/<run>/` | Test logs and copies of the code | After the close: the close removes only the copies that a dead agent left | (inferred: skills/kiss-harness/references/close.md:69-73, no step removes the folder) |
-| `<repo>/.kiss/mini/<id>/` | One mini task's brief, seed and report | The mod removes it 7 days after the task ends | (confirmed: mods/kiss-mini/register.tsx:471-492) |
+| `<repo>/.kiss/mini/<id>/` | One mini task's brief and report | The mod removes it 7 days after the task ends | (confirmed: mods/kiss-mini/register.tsx:471-492) |
 | `<repo>/.kiss/design/<name>/` | The working files of a system design | Only when no run can reopen the design: the loop back reads its map | (confirmed: skills/kiss-system-design/SKILL.md:14-19, 74-76) |
 | `<repo>/.kiss/clean/<date>.md` | A ranked clean-up list | Yes: no KISS step reads it later | (inferred: skills/kiss-code-clean/SKILL.md:66-73) |
 | `<repo>/.kiss/docs-build/<name>/` | The build files of a PDF | Yes, when the PDF is in `docs/pdf/` | (inferred: skills/kiss-docs/references/pdf.md:20-22, 42-43) |
@@ -143,7 +143,6 @@ moves transcripts: a run with a `run.json`, no `calls.jsonl` and no line here st
 |---|---|---|---|
 | `brief.md` | The worker's brief, at most 1,500 characters | The session, only without the mod | (confirmed: skills/kiss-mini/SKILL.md:56-57) |
 | `task.md` | The task's whole text, only when the mod cut the brief | The mod | (confirmed: mods/kiss-mini/register.tsx:376-390, 830) |
-| `seed.md` | CodeGraph's output on the task's words, only when the checkout has an index | The mod | (confirmed: mods/kiss-mini/register.tsx:392-412) |
 | `report.md` | The worker's whole last message | The mod; without it, the session | (confirmed: mods/kiss-mini/register.tsx:571-572, 609-610, skills/kiss-mini/SKILL.md:66) |
 | `scratch/` | The worker's scratch files and copies of the code, and each file it makes for a git-ignored folder of the main checkout | The worker | (confirmed: skills/kiss-mini/references/handoff.md:95-97, 100-102) |
 

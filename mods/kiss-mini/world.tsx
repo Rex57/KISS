@@ -44,15 +44,15 @@ export type Opts = {
   mismatch?: unknown
   /** The repo's root, as `git rev-parse --show-toplevel` answers it (default: cwd). */
   top?: string
-  /** How long `codegraph explore` (the seed) takes, on the mock clock. */
-  seedMs?: number
+  /** How long `codegraph init` takes, on the mock clock. */
+  indexMs?: number
   /** The main checkout: the work tree of the repository's common git folder (default: top). */
   common?: string
   /** The repository's git folder, as `--git-common-dir` answers it (default: `<common>/.git`; a submodule's is in its superproject's .git). */
   gitDir?: string
 }
 
-export function world(on: On, { delivered = true, branch = 'main', fail = {}, store, hang = [], tmp = '/tmp/', cwd = '/repo', plugins = [], indexed = false, colour = false, top = cwd, seedMs = 0, common = top, project = top, mismatch = null, gitDir = `${common}/.git` }: Opts = {}) {
+export function world(on: On, { delivered = true, branch = 'main', fail = {}, store, hang = [], tmp = '/tmp/', cwd = '/repo', plugins = [], indexed = false, colour = false, top = cwd, indexMs = 0, common = top, project = top, mismatch = null, gitDir = `${common}/.git` }: Opts = {}) {
   const w = {
     session: 's1',
     branch,
@@ -154,7 +154,7 @@ export function world(on: On, { delivered = true, branch = 'main', fail = {}, st
     if (w.ownGone && !e.init?.cwd) throw new Error(`kiss: $.process.run(${e.argv[0]}) failed to start: ENOENT: no such file or directory, posix_spawn '${e.argv[0]}'`)
     if (e.argv.includes('--bg')) w.hostCwds.push(e.init?.cwd)
     if (e.argv[3] === 'worktree' && e.argv[4] === 'add') w.addLimits.push(e.init?.timeoutMs)
-    if (e.argv[0] === 'codegraph' && e.argv[1] === 'explore' && seedMs) await w.clock.advance(seedMs)
+    if (e.argv[0] === 'codegraph' && e.argv[1] === 'init' && indexMs) await w.clock.advance(indexMs)
     // `hang` and `fail` name a command by `<verb> <next word>`, `<verb>`, argv[0] or `--git-common-dir`, checked first: a test
     // can make any command time out or fail.
     const keys = [`${e.argv[3]} ${e.argv[4]}`, e.argv[3] ?? '', e.argv[0] ?? '', ...(e.argv.includes('--git-common-dir') ? ['--git-common-dir'] : [])]
@@ -192,7 +192,7 @@ export function world(on: On, { delivered = true, branch = 'main', fail = {}, st
     if (e.argv[0] === 'codegraph') {
       if (e.argv[1] === 'init') w.initStdin.push(e.init?.stdin)
       const out = e.argv[1] === 'status' && e.argv[2] === '-j' ? JSON.stringify(indexed ? { initialized: true, projectPath: project, worktreeMismatch: mismatch } : { initialized: false, projectPath: e.argv[3] })
-        : e.argv[1] === 'status' ? (indexed ? `CodeGraph Status\n\n${colour ? '\x1b[36mProject:\x1b[0m' : 'Project:'} ${top}\n` : 'CodeGraph not initialized\n') : e.argv[1] === 'explore' ? 'SEED: calc.py add()\n' : ''
+        : e.argv[1] === 'status' ? (indexed ? `CodeGraph Status\n\n${colour ? '\x1b[36mProject:\x1b[0m' : 'Project:'} ${top}\n` : 'CodeGraph not initialized\n') : ''
       return { value: { exitCode: 0, stdout: out, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (e.argv[0] === 'gh' && e.argv[2] === 'view') {

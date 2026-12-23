@@ -173,11 +173,11 @@ Figure: a session only records a task and wakes the host; the host runs the work
 | Host | One background Claude Code session with `KISS_MINI_HOST=1`. A sender starts it when no live host answers, in the main checkout. | (confirmed: mods/kiss-mini/register.tsx:859-874) |
 | Host, in code | It takes each message in code and drops each prompt that the person did not type, so its own model does no work. | (confirmed: mods/kiss-mini/register.tsx:1211-1231, 1289-1292) |
 | Host, by the clock | Each minute it writes its beat, removes old tasks, and checks the watches and the merged branches. | (confirmed: mods/kiss-mini/register.tsx:1071-1079, 688-749) |
-| Workers | The host claims a task, makes its worktree and its CodeGraph seed, and starts `kiss:kiss-worker`. It runs at most 3 harness code tasks and 1 owner code task at once. | (confirmed: mods/kiss-mini/register.tsx:25-26, 785-841) |
+| Workers | The host claims a task, makes its worktree and that worktree's CodeGraph index, and starts `kiss:kiss-worker`. It runs at most 3 harness code tasks and 1 owner code task at once. | (confirmed: mods/kiss-mini/register.tsx:25-26, 785-841) |
 | Guards | Hooks on each tool call of a worker. They deny a git write or a file-tool write outside its worktree, a push, a merge and a pull request; for a question, each git command that does not read. | (confirmed: mods/kiss-mini/register.tsx:1168-1181, 1257-1287) |
 | The store | `$.store`, which every session on the machine shares: one key per task, one for the host, one beat per host. | (confirmed: mods/kiss-mini/register.tsx:1-14, 37-40) |
 | Worktree | `<main checkout>/.kiss/worktrees/mini-<id>` on the branch `mini/<id>`. It is in the main checkout, so a restart keeps it. | (confirmed: mods/kiss-mini/register.tsx:58-63, 1117, 815-822) |
-| Task folder | `<main checkout>/.kiss/mini/<id>/`, for the seed and the whole report. | (confirmed: mods/kiss-mini/register.tsx:812-814, 410, 609-610) |
+| Task folder | `<main checkout>/.kiss/mini/<id>/`, for the whole text of a cut brief and the report. | (confirmed: mods/kiss-mini/register.tsx:812-814, 410, 609-610) |
 | Report | The worker's last message is its report. The host saves it and sets the task's state. A hand-off with `return: true` gets it back as one message. | (confirmed: mods/kiss-mini/register.tsx:1247-1257, 603-610, 650-655) |
 | Band and pane | The band shows the counts. The pane shows the tasks, the answer box and the delivery buttons. | (confirmed: mods/kiss-mini/register.tsx:1294-1342, 1344-1363) |
 | Delivery | A press merges, pushes, opens a draft pull request or discards. No message or tool can do it. A harness task offers only Discard, because the harness merges its own tasks. | (confirmed: mods/kiss-mini/register.tsx:892, 897-914, 967-988) |
@@ -195,7 +195,7 @@ The host is a session of its own, so a task outlives the folder of the session t
 | Tool | Where KISS calls it | For | Evidence |
 |---|---|---|---|
 | CodeGraph | `cgcallers.py`, `metrics.py` | The callers, the lookup of a name in the index, the CodeGraph share | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368-371, 422-431, 465, skills/kiss-harness/scripts/metrics.py:426) |
-| CodeGraph | The mod | The index of a worker's worktree and its seed | (confirmed: mods/kiss-mini/register.tsx:392-412) |
+| CodeGraph | The mod | The index of a worker's worktree | (confirmed: mods/kiss-mini/register.tsx:392-412) |
 | CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:18-20, skills/kiss-harness/templates/reviewer.md:7) |
 | git | The controller, by the skill text | The worktree, the checks at each stop, the merge | (confirmed: skills/kiss-harness/SKILL.md:92, 106-107, skills/kiss-harness/references/close.md:43-53) |
 | git | `callcheck.py`, `proof.py`, `cite.py`, `check_docs.py`, the mod | Diffs, commits, file lists, worktrees | (confirmed: skills/kiss-harness/scripts/callcheck.py:66-71, skills/kiss-harness/scripts/proof.py:123-125, skills/kiss-docs/scripts/cite.py:52-55, skills/kiss-housekeeping/scripts/check_docs.py:50-55, mods/kiss-mini/register.tsx:816) |
