@@ -14,7 +14,8 @@ A citation fails when its file is not at the commit, or a line is below 1 or pas
 citation and no `Commit:` line fails. Prints one line per failure, then `citations <n>, bad <n>`.
 Exit 0: all good; 1: a failure; 2: a page that does not exist or a repo that is not a git repo.
 
---move changes a citation whose lines all have the same text at NEW, one after the other. It leaves every other citation
+--move changes a citation whose lines all have the same text at NEW, one after the other (the same text can have a new
+meaning: read the diff of the cited files too). It leaves every other citation
 as it is and prints it with the reason: read those yourself. Then `moved <n>, left <n>`. It never changes the `Commit:` line.
 Run it once for each step from OLD to NEW: a second run moves the numbers again.
 Exit 0: every citation has its line; 1: some were left; 2 as above, or a commit the repo does not have (nothing is written).
