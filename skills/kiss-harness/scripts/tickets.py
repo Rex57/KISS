@@ -792,6 +792,11 @@ def selftest():
         code, out = merge_into("2")
         assert "is not clean" in code and state(w2) == before, code
         git(w2, "checkout", "-q", "b.py")
+        git(w2, "checkout", "-q", "--detach")                        # not on its branch: refused
+        before = state(w2)
+        code, out = merge_into("2")
+        assert "is on HEAD, not on two" in str(code) and state(w2) == before, (code, out)
+        git(w2, "checkout", "-q", "two")
         real = subprocess.run                                        # a stop in the middle: nothing half merged
         def stopped(cmd, **kw):
             if "commit-tree" in cmd:
