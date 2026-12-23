@@ -9,7 +9,7 @@
        Then the FSD, only when W has a living FSD (`docs/reference/*-fsd.md`) or the run added a change FSD
        (`docs/design/*-fsd.md`): ask once, "Update the FSD now with kiss-docs?" On yes, follow the harness-close form of
        kiss-docs's fsd job (`skills/kiss-docs/SKILL.md` in the KISS plugin folder) in W; commit by explicit path. No FSD: ask nothing.
-    2. **The full check**, yours, at W's HEAD after the docs (with two implementers, first `python3 -I "$HB/scripts/tickets.py" merge R 1`, so
+    2. **The full check**, yours, at W's HEAD after the docs (with two implementers, once both have stopped, first `python3 -I "$HB/scripts/tickets.py" merge R 1`, so
        that W holds both implementers' commits; the facts file names the check; with a `Remote proof:` line, first
        read "In a run", item 5, of [remote-proof.md](remote-proof.md)). Start it only after every agent
        has stopped, with the servers and watchers it started, and the last recheck has nothing to fix: another agent's

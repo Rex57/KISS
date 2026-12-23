@@ -133,14 +133,14 @@ the "Without it" column says.
      check or merge gate passes while one is open, or failed at W's HEAD.
    **With two implementers,** each stop is one implementer's (N), and the other may still build:
    - The checks above run in N's worktree; then `python3 -I "$HB/scripts/tickets.py" merge R N` takes the other one's
-     finished commits into it. After a merge, run `callcheck.py -p <N's worktree> BASE..HEAD`: a function that one renamed
+     finished commits into it (`merge R N` runs only while implementer N is stopped: the script cannot see that). After a merge, run `callcheck.py -p <N's worktree> BASE..HEAD`: a function that one renamed
      and the other calls shows only now. Exit 3 is a conflict: the worktree is unchanged, and the printed text is the first
      job of N's next message. Never resolve it yourself.
    - The next message is `tickets.py continue R --lane N`, with `--review <ID>` for each risky ticket under review. When it
      prints nothing, N waits: at the other one's next stop, run `merge R N` for N too and ask again.
    - A fix round or a handoff of N names it: `prompt.py fix R ROUND=<n> LANE=N`, `prompt.py handoff R ROUND=<n> LANE=N`.
      Between tickets its new agent gets `prompt.py implementer R LANE=N`, the progress line and the message.
-   - When neither has an open ticket, `merge R 1`: W then holds the whole run, and the review and the close read W. The
+   - When neither has an open ticket and both have stopped, `merge R 1`: W then holds the whole run, and the review and the close read W. The
      fix rounds of that review go to implementer 1.
 
 6. **A risky ticket** is reviewed alone as soon as the implementer names it: step 7 on its commits, with `t<the ticket's
@@ -172,11 +172,11 @@ the "Without it" column says.
      HEAD=<the head of N's worktree>` → a new subagent, with `l<N>` in place of n in each file name and as `ROUND`
      (`review-l1.md`, `sort-l1.json`, `fix-l1.md`, `answer-l1.md`; its second round `l1-2`). That `ROUND` sends the fix
      list to implementer N. Its recheck goes to the same reviewer, and its two fix rounds are outside the run's 3. After
-     a fix of implementer 2, `merge R 1`.
+     a fix of implementer 2, `merge R 1` at implementer 1's next stop.
    - **The final review** of such a run starts when both are built and `merge R 1` has run: `prompt.py reviewer R
      HEAD=<W's head>` → a new subagent. In the product it checks only what both touched, the lines that need both, each
      fix of the two reviews and each `(reviewer) ` line; with a risky ticket, every line. Its fix rounds go to implementer 1, with the round numbers of step 7. It may
-     start while a lane's fix round still runs: then, after that round's stop, `merge R 1` and send the final reviewer a
+     start while a lane's fix round still runs: then, after that round's stop, `merge R 1` at implementer 1's next stop (at once when it is stopped) and send the final reviewer a
      recheck with FIX_BASE = the head it read and FIX_HEAD = the new one, also when it had no finding of its own (add the
      lane's fixes to its answer file). Each lane finding stays in that lane's files until its own recheck; a final finding
      that an open lane fix list already holds is the same fault: name it there, and send it once. The close waits for both.
