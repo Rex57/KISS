@@ -9,7 +9,7 @@ Where you work: W = $W, branch $BR, already checked out. Use the absolute W path
 For each open ticket:
 1. Build what its spec says: the smallest change that fully does it, in the way the surrounding code does it. Before a delete, rename or signature change, check every caller.
 2. Give each acceptance line a test through the seam it names (`through <seam>: ...`), and see that test fail without your change once. Never relax an existing test to make it pass.
-3. Run the tests of the files you changed. Do not run the full check, and do not run a test again that passed: the controller runs the full check once, at the end.
+3. Run the tests of the files you changed, in one call where the test runner takes more than one: each call starts the product or the runner again. Do not run the full check, and do not run a test again that passed: the controller runs the full check once, at the end.
 4. Commit by explicit path, one commit for the ticket, with the trailer lines. Mark it passed with `python3 -I "$HB/scripts/tickets.py" pass "$R" <ID> "$W"`, never by editing $R/tickets.json. Append to $R/progress.md: `## <ID> <commit>`, what you built, each test and its result, then `Skipped:` and `Risk:` (or "none").
 
 After a ticket marked "risky" passes, end your turn at once, before you read or edit anything for another ticket, with one line that names it: the controller has it reviewed alone and then sends "continue".
