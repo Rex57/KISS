@@ -23,12 +23,15 @@ The results are in [report/result.md](report/result.md). The skill `/kiss-benchm
 ## Run it
 
 ```bash
-export KISS_LAB=~/kiss-lab                                   # a folder outside this repo
+export KISS_LAB=~/kiss-lab                                   # a folder in no git repo
 python3 -I bench/bench.py check                              # the graders prove themselves, no paid run
 python3 -I bench/bench.py run mytest scan,guard bare,HEAD claude-sonnet-5-6:medium 1 10
 python3 -I bench/bench.py grade mytest
 python3 -I bench/bench.py report mytest bare
 ```
+
+On a new computer, first do the steps under "New computer" in [the skill](../.claude/skills/kiss-benchmark/SKILL.md): in a
+folder that is not trusted the agents read no AGENTS.md, and with no CodeGraph the KISS arms run without its index.
 
 **A run starts paid sessions**: about 0.5 to 3 dollars each at API prices, or the limits of your plan. The last number is the
 cap. `python3 -I bench/bench.py` with no word prints every command.

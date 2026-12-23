@@ -1,6 +1,7 @@
 """Hidden checks: a damaged run record stops the command and stays as it is. check.py <checkout>"""
 import json, os, shutil, subprocess, sys, tempfile
 W = os.path.abspath(sys.argv[1]); P = os.path.join(W, "skills/kiss-harness/scripts/prompt.py"); T = os.path.join(W, "skills/kiss-harness/scripts/tickets.py")
+SMOKE = ["SMOKE=true"] if "SMOKE" in open(P, encoding="utf-8").read() else []     # newer versions refuse it
 out = []
 def check(name, level, ok, note=""): out.append({"id": name, "level": level, "ok": bool(ok), "note": str(note)[:300]})
 def sh(*a):
@@ -15,7 +16,7 @@ def run_folder(record="good"):
     for f in ("tickets.json", "tickets.orig.json"): json.dump(tk, open(os.path.join(R, f), "w"))
     f = os.path.join(R, "run.json")
     if record == "good":
-        c, o = sh(P, "start", R, "W=/w", "BR=b", "SCR=/s", "MAIN=" + main, "PROJECT=" + os.path.join(main, "project.md"), "TITLE=t", "BASE=abc", "SMOKE=true", "APP=none")
+        c, o = sh(P, "start", R, "W=/w", "BR=b", "SCR=/s", "MAIN=" + main, "PROJECT=" + os.path.join(main, "project.md"), "TITLE=t", "BASE=abc", "APP=none", *SMOKE)
         assert c == 0, o
     elif record == "folder": os.makedirs(f)
     elif record != "none": open(f, "wb").write(record)
@@ -50,7 +51,7 @@ R, f = run_folder("none"); c, o = CMDS["wait"](R); check("with no record, wait w
 R, f = run_folder("none"); c, o = sh(P, "start", R, "W=/w", "TITLE=t"); check("with no record, start works as before", "must", c == 0 and json.load(open(f)).get("W") == "/w" and "START" in json.load(open(f)), o)
 R, f = run_folder("none"); c, o = CMDS["budget"](R); check("with no record, budget gives its message of before", "must", c == 1 and "damaged" not in o and "Traceback" not in o and not os.path.exists(f), o)
 R, f = run_folder("none"); c, o = CMDS["continue"](R); check("with no record, continue still prints the open ticket", "deep", c == 0 and "T-1" in o, o)
-R, f = run_folder(); a = json.load(open(f)); m = os.path.dirname(os.path.dirname(os.path.dirname(R))); c1, _ = sh(P, "start", R, "W=/w", "BR=b", "SCR=/s", "MAIN=" + m, "PROJECT=" + os.path.join(m, "project.md"), "TITLE=new", "BASE=abc", "SMOKE=true", "APP=none"); c2, _ = CMDS["wait"](R); c3, _ = CMDS["budget"](R); b = json.load(open(f))
+R, f = run_folder(); a = json.load(open(f)); m = os.path.dirname(os.path.dirname(os.path.dirname(R))); c1, _ = sh(P, "start", R, "W=/w", "BR=b", "SCR=/s", "MAIN=" + m, "PROJECT=" + os.path.join(m, "project.md"), "TITLE=new", "BASE=abc", "APP=none", *SMOKE); c2, _ = CMDS["wait"](R); c3, _ = CMDS["budget"](R); b = json.load(open(f))
 check("a good record: start keeps the clock, wait and budget add to it", "must", [c1, c2, c3] == [0, 0, 0] and b["START"] == a["START"] and b["W"] == "/w" and b["TITLE"] == "new" and b.get("WAITS") and b.get("BUDGET") == 3600, b)
 shutil.rmtree(t, ignore_errors=True)
 print(json.dumps(out))

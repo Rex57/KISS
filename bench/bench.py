@@ -14,7 +14,7 @@ Standard library only. It starts headless Claude Code sessions, which use your p
 
 TASKS: record,scan,guard,proof. ARMS: a name of arms.json, or any git ref of this repo (v3.1.1, HEAD): KISS as it was there.
 SETUPS: model:effort,... CAP: no new run once the experiment cost this many dollars at API prices.
-KISS_LAB: the folder the agents work in, outside this repo (default: kiss-lab in the temp folder).
+KISS_LAB: the folder the agents work in, in no git repo (default: kiss-lab in the temp folder).
 KISS_BENCH_RESULTS: where the raw results go (default: results/ here, which git ignores: they hold paths and logs).
 """
 import collections, datetime, glob, json, math, os, platform, random, re, shutil, statistics, subprocess, sys, tempfile, time
@@ -79,6 +79,26 @@ def checkout(ref, to):
     return to
 
 
+def top_of(W):
+    """The folder that prepare made for a run in this lab, from the run's saved path; None for any other path."""
+    name = os.path.relpath(W, LAB).split(os.sep)[0]
+    return os.path.join(LAB, name) if re.match(r"[a-z]+-[0-9a-f]{4}\Z", name) else None
+
+
+def known(names, arms, setups):
+    """Stops on a wrong name before the first paid run starts."""
+    for t in names:
+        if t not in tasks():
+            raise SystemExit("no such task: %s (there are %s)" % (t, ", ".join(tasks())))
+    for a in arms:
+        ref = arm_of(a).get("ref")
+        if ref and subprocess.run(["git", "-C", KISS, "rev-parse", "-q", "--verify", ref + "^{commit}"], capture_output=True).returncode:
+            raise SystemExit("no such version of this repo: %s" % ref)
+    for s in setups:
+        if not re.match(r"[^:]+:[^:]+\Z", s):
+            raise SystemExit("a setup is model:effort, not %r" % s)
+
+
 def short(setup):
     return setup.replace("claude-", "").replace(":", "-")
 
@@ -140,18 +160,27 @@ def launch(name, W, base, prompt, arm, setup, more, d):
         return r, subprocess.Popen(cmd, cwd=W, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
 
-def pool(exp, log, jobs, cap):
-    """Each job (id, start) once, at most POOL at a time, in random order; a line in the log for each."""
+def ready():
+    """Before the first paid run: a lab in no repo, and a quiet computer. The version of Claude Code."""
+    os.makedirs(LAB, exist_ok=True)
+    if subprocess.run(["git", "-C", LAB, "rev-parse", "--show-toplevel"], capture_output=True).returncode == 0:
+        raise SystemExit("refused: KISS_LAB (%s) is inside a git repo, and the agents would read its files" % LAB)
+    while os.getloadavg()[0] > os.cpu_count():          # minutes on a busy computer say nothing
+        print("waiting: the load of this computer is %.0f, more than its %d cores" % (os.getloadavg()[0], os.cpu_count()), flush=True)
+        time.sleep(60)
+    return sh("claude", "--version").split()[0]
+
+
+def pool(exp, log, jobs, cap, ready=ready):
+    """Each job (id, start) once, at most POOL at a time, in random order; a line in the log for each. 1 when a job did not start."""
     d = os.path.join(RESULTS, exp)
     os.makedirs(d, exist_ok=True)
-    path, live, version = os.path.join(d, log), [], sh("claude", "--version").split()[0]
+    path, live, failed = os.path.join(d, log), [], 0
     old = rows_of(path)
     spent, have = sum(x.get("cost") or 0 for x in old if not x.get("copied")), {x["id"] for x in old}
     jobs = [j for j in jobs if j[0] not in have]
     random.shuffle(jobs)
-    while jobs and os.getloadavg()[0] > os.cpu_count():          # minutes on a busy computer say nothing
-        print("waiting: the load of this computer is %.0f, more than its %d cores" % (os.getloadavg()[0], os.cpu_count()), flush=True)
-        time.sleep(60)
+    version = ready() if jobs else None
     while live or jobs:
         while jobs and len(live) < POOL:
             if spent > float(cap):
@@ -159,7 +188,11 @@ def pool(exp, log, jobs, cap):
                 jobs = []
                 break
             name, go = jobs.pop()
-            live.append(go(name, d))
+            try:
+                live.append(go(name, d))
+            except (Exception, SystemExit) as e:          # the live runs are paid: wait for them, and keep their rows
+                print("stopped: %s did not start: %s\nleft out: %s" % (name, e, ", ".join(j[0] for j in jobs) or "none"), flush=True)
+                jobs, failed = [], 1
         time.sleep(2)
         for r, p in list(live):
             late = p.poll() is None
@@ -180,6 +213,7 @@ def pool(exp, log, jobs, cap):
             spent += r["cost"] or 0
             add(path, r)
             print("%s: %s s, $%.2f, turns %s%s" % (r["id"], r["wall"], r["cost"] or 0, r["turns"], ", LATE" if late else ""), flush=True)
+    return failed
 
 
 def run(exp, names, arms, setups, rep, cap="60"):
@@ -188,7 +222,9 @@ def run(exp, names, arms, setups, rep, cap="60"):
             W, base, prompt = prepare(task, arm)
             return launch(name, W, base, prompt, arm, setup, {"task": task, "rep": rep}, d)
         return "%s-%s-%s-%s" % (task, arm.replace("/", "_"), short(setup), rep), go
-    pool(exp, "runs.jsonl", [start(t, a, s) for t in names.split(",") for a in arms.split(",") for s in setups.split(",")], cap)
+    names, arms, setups = names.split(","), arms.split(","), setups.split(",")
+    known(names, arms, setups)
+    return pool(exp, "runs.jsonl", [start(t, a, s) for t in names for a in arms for s in setups], cap)
 
 
 def review(exp, sources, setups, rep, cap="25", arm="kiss"):
@@ -200,7 +236,7 @@ def review(exp, sources, setups, rep, cap="25", arm="kiss"):
             W, base, _ = prepare(task, arm)
             g = lambda *x: sh("git", "-C", W, *x)
             g("apply", "--index", os.path.join(RESULTS, e, run_id + ".diff")), g("commit", "-q", "-m", ticket(task)["title"])
-            head, top = g("rev-parse", "HEAD").strip(), W.split("/KISS/.kiss/")[0]
+            head, top = g("rev-parse", "HEAD").strip(), top_of(W)
             R = os.path.join(top, "KISS/.kiss/runs", os.path.basename(W))
             tk = json.loads(read(os.path.join(R, "tickets.json")))
             tk[0]["passes"] = True
@@ -210,7 +246,9 @@ def review(exp, sources, setups, rep, cap="25", arm="kiss"):
             prompt = sh(sys.executable, "-I", os.path.join(top, "kiss-plugin", HB, "scripts/prompt.py"), "reviewer", R, "HEAD=" + head)
             return launch(name, W, base, prompt, arm, setup, {"task": task, "source": source, "rep": rep}, d)
         return "review-%s-by-%s-%s" % (source.split("/")[1], short(setup), rep), go
-    pool(exp, "reviews.jsonl", [start(x, s) for x in sources.split(",") for s in setups.split(",")], cap)
+    sources, setups = sources.split(","), setups.split(",")
+    known([x.split("/")[1].split("-")[0] for x in sources], [arm], setups)
+    return pool(exp, "reviews.jsonl", [start(x, s) for x in sources for s in setups], cap)
 
 
 # ---- the grade ----
@@ -395,12 +433,13 @@ def part(exp, title, note, R, day):
 
 
 def private(text):
-    """The words of .kiss/leak-words.txt of the main checkout that the text holds; None when there is no such list."""
-    common = sh("git", "-C", KISS, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
-    path = os.path.join(os.path.dirname(common), ".kiss", "leak-words.txt")
-    if not os.path.isfile(path):
-        return None
-    return [w for w in (l.strip() for l in read(path).splitlines()) if w and not w.startswith("#") and re.search(w, text, re.I)]
+    """The words of the leak scan's list that the text holds. No list: refused, because a text that nobody checked is not clean."""
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
+    import leak_scan
+    try:
+        return [w.pattern for w in leak_scan.patterns(KISS) if w.search(text)]
+    except leak_scan.Refused as e:
+        raise SystemExit("refused: %s" % e)
 
 
 def publish(exp, title, note=""):
@@ -417,7 +456,7 @@ def publish(exp, title, note=""):
 def clean(exp):
     """Only what this experiment made: its folders in the lab, and the session folders named after them."""
     R = rows_of(os.path.join(RESULTS, exp, "runs.jsonl")) + rows_of(os.path.join(RESULTS, exp, "reviews.jsonl"))
-    tops = {r["W"].split("/KISS")[0] for r in R if r["W"].startswith(LAB + "/")}
+    tops = {top_of(r["W"]) for r in R} - {None}
     folders = [f for t in tops for f in glob.glob(os.path.join(PROJECTS, glob.escape(re.sub(r"[^A-Za-z0-9]", "-", t)) + "*"))]
     for t in tops:
         subprocess.run(["chmod", "-R", "u+w", t], capture_output=True)
@@ -446,7 +485,7 @@ def prove():
 def selftest():
     sys.path.insert(0, HERE)
     import prof
-    global RESULTS, PAGE
+    global RESULTS, PAGE, LAB, KISS, private
     # the numbers: pairs, chance, lines
     row = lambda arm, rep, **k: dict({"task": "scan", "setup": "claude-m-1:medium", "rep": rep, "arm": arm, "id": arm, "must": 100.0, "deep": 50.0, "minutes": 2.0, "dollars": 1.0, "product": 10, "claude": "2.1.0"}, **k)
     P = pairs([row("bare", 1), row("bare", "2"), row("kiss", "1"), row("kiss", 3)], "bare")
@@ -467,9 +506,45 @@ def selftest():
         else:
             raise AssertionError("the public page took %r" % bad)
     with tempfile.TemporaryDirectory() as t:
-        keep = RESULTS, PAGE
+        t = os.path.realpath(t)
+        keep = RESULTS, PAGE, LAB, KISS, private
         RESULTS, PAGE = os.path.join(t, "results"), os.path.join(t, "report", "result.md")
         try:
+            # the private words: found, and refused with no list
+            KISS = os.path.join(t, "KISS")
+            sh("git", "init", "-q", KISS)
+            try:
+                private("a zebra")
+            except SystemExit as e:
+                assert "no word list" in str(e), e
+            else:
+                raise AssertionError("with no word list, a text passed as clean")
+            write(os.path.join(KISS, ".kiss", "leak-words.txt"), "# a comment\nzebra\n")
+            assert private("A Zebra") == ["zebra"] and private("a horse") == []
+            # a lab whose path holds /KISS: clean removes the folder of the run, and nothing beside it or above it
+            LAB = os.path.join(KISS, ".kiss", "lab")
+            try:
+                ready()
+            except SystemExit as e:
+                assert "inside a git repo" in str(e), e
+            else:
+                raise AssertionError("a lab inside a repo was taken")
+            gone, other = os.path.join(LAB, "amber-12ab"), os.path.join(LAB, "mine", "KISS", "x")
+            write(os.path.join(gone, "KISS", ".kiss", "worktrees", "w", "a"), ""), write(other, "")
+            write(os.path.join(RESULTS, "x3", "runs.jsonl"), "".join(json.dumps({"W": w}) + "\n" for w in (os.path.join(gone, "KISS", ".kiss", "worktrees", "w"), other, LAB, KISS, t, "/")))
+            clean("x3")
+            assert not os.path.exists(gone) and os.path.exists(other) and os.path.exists(os.path.join(KISS, ".git")), "clean removed the wrong folder"
+            # a job that does not start: no new job, and the live one still gets its row
+            started = []
+            def go(name, d):
+                started.append(name)
+                if len(started) == 2:
+                    raise SystemExit("no such version")
+                with open(os.path.join(d, name + ".out"), "w") as out:
+                    return {"id": name, "at": time.time()}, subprocess.Popen([sys.executable, "-c", "print('{\"total_cost_usd\": 1}')"], stdout=out)
+            assert pool("x4", "runs.jsonl", [(n, go) for n in "abc"], 9, ready=lambda: "2.1.0") == 1
+            assert len(started) == 2 and [(r["id"], r["cost"]) for r in rows_of(os.path.join(RESULTS, "x4", "runs.jsonl"))] == [(started[0], 1)], started
+            LAB, KISS, private = keep[2], keep[3], lambda text: []
             write(PAGE, "# Results\n\nHead.\n\n## 2026-01-01: Old (x0)\n\nold text\n")
             for title, minutes in (("First", 60), ("Second", 120)):          # a second publish of an experiment replaces its part
                 write(os.path.join(RESULTS, "x1", "runs.jsonl"), json.dumps({"id": "a", "task": "scan", "arm": "bare", "setup": "claude-m:low", "rep": 1, "wall": minutes, "cost": 1, "late": False, "claude": "2.1.0", "W": "/secret/place", "result": "SECRET"}) + "\n")
@@ -479,7 +554,7 @@ def selftest():
             assert page.startswith("# Results\n\nHead.\n\n## ") and page.index("Second (x1)") < page.index("Old (x0)") and "First" not in page and "old text" in page, page
             assert "SECRET" not in page and "/secret" not in page and "| 2.0 |" in page, page
         finally:
-            RESULTS, PAGE = keep
+            RESULTS, PAGE, LAB, KISS, private = keep
         # where the time went: one request that starts a test, 3 s of model and 5 s of wait, then the last one
         at = lambda s: "2026-01-01T00:00:%02dZ" % s
         use = {"type": "assistant", "timestamp": at(3), "message": {"model": "m", "usage": {"output_tokens": 7}, "content": [{"type": "tool_use", "name": "Bash", "input": {"command": "python3 a.py --selftest"}}]}}
@@ -489,6 +564,14 @@ def selftest():
         assert (p["model"], p["tool"], p["out"], p["kinds"]["selftests"][:2]) == (4, 5, 8, [1, 5]), p
         leak = json.dumps({"message": {"content": [{"type": "tool_use", "input": {"file_path": KISS + "/bench/tasks/scan/check.py"}}]}})
         assert looked(leak) == [KISS + "/"] and looked(json.dumps({"message": {"content": [{"type": "text", "text": KISS + "/"}]}})) == []
+    # a wrong name stops before the first run
+    for bad in ((["gone"], [], []), ([], ["no-such-ref"], []), ([], [], ["claude-m"])):
+        try:
+            known(*bad)
+        except SystemExit:
+            continue
+        raise AssertionError("a wrong name passed: %r" % (bad,))
+    known(["scan"], ["bare", "HEAD"], ["claude-m:low"])
     # the tasks and the arms are whole
     for task in tasks():
         k = ticket(task)

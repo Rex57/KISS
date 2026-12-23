@@ -24,7 +24,7 @@ Pick the job from the request: **Test** (a new model, an effort level, a changed
    example: ticket checks not lower; edge cases at most 3 points lower; minutes or cost at least 15% lower), and 3 rounds
    or more for each cell. The rule does not change after the first run. Then show the owner the number of runs and the
    cost, from the dollars per run in `$B/report/result.md`, and wait for the yes. Done when the owner said yes.
-4. **Run** each round with its cap, in the background, with `KISS_LAB` set to a folder outside this repo. Start nothing else
+4. **Run** each round with its cap, in the background, with `KISS_LAB` set to a folder in no git repo. Start nothing else
    that needs the processor until the last run ends: the minutes count. Done when every planned run has its line.
 5. **Grade and read:** `grade`, then `report <experiment> <control arm>`. Read every failed check and every "look at" entry
    before you trust a number: a run that read this repo or an installed KISS is void, and a check that fails for a right
@@ -33,7 +33,8 @@ Pick the job from the request: **Test** (a new model, an effort level, a changed
 6. **The verdict:** apply the plan's rule as written. Tell the owner: keep, change or drop, the numbers, and what the test
    does not show. A change of KISS then goes through its own run, never from here.
 7. **The public page:** `publish <experiment> "<title>" "<note>"` writes the averages into `$B/report/result.md`. The command refuses
-   paths, addresses and private words; read the page yourself too. Commit it by its path. Done when the page holds this
+   paths, addresses and private words, and it refuses to write when `.kiss/leak-words.txt` is missing; read the page
+   yourself too. Commit it by its path. Done when the page holds this
    experiment and no word about a person, a device or another project.
 8. **Clean:** `clean <experiment>`. Done when its work folders and its session folders are gone, and no other.
 
