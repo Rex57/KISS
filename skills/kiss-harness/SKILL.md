@@ -136,8 +136,9 @@ the "Without it" column says.
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message
    to `R/review-<n>.md` (n = this round's number, from 1): on Claude Code by script, never through your context:
    `python3 -I "$HB/scripts/metrics.py" --last <the output file its Agent call names> > R/review-<n>.md`. It saves
-   only a whole, finished report. When it refuses, let an agent that still works finish; else send it "send your whole
-   last report again in one message, with its json block". Then run it again.
+   only a whole, finished report. When it refuses and the agent has stopped, send it "go on where you stopped, then send
+   your whole report in one message, with its json block", and run it again. After a second refusal, a new agent: the
+   handoff of [references/agents.md](references/agents.md), or the same prompt again for a first review.
    - **Two reviewers:** the final review of a run with a `risky` ticket starts two with that same prompt, at the same
      time, on the models of the Models rule (with only one model, one reviewer). The second one's last message goes to
      `R/review-<n>b.md`.
