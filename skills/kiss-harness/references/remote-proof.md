@@ -17,14 +17,21 @@ Run lines; with no `Remote proof:` line, nothing on this page holds.
 
 Make it when the facts file has no `Remote proof:` line, the repo has a CI workflow, and the full check takes more than
 10 minutes or a heavy test cannot run beside another one on this computer: before the first run by hand, else
-`tickets.py plan` prints it for the tickets gate. Ask yes or no. Say the cost in machine minutes (parts x minutes x
+`tickets.py plan` prints it for the tickets gate. Ask one question with three answers, in this order:
+
+1. **Yes, always** (recommended): write `Remote proof:` with the command and `Remote pushes: standing yes for
+   <host>/<owner/name> <branch pattern>`. Always covers only that repo and that branch pattern: the main branch, a tag
+   and a release still ask.
+2. **Yes, with a question at each run's tickets gate:** write `Remote proof:` with the command and `Remote pushes: ask`.
+3. **No:** write `Remote proof: none (owner declined)`.
+
+Say the cost in machine minutes (parts x minutes x
 proofs; 5 parts of 11 minutes are 55 machine minutes for each proof), who can see the pushed commits (a public repo shows
 work that nobody reviewed yet), and what stays on the computer: the test of each ticket itself and the browser check of
 the reviewer.
 
-You write the answer into the facts file. A yes needs the project's command (`Remote proof:`) and the `Remote pushes:`
-choice. A yes to the offer is no yes to a push: each run still needs the owner's yes at its tickets gate, unless the
-owner gave a standing one. A no goes into the facts file as `Remote proof: none (owner declined)`.
+You write the answer into the facts file. A yes needs the project's command. Without a standing yes, each run still needs
+the owner's yes to its push at its tickets gate.
 
 ## In a run
 

@@ -241,7 +241,14 @@ def offer(run):
             f"- Cost in machine minutes: parts x {minutes} x proofs (one part: {minutes} for each proof).\n"
             "- Who sees the pushed commits: everyone who can read the remote repo; on a public repo that is anyone, and "
             "nobody reviewed the work yet.\n"
-            "- What stays on this computer: the test of each ticket itself and the browser check of the reviewer.")
+            "- What stays on this computer: the test of each ticket itself and the browser check of the reviewer.\n"
+            "Answer one of:\n"
+            "1. yes, always (recommended): writes `Remote proof:` with the command and `Remote pushes: standing yes for "
+            "<host>/<owner/name> <branch pattern>`. Always covers only that repo and that branch pattern: the main branch, "
+            "a tag and a release still ask.\n"
+            "2. yes, with a question at each run's tickets gate: writes `Remote proof:` with the command and "
+            "`Remote pushes: ask`.\n"
+            "3. no: `Remote proof: none (owner declined)`.")
 
 
 def replace(path, data):
@@ -732,6 +739,11 @@ def selftest():
                                 (ten + two + "- Shared test resources: one at a time\n", "24", "cannot run beside")):
             got = said(body, free)
             assert why in got and got.startswith("remote proof, ask the owner once"), (body, free, got)
+            answers = [got.index(a) for a in (
+                "yes, always (recommended)", "`Remote pushes: standing yes for <host>/<owner/name> <branch pattern>`",
+                "the main branch, a tag and a release still ask", "yes, with a question at each run's tickets gate",
+                "`Remote pushes: ask`", "no: `Remote proof: none (owner declined)`")]
+            assert answers == sorted(answers) and "only that repo and that branch pattern" in got, got
             for named in ("machine minutes", "everyone who can read the remote repo", "the test of each ticket itself",
                           "the browser check of the reviewer"):
                 assert named in got, (named, got)
