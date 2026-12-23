@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 16a75f595128.
+Commit: 2cc4aecd07c6.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 
@@ -176,7 +176,7 @@ Before a write or a move, the guard checks the lock and that MEMDIR still equals
 | `check_update.py --update NAME ...` | `updated: <names>`; writes the current upstream into the record | 0. 1 with no name (the usage line) | confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:6-7, .claude/skills/kiss-check-update/scripts/check_update.py:261-267 |
 | `tools/leak_scan.py [repo [range]]` (default: this folder and `origin/main..HEAD`) | One line per finding with the commit and the place, or how many commits it read and `nothing found` | 0 nothing found. 1 found. 2 refused, with the reason: no word list, a bad pattern, an unknown range, no repository | confirmed: tools/leak_scan.py:4-9, 110-124 |
 | `tools/run_tests.py [FILE...]` (default: every test) | A `FAIL <test> (<why>)` line with the last lines of each failed test, then `tests: <n> passed in <s> s` or `tests: <k> of <n> failed in <s> s`; with files, also each file that no test covers | 0 all passed. 1 on a failed test, on one that runs past 10 minutes, on an unknown option, or when git gives no file list | confirmed: tools/run_tests.py:2-13, 59-110 |
-| `bench/bench.py check, run, review, grade, recheck, report, publish, clean` | The benchmark; its usage text names each form. `run` and `review` start paid sessions | 0. 1 on a wrong call or a wrong name, on a lab inside a git repo, on a run that did not start (the live ones end first), on a refused `publish` (a path, a private word, or no word list), or on a grader that `check` finds wrong | confirmed: bench/bench.py:3-14, 88-99, 164-173, 189-196, 415-455, 473-485, 593-597 |
+| `bench/bench.py check, run, review, grade, recheck, report, publish, clean` | The benchmark; its usage text names each form. `run` and `review` start paid sessions | 0. 1 on a wrong call or a wrong name, on a lab inside a git repo, on a run that did not start (the live ones end first), on a refused `publish` (a path, a private word, or no word list), or on a grader that `check` finds wrong | confirmed: bench/bench.py:3-15, 94-105, 170-179, 195-202, 422-462, 480-500, 609-613 |
 | `check_update.py --record FILE ...` | The same, with another record (for a test) | as above | confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:8, .claude/skills/kiss-check-update/scripts/check_update.py:258-260 |
 
 The check_update script lives in the owner's own skill folder of this repo (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:1). Whether the plugin ships it (not confirmed: only README line 41 says that it does not).

@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 16a75f595128.
+Commit: 2cc4aecd07c6.
 IDs: REQ-1 to REQ-74, KEEP-1 to KEEP-13; shared with none.
 
 This page says what KISS does for the person who uses it. The words are in the [glossary](glossary.md). Every command and option is in [commands.md](commands.md), every file KISS writes is in [data.md](data.md), and every setting is in [settings.md](settings.md). How the parts fit is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
@@ -198,7 +198,7 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 - **REQ-8** The build is on its own branch in its own worktree. In the main checkout, a run writes only its records, in the git-ignored `.kiss/` folder. Acceptance: given a run that builds, when `git status` runs in the main checkout, then it names no file of the run's change. (confirmed: skills/kiss-harness/SKILL.md:47-49, 92-95, 106-107, skills/kiss-harness/templates/implementer.md:5)
 - **REQ-9** Each ticket is one commit. Its record says what it skipped and which risk is left. Acceptance: given a built ticket, when the run's `progress.md` is read, then its entry has a `Skipped:` line and a `Risk:` line. (confirmed: skills/kiss-harness/templates/implementer.md:11)
 - **REQ-10** A risky ticket gets its own review at once. The implementer goes on only with tickets that do not depend on it. Acceptance: given T-3 that depends on the risky T-2, when `tickets.py continue --review T-2` runs, then T-3 is not in the open list it gives. (confirmed: skills/kiss-harness/SKILL.md:124-128, skills/kiss-harness/scripts/tickets.py:114-121, 143-164, 194-197)
-- **REQ-11** The reviewer did not write the code. It uses the running product (UI, API or CLI) from its own copy, and it reports each issue, small ones too. Acceptance: given a review, when its answer is read, then its `checked` list names what the reviewer ran in the product. (confirmed: skills/kiss-harness/templates/reviewer.md:1-3, 9-10, 21, 25)
+- **REQ-11** The reviewer did not write the code. It uses the running product (UI, API or CLI) from its own copy, and it reports each issue, small ones too. Acceptance: given a review, when its answer is read, then its `checked` list names what the reviewer ran in the product. (confirmed: skills/kiss-harness/templates/reviewer.md:1-3, 9-11, 22, 26)
 - **REQ-12** A finding is always fixed when it is a wrong result, a broken command or link, or a fault in data, security, a guard or an owner rule. Only a low finding with no effect on a user, data or an owner rule goes to the log. Acceptance: given a sorted review, when its sort file is read, then no medium or higher finding is under `log`. (confirmed: skills/kiss-harness/templates/severity.md:8-11)
 - **REQ-13** Each fix goes to the implementer that built the code, or to a new one with the handoff. It names a test that failed before and passes now, or the line when no test can show it. Acceptance: given a fix answer, when it is read, then each item has a `test`, a `before` and an `after`. (confirmed: skills/kiss-harness/SKILL.md:115-117, 154-156, skills/kiss-harness/templates/fix.md:4-5, skills/kiss-harness/references/agents.md:14-21)
 - **REQ-14** The same reviewer rechecks in the product each critical, high or reproduced finding, and each work item from an owner decision. Acceptance: given a fix round with one high and one low finding, when the recheck answer is read, then it has the high one only. (confirmed: skills/kiss-harness/SKILL.md:160-163, skills/kiss-harness/templates/recheck.md:4-5)

@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 16a75f595128.
+Commit: 2cc4aecd07c6.
 
 This page says how the parts of KISS fit, and it holds the one [code map](#the-code-map). Other facts have other homes:
 [what KISS does for a user](docs/reference/kiss-fsd.md), [every command](docs/reference/commands.md),
@@ -95,7 +95,7 @@ Figure: the controller stands between the owner and the two subagents, and the r
 - The **controller** is the user's main session. It writes the spec and the tickets, sorts the findings, and never writes product code (confirmed: skills/kiss-harness/SKILL.md:9-11).
 - The **implementer** builds in W, a git worktree on its own branch (confirmed: skills/kiss-harness/SKILL.md:92, skills/kiss-harness/templates/implementer.md:5).
 - The **reviewer** only reads W. It runs the product from its own copy of the head, because the implementer can still build in W. That copy has its own CodeGraph index (confirmed: skills/kiss-harness/templates/reviewer.md:3, skills/kiss-harness/scripts/prompt.py:111-122).
-- A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:156, 160-161, docs/decisions.md:314-315).
+- A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:156, 160-161, docs/decisions.md:321-322).
 - A full context is an exception. `metrics.py --context` marks the agent, and the work goes to a new one, which reads
   `progress.md` first. In a fix round or a recheck, `prompt.py handoff` prints its whole prompt. Between tickets, it gets
   the first prompt again (confirmed: skills/kiss-harness/references/agents.md:14-23,
@@ -263,7 +263,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `tools/check_docs.py` | This repo's own copy of the docs gate, with its `CONFIG` | (confirmed: tools/check_docs.py:1-42) |
 | `tools/leak_scan.py` | Reads each new commit for private words before a push | (confirmed: tools/leak_scan.py:1-15) |
 | `.claude/skills/kiss-benchmark/` | `SKILL.md`: how the owner measures a model or a change of KISS | (confirmed: .claude/skills/kiss-benchmark/SKILL.md:1-18) |
-| `bench/` | The benchmark: tasks with hidden checks, the forms of KISS it compares, its scripts and its public results | (confirmed: bench/bench.py:1-19) |
+| `bench/` | The benchmark: tasks with hidden checks, the forms of KISS it compares, its scripts and its public results | (confirmed: bench/bench.py:1-20) |
 | `.github/ISSUE_TEMPLATE/` | The issue form for a feedback block | (confirmed: .github/ISSUE_TEMPLATE/kiss-feedback.md:1-6) |
 | `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` | Apache 2.0, the author credit, and Matt Pocock's MIT license | (confirmed: LICENSE:2-3, NOTICE:1-8, THIRD_PARTY_NOTICES.md:1-14) |
 | `docs/`, `SPEC.md`, `OWNERS.md` | The pages that the top of this page links | (confirmed: docs/README.md:9-27) |

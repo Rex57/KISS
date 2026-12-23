@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 16a75f595128.
+Commit: 2cc4aecd07c6.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -16,8 +16,8 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 | `KISS_BIN` | `~/.local/bin` | `kiss-doctor` copies `cgcallers` into this folder. You put the folder on your PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:827), (confirmed: skills/kiss-doctor/scripts/doctor.py:569) |
 | `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:863) |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:435), (confirmed: skills/kiss-harness/scripts/metrics.py:74) |
-| `KISS_LAB` | `kiss-lab` in the temp folder | The folder that the agents of the benchmark work in. A run refuses one inside a git repo. Only `bench/bench.py` and `bench/judge.py` use it. | (confirmed: bench/bench.py:23) |
-| `KISS_BENCH_RESULTS` | `bench/results/` | Where the benchmark's raw results go. | (confirmed: bench/bench.py:22) |
+| `KISS_LAB` | `kiss-lab` in the temp folder | The folder that the agents of the benchmark work in. A run refuses one inside a git repo. Only `bench/bench.py` and `bench/judge.py` use it. | (confirmed: bench/bench.py:24) |
+| `KISS_BENCH_RESULTS` | `bench/results/` | Where the benchmark's raw results go. | (confirmed: bench/bench.py:23) |
 | `CODEX_HOME` | `~/.codex` | `kiss-doctor` reads the Codex `config.toml` from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:108) |
 | `XDG_CACHE_HOME` | `~/.cache` | `kiss-dream`'s guard keeps its backups in `<this folder>/kiss-dream`. | (confirmed: skills/kiss-dream/scripts/guard.py:26) |
 | `TMPDIR` | `/tmp` | The mod uses `${TMPDIR}/kiss-mini/<id>` for a task that has no repository. The skill text says the same. | (confirmed: mods/kiss-mini/register.tsx:44-45), (confirmed: skills/kiss-mini/references/handoff.md:3-4) |
@@ -55,7 +55,7 @@ These lines are read too, and no warning follows when they are missing.
 | `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:22), (confirmed: skills/kiss-harness/SKILL.md:45) |
 | `Build steps:` | which change needs which build | a side task finishes with no build step | the controller | (confirmed: skills/kiss-harness/references/side-tasks.md:20-21) |
 | `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:201-202 calls the trailer a routine fact of the file) |
-| `Rules a reviewer checks` section | one rule and its file per line | the reviewer has no project rules | the reviewer | (confirmed: skills/kiss-harness/templates/reviewer.md:15) |
+| `Rules a reviewer checks` section | one rule and its file per line | the reviewer has no project rules | the reviewer | (confirmed: skills/kiss-harness/templates/reviewer.md:16) |
 
 The other lines of the template (the test commands, "Start the product for a reviewer", "Traps") are text for the implementer and the reviewer. No script parses them (confirmed: skills/kiss-harness/templates/implementer.md:3). Their no-line meaning is not set by a script (not confirmed: no code or skill text states it).
 
@@ -73,7 +73,7 @@ Each limit is a constant. To change one, edit the file.
 | Tickets in one implementer turn | 3; 2 when the run has more than 8 tickets | `BATCH`, `LONG_BATCH`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:31-32), (confirmed: skills/kiss-harness/scripts/tickets.py:149) |
 | Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:31), (confirmed: skills/kiss-harness/scripts/proof.py:230) |
 | One test of `run_tests.py` | 600 seconds; past it the test is ended and counts as failed | `LIMIT`, `run_tests.py` | (confirmed: tools/run_tests.py:13) |
-| One run of the benchmark | 45 minutes and 12 dollars; four runs at the same time | `LIMIT`, `BUDGET`, `POOL`, `bench.py` | (confirmed: bench/bench.py:26) |
+| One run of the benchmark | 45 minutes and 12 dollars; four runs at the same time | `LIMIT`, `BUDGET`, `POOL`, `bench.py` | (confirmed: bench/bench.py:27) |
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:63) |
 | Language-server pass | 120 seconds | `LSP_LIMIT`, `cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:48) |
 | `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |

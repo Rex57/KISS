@@ -15,6 +15,13 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-46 (2026-12-23): The reviewer works while it waits, and repeats each action
+
+- **Decided:** The reviewer starts the product first and reads the code while it starts. Checks that share no data run at the same time, unless the facts file says one at a time. It does each action that changes something twice, and once stops it half-way and runs it again.
+- **Why:** In 18 reviews of a large project the tools took 75% of the time: 79% of the time went into browser checks and the product, and 1% into CodeGraph. In the benchmark no review of 8 found a fault that shows only when a stopped command runs again.
+- **Rejected:** Fewer product checks: they find the faults that tests miss.
+- **Evidence:** the owner's yes of 2026-12-23, not released yet. A benchmark of 8 reviews on a change with 4 planted faults, against the prompt just before DEC-45: both found all 4 in every run, at about the same cost. So the change loses nothing there, and a gain is not proven. The two lines about time are not measured: the ticket has no screen.
+
 ## DEC-45 (2026-12-23): The reviewer's copy has its own index
 
 - **Decided:** The command that makes the reviewer's copy also makes a CodeGraph index of that copy and prints the callers of each function that the commits remove, rename or re-sign. The CodeGraph commands in the prompt name the copy, never the implementer's worktree.

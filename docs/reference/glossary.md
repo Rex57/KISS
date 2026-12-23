@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 16a75f595128.
+Commit: 2cc4aecd07c6.
 
 One name for each thing. The docs gate reads the "Old names" column: a living page that uses an old name fails.
 
@@ -28,7 +28,7 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 | ticket | One piece of work with its acceptance lines, in `tickets.json`. (confirmed: skills/kiss-harness/SKILL.md:78) | |
 | risky ticket | A ticket with a review of its own before the final review. (confirmed: skills/kiss-harness/SKILL.md:124) | |
 | seam | The place where a test meets the code. Each acceptance line names one. (confirmed: skills/kiss-harness/references/spec-and-tickets.md:33, 48) | |
-| mutant | A fault put in on purpose, to see a test fail. (confirmed: skills/kiss-harness/templates/reviewer.md:16) | |
+| mutant | A fault put in on purpose, to see a test fail. (confirmed: skills/kiss-harness/templates/reviewer.md:17) | |
 | remote proof | The full test on the project's own CI, started by the controller. (confirmed: skills/kiss-harness/references/remote-proof.md:6) | |
 | full check | The project's whole test run, done by the controller at the close. (confirmed: skills/kiss-harness/references/close.md:12) | |
 
