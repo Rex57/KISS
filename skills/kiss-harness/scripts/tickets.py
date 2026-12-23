@@ -70,7 +70,7 @@ def problems(rows, orig=None):
                 out.append(f"{tid}: depends_on {d!r} is not another ticket")
         if "weight" in r and (type(r["weight"]) is not int or not 1 <= r["weight"] <= 3):   # D17
             out.append(f"{tid}: weight is a whole number from 1 to 3")
-        extra = set(r) - {"id", "title", "spec", "acceptance", "passes", "weight"} - set(OPTIONAL)
+        extra = set(r) - {"id", "title", "spec", "acceptance", "passes", "weight", "seeds"} - set(OPTIONAL)   # seeds: a run begun before version 4
         if extra:
             out.append(f"{tid}: unknown keys {sorted(extra)}")
     if len(set(ids)) != len(ids):
@@ -165,6 +165,8 @@ def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
 
 
 def selftest():
+    old = {"id": "T-1", "title": "a", "spec": "b", "acceptance": ["c"], "passes": False, "seeds": ["q"]}
+    assert problems([old]) == [] and problems([dict(old, seed=1)]) == ["T-1: unknown keys ['seed']"]
     import contextlib, io
     good = [{"id": "T-1", "title": "a", "spec": "b", "acceptance": ["c"], "passes": False},
             {"id": "T-2", "title": "d", "spec": "e", "acceptance": ["f"], "passes": False, "depends_on": ["T-1"]}]
