@@ -148,7 +148,8 @@ the "Without it" column says.
    `fix-t3.md`, `answer-t3.md`; its second round `t3-2`). At once send the implementer `tickets.py continue R --review <ID>` (with two implementers
    `tickets.py continue R --lane N --review <ID>`):
    the open tickets that do not depend on the risky one. When it prints nothing, each open ticket waits: send no message.
-   The solo review's fix round goes to the implementer at its next stop.
+   The solo review's fix round goes to the implementer at its next stop. With two implementers, its `prompt.py reviewer`,
+   `fix` and `handoff` calls add `LANE=N`, the one that built the ticket.
 
    **Heavy tests** (the facts file's `Heavy tests:` line) wait in one queue for the whole computer
    (`scripts/heavy.py`): the implementer and the reviewers use it by their prompts, so a solo reviewer starts while the

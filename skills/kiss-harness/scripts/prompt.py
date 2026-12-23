@@ -321,11 +321,16 @@ def review_scope(R, run, call, keys):
         if n:
             sys.exit(f"reviewer: LANE={n}: {os.path.join(R, 'lanes.json')} plans {len(lanes or [1])} implementer(s)")
         return
-    if "BASE" in call:
-        return
-    missing = [k for k in ("W2", "BR2", "HEAD") if k not in keys]
+    solo = "BASE" in call
+    missing = [k for k in ("W2", "BR2") + (() if solo else ("HEAD",)) if k not in keys]
     if missing:
         sys.exit(f"reviewer: missing {', '.join(missing)}")
+    if n not in (None, "1", "2"):
+        sys.exit(f"reviewer: LANE={n}: 1 or 2")
+    if solo:                        # a risky ticket's own review: only the folder and the branch of its implementer
+        if n == "2":
+            keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
+        return
 
     def own(w, head, *form):
         """One implementer's own commits: the merges of the other one's work are not on its first-parent line."""
@@ -337,8 +342,6 @@ def review_scope(R, run, call, keys):
 
     rows = tickets.load(R)
     if n:
-        if n not in ("1", "2"):
-            sys.exit(f"reviewer: LANE={n}: 1 or 2")
         if n == "2":
             keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
         keys["SCR"] = os.path.join(keys.get("SCR", ""), f"review-l{n}", "")
@@ -657,6 +660,8 @@ def selftest():
         put("tickets.json", [dict(rows[0], risky=True), *rows[1:]])
         assert "check every acceptance line in the product again" in run("reviewer", R, f"HEAD={head}")
         assert "implementer" not in run("reviewer", R, f"HEAD={head}", f"BASE={base}").split("\n")[0], "a risky ticket's own review"
+        solo = run("reviewer", R, "LANE=2", f"BASE={base}", f"HEAD={second}")
+        assert f"on branch run-2 in W = {w2}." in solo and "two implementers" not in solo, solo.split("\n")[0]
         # the two reviews have their own files, and each fix list goes to the implementer that built it
         for n, w, tickets_ in ((1, w1, "T-1, T-2"), (2, w2, "T-3")):
             put(f"review-l{n}.md", "F1")
