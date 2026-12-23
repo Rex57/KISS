@@ -3,7 +3,8 @@
 
   python3 -I prompt.py start R KEY=VALUE ...                 write the run's values once to R/run.json, with
                                                              VERSION (the running plugin's), and WARN for each
-                                                             facts line the run needs and PROJECT lacks
+                                                             facts line the run needs and PROJECT lacks; refused
+                                                             when MAIN has a CodeGraph index and W has none
   python3 -I prompt.py <implementer|reviewer|severity|fix|recheck> R [KEY=VALUE ...]
   python3 -I prompt.py handoff R [ROLE=implementer|reviewer] ROUND=<n> [KEY=VALUE ...]   a new agent's prompt for fix
                                                              round n. implementer (the default): its standing rules
@@ -198,6 +199,10 @@ def start(R, values, root=ROOT, now=time.time):
         values = dict(values, BUDGET=int(values["BUDGET"]))
     v = version(root) or "unknown"
     old = read_run(R) or {}
+    W, MAIN = values.get("W"), values.get("MAIN")
+    own = lambda folder: os.path.isfile(os.path.join(folder, ".codegraph", "codegraph.db"))
+    if W and MAIN and own(MAIN) and not own(W):   # CodeGraph then answers for W from MAIN's index, with no warning
+        sys.exit(f'start: {W} has no CodeGraph index of its own: run `codegraph init "{W}" </dev/null`, then start again')
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
     kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
@@ -291,6 +296,15 @@ def handoff(R, keys, call, now=time.time):
             + "\n" + tickets.continue_text(rows) + "\n" + BOTH + "\n")
 
 
+def report(step, path):
+    """A saved list or report. An empty file (a refused `metrics.py --last > file` leaves one) is no report."""
+    with open(path) as f:
+        text = f.read().strip()
+    if not text:
+        sys.exit(f"{step}: empty {path}")
+    return text
+
+
 def prompt(step, R, call, now=time.time):
     """The step's template filled from R/run.json, the call's values and the step's fixed-name file."""
     run = read_run(R)
@@ -308,12 +322,11 @@ def prompt(step, R, call, now=time.time):
         p = os.path.join(R, pattern.format(keys["ROUND"]))
         if not os.path.isfile(p):
             sys.exit(f"{step}: missing {p}")
-        keys[name] = open(p).read().strip()
+        keys[name] = report(step, p)
         second = second_list(R, keys["ROUND"])
         if step == "severity" and second:
-            with open(second) as f:
-                keys[name] = ("two reviewers' lists; sort them as one list: a fault that both found is one finding, and each id "
-                              f"of the second list takes the suffix b (F1b).\n\nFirst list:\n{keys[name]}\n\nSecond list:\n{f.read().strip()}")
+            keys[name] = ("two reviewers' lists; sort them as one list: a fault that both found is one finding, and each id "
+                          f"of the second list takes the suffix b (F1b).\n\nFirst list:\n{keys[name]}\n\nSecond list:\n{report(step, second)}")
         if step == "fix" and FULL_CHECK_ORDER.search(keys[name]):   # the implementer never runs it (T-7)
             print("WARN: the fix list asks for the full check: the controller runs it once at the end; name the tests instead",
                   file=sys.stderr)
@@ -496,6 +509,28 @@ def selftest():
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == "2.1.1" and e == "", (body, o, e)
         quiet = call(root, "implementer", R, "ELAPSED=1")
         assert quiet[1] == "" and "Run 9" in quiet[0], "an older version and a folder that is not one: nothing"
+        # W with no index of its own, MAIN with one: CodeGraph would answer for W from MAIN, so the run does not start
+        trees = [os.path.join(cache, d) for d in ("w", "m")]
+        for d in trees:
+            os.makedirs(os.path.join(d, ".codegraph"))         # a folder with no index in it is no index
+        here = [f"W={trees[0]}", *start_keys[1:3], f"MAIN={trees[1]}", *start_keys[4:]]
+        call(root, "start", R, *here)                          # MAIN has none: the project does not use CodeGraph
+        open(os.path.join(trees[1], ".codegraph", "codegraph.db"), "w").close()
+        try:
+            raise AssertionError(call(root, "start", R, *here))
+        except SystemExit as x:
+            assert f'`codegraph init "{trees[0]}" </dev/null`' in str(x), x
+        open(os.path.join(trees[0], ".codegraph", "codegraph.db"), "w").close()
+        call(root, "start", R, *here)
+        # an empty report file is a report that was not saved, never "no findings"
+        for name in ("review-1.md", "review-1b.md"):
+            with open(os.path.join(R, "review-1.md"), "w") as f:
+                f.write("the report\n")
+            open(os.path.join(R, name), "w").close()
+            try:
+                raise AssertionError(call(root, "severity", R, "ROUND=1"))
+            except SystemExit as x:
+                assert str(x) == f"severity: empty {os.path.join(R, name)}", x
         plugin("2.2.0")
         newer = "KISS 2.2.0 is installed; this session runs 2.1.1: start the run in a new session\n"
         assert call(root, "start", R, "PROJECT=" + facts, *start_keys)[1] == newer
@@ -545,7 +580,8 @@ def selftest():
     # D2: the copies are detached worktrees that git removes; clones only by the facts line
     with tempfile.TemporaryDirectory() as R:
         for name in ("review-1.md", "fix-1.md", "answer-1.md"):
-            open(os.path.join(R, name), "w").close()
+            with open(os.path.join(R, name), "w") as f:
+                f.write("the report\n")
         with open(os.path.join(R, "tickets.json"), "w") as f:
             json.dump([{"id": "T-1", "title": "a ticket", "passes": True}], f)
         facts = os.path.join(R, "project.md")
