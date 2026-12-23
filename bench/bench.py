@@ -163,8 +163,9 @@ def launch(name, W, base, prompt, arm, setup, more, d):
 def ready():
     """Before the first paid run: a lab in no repo, and a quiet computer. The version of Claude Code."""
     os.makedirs(LAB, exist_ok=True)
-    if subprocess.run(["git", "-C", LAB, "rev-parse", "--show-toplevel"], capture_output=True).returncode == 0:
-        raise SystemExit("refused: KISS_LAB (%s) is inside a git repo, and the agents would read its files" % LAB)
+    p = subprocess.run(["git", "-C", LAB, "rev-parse", "--show-toplevel"], capture_output=True, text=True, env=dict(os.environ, LC_ALL="C"))
+    if "not a git repository" not in p.stderr:          # a repo, or an answer that git did not give
+        raise SystemExit("refused: KISS_LAB (%s) must be in no git repo, because the agents would read its files; git says: %s" % (LAB, (p.stdout + p.stderr).strip()))
     while os.getloadavg()[0] > os.cpu_count():          # minutes on a busy computer say nothing
         print("waiting: the load of this computer is %.0f, more than its %d cores" % (os.getloadavg()[0], os.cpu_count()), flush=True)
         time.sleep(60)
@@ -523,15 +524,21 @@ def selftest():
             assert private("A Zebra") == ["zebra"] and private("a horse") == []
             # a lab whose path holds /KISS: clean removes the folder of the run, and nothing beside it or above it
             LAB = os.path.join(KISS, ".kiss", "lab")
-            try:
-                ready()
-            except SystemExit as e:
-                assert "inside a git repo" in str(e), e
-            else:
-                raise AssertionError("a lab inside a repo was taken")
+            for other in ("0", "1"):          # 1: git refuses to read the repo, as it does for a repo of another user
+                os.environ["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = other
+                try:
+                    ready()
+                except SystemExit as e:
+                    assert "must be in no git repo" in str(e), e
+                else:
+                    raise AssertionError("a lab inside a repo was taken")
+                finally:
+                    del os.environ["GIT_TEST_ASSUME_DIFFERENT_OWNER"]
             gone, other = os.path.join(LAB, "amber-12ab"), os.path.join(LAB, "mine", "KISS", "x")
-            write(os.path.join(gone, "KISS", ".kiss", "worktrees", "w", "a"), ""), write(other, "")
-            write(os.path.join(RESULTS, "x3", "runs.jsonl"), "".join(json.dumps({"W": w}) + "\n" for w in (os.path.join(gone, "KISS", ".kiss", "worktrees", "w"), other, LAB, KISS, t, "/")))
+            W = os.path.join(gone, "KISS", ".kiss", "worktrees", "w")
+            assert top_of(W) == gone and not any(map(top_of, (other, LAB, KISS, t, "/"))), "clean would take a wrong folder"          # with no delete
+            write(os.path.join(W, "a"), ""), write(other, "")
+            write(os.path.join(RESULTS, "x3", "runs.jsonl"), "".join(json.dumps({"W": w}) + "\n" for w in (W, other, LAB)))
             clean("x3")
             assert not os.path.exists(gone) and os.path.exists(other) and os.path.exists(os.path.join(KISS, ".git")), "clean removed the wrong folder"
             # a job that does not start: no new job, and the live one still gets its row
