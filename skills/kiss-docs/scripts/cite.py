@@ -3,6 +3,7 @@
 page's marks cite must exist at the commit in the page's `Commit:` line.
 
   python3 -I cite.py REPO PAGE...
+  python3 -I cite.py --move OLD NEW REPO PAGE...   write the new line numbers into each page, from commit OLD to commit NEW
   python3 -I cite.py --selftest
 
 A mark is `(confirmed: ...)`, `(inferred: ...)` or `(not confirmed: ...)`, or the same with no parentheses up to the
@@ -12,8 +13,13 @@ Text outside a mark is never read; a `test` or `screenshot` mark is not checked.
 A citation fails when its file is not at the commit, or a line is below 1 or past the file's last line. A page with a
 citation and no `Commit:` line fails. Prints one line per failure, then `citations <n>, bad <n>`.
 Exit 0: all good; 1: a failure; 2: a page that does not exist or a repo that is not a git repo.
+
+--move changes a citation whose lines all have the same text at NEW, one after the other. It leaves every other citation
+as it is and prints it with the reason: read those yourself. Then `moved <n>, left <n>`. It never changes the `Commit:` line.
+Run it once for each step from OLD to NEW: a second run moves the numbers again.
+Exit 0: every citation has its line; 1: some were left; 2 as above, or a commit the repo does not have (nothing is written).
 """
-import os, re, subprocess, sys, tempfile
+import collections, difflib, functools, os, re, subprocess, sys, tempfile
 
 COMMIT = re.compile(r"^Commit:\s*([0-9a-f]{7,40})\b", re.M)
 MARK = re.compile(r"\((not confirmed|confirmed|inferred):([^)]*)\)")
@@ -43,17 +49,96 @@ def citations(text):
 
 
 def lines_at(repo, sha, path):
-    """The line count of path at sha, or None when it is not there."""
+    """The lines of path at sha, or None when it is not there."""
     r = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (sha, path)], capture_output=True)
-    return len(r.stdout.decode("utf-8", "replace").splitlines()) if r.returncode == 0 else None
+    return r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else None
+
+
+def refused(repo, pages, *commits):
+    """Why nothing can be read, or None."""
+    if subprocess.run(["git", "-C", repo, "rev-parse", "--git-dir"], capture_output=True).returncode:
+        return "%s: not a git repo" % repo
+    for sha in commits:
+        if subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", "--end-of-options", sha + "^{commit}"], capture_output=True).returncode:
+            return "%s: no such commit" % sha
+    for page in pages:
+        if not os.path.isfile(page):                          # a regular file only: a FIFO would block the read
+            return "%s: no such page" % page
+
+
+def span(a, b):
+    return "%d-%d" % (a, b) if b != a else "%d" % a
+
+
+def rewrite(text, new):
+    """The text with `new(path, a, b)`, a pair of lines, in place of the lines of each citation that `citations` reads."""
+    held = []
+
+    def body(s):
+        if s.replace("`", "").strip().startswith(("test ", "screenshot ")):
+            return s
+        last, out = None, []
+
+        def one(m):
+            nonlocal last
+            last = m.group(1)
+            return last + ":" + span(*new(last, int(m.group(2)), int(m.group(3) or m.group(2))))
+        for part in s.split(","):
+            m = CONT.match(part.replace("`", "").strip())
+            out.append(re.sub(r"\d+(?:-\d+)?", lambda _: span(*new(last, int(m.group(1)), int(m.group(2) or m.group(1)))), part, count=1)
+                       if m and last else CITE.sub(one, part))
+        return ",".join(out)
+
+    def hold(m):
+        held.append("(%s:%s)" % (m.group(1), body(m.group(2))))
+        return "\0%d\0" % (len(held) - 1)
+    text = BARE.sub(lambda m: "%s:%s" % (m.group(1), body(m.group(2))), MARK.sub(hold, text))
+    return re.sub("\0(\\d+)\0", lambda m: held[int(m.group(1))], text)
+
+
+def move(old, new, repo, pages):
+    why = refused(repo, pages, old, new)
+    if why:
+        return 2, [why]
+
+    @functools.lru_cache(None)
+    def table(path):
+        """{line at old: line at new} for the lines with the same text, or the reason there is none."""
+        a, b = lines_at(repo, old, path), lines_at(repo, new, path)
+        if a is None or b is None:
+            return "not in the repo at %s" % (old if a is None else new)
+        return {i + k + 1: j + k + 1 for i, j, n in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
+                for k in range(n)}
+    moved, left, out = 0, 0, []
+    for page in pages:
+        with open(page, encoding="utf-8", errors="surrogateescape", newline="") as f:
+            text = f.read()
+        seen = collections.Counter()
+
+        def to(path, a, b):
+            nonlocal moved, left
+            seen[path, a, b] += 1
+            t = table(path)
+            if isinstance(t, dict) and a <= b and all(t.get(k) == t.get(a, -b) + k - a for k in range(a, b + 1)):
+                moved += t[a] != a
+                return t[a], t[b]
+            left += 1
+            out.append("%s: %s:%s: %s" % (page, path, span(a, b), "its lines changed" if isinstance(t, dict) else t))
+            return a, b
+        after = rewrite(text, to)
+        for path, a, b in (collections.Counter(citations(text)) - seen).elements():      # a form that only the check reads
+            left += 1
+            out.append("%s: %s:%s: written in a form that --move cannot change" % (page, path, span(a, b)))
+        if after != text:
+            with open(page, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+                f.write(after)
+    return (1 if left else 0), out + ["moved %d, left %d" % (moved, left)]
 
 
 def report(repo, pages):
-    if subprocess.run(["git", "-C", repo, "rev-parse", "--git-dir"], capture_output=True).returncode:
-        return 2, ["%s: not a git repo" % repo]
-    for page in pages:
-        if not os.path.isfile(page):                          # a regular file only: a FIFO would block the read
-            return 2, ["%s: no such page" % page]
+    why = refused(repo, pages)
+    if why:
+        return 2, [why]
     bad, count, out = 0, 0, []
     for page in pages:
         text = open(page, encoding="utf-8", errors="replace").read()
@@ -65,13 +150,13 @@ def report(repo, pages):
             out.append("%s: no Commit: line, so its %d citations cannot be checked" % (page, len(cites)))
             continue
         for path, a, b in cites:
-            span = "%s:%d" % (path, a) + ("-%d" % b if b != a else "")
             n = lines_at(repo, m.group(1), path)
+            n = n if n is None else len(n)
             why = ("not in the repo at %s" % m.group(1) if n is None else "below line 1" if a < 1
                    else "a range that ends before it starts" if b < a else "past the last line (%d)" % n if b > n else "")
             if why:
                 bad += 1
-                out.append("%s: %s: %s" % (page, span, why))
+                out.append("%s: %s:%s: %s" % (page, path, span(a, b), why))
     return (1 if bad else 0), out + ["citations %d, bad %d" % (count, bad)]
 
 
@@ -118,15 +203,36 @@ def selftest():
         assert report(repo, [os.path.join(d, "none.md")])[0] == 2              # a page that does not exist
         assert report(d, [os.path.join(d, "page.md")])[0] == 2                 # not a git repo
         assert report(repo, [d])[0] == 2                                       # a folder is not a page
+
+        lines = open(os.path.join(repo, "src", "app.py")).read().splitlines(True)               # --move
+        lines[9:10] = ["other\n"]                                                                # line 10 changed
+        open(os.path.join(repo, "src", "app.py"), "w").write("new\n" + "".join(lines))           # and one line above all
+        subprocess.run(git + ["rm", "-q", ".github/ci.yml"], check=True)
+        subprocess.run(git + ["commit", "-q", "-am", "b"], check=True)
+        page = os.path.join(d, "page.md")
+        body = ("# P\r\n\nCommit: %s.\n- A (confirmed: src/app.py:3). B (confirmed: `src/app.py:4-6`, 15-16, 20). Text src/app.py:3.\n"
+                "| x | inferred: src/app.py:7, see (confirmed: src/app.py:8,\n12) | y:9 |\n(confirmed: test src/app.py:3)\n"
+                "- C (confirmed: src/app.py:9-11, .github/ci.yml:1). D (confirmed: `src/app.py`:2)\n") % sha
+        open(page, "wb").write(body.encode() + b"\xff")                                         # a byte that is no UTF-8 stays
+        code, out = move(sha, "HEAD", repo, [page])
+        want = (body.replace("(confirmed: src/app.py:3)", "(confirmed: src/app.py:4)").replace("4-6`, 15-16, 20)", "5-7`, 16-17, 21)")
+                .replace("inferred: src/app.py:7", "inferred: src/app.py:8").replace("(confirmed: src/app.py:8,\n12)", "(confirmed: src/app.py:9,\n13)"))
+        assert open(page, "rb").read() == want.encode() + b"\xff", open(page, "rb").read()
+        assert (code, [l[len(page) + 2:] for l in out[:-1]], out[-1]) == (1, [
+            "src/app.py:9-11: its lines changed", ".github/ci.yml:1: not in the repo at HEAD",
+            "src/app.py:2: written in a form that --move cannot change"], "moved 7, left 3"), (code, out)
+        assert move("0" * 40, "HEAD", repo, [page]) == (2, ["%s: no such commit" % ("0" * 40)])
+        assert move(sha, "HEAD", repo, [os.path.join(d, "none.md")])[0] == 2
+        assert open(page, "rb").read() == want.encode() + b"\xff", "a refusal writes nothing"
     print("cite selftest ok")
 
 
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3:
+    if len(argv) < 3 or argv[1] == "--move" and len(argv) < 6:
         sys.exit(__doc__)
-    code, out = report(argv[1], argv[2:])
+    code, out = move(*argv[2:5], argv[5:]) if argv[1] == "--move" else report(argv[1], argv[2:])
     print("\n".join(out))
     sys.exit(code)
 
