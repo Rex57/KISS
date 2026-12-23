@@ -161,6 +161,8 @@ def needs(rows):
 def plan(rows, one=False):
     """{"lanes": [[ids], ...], "one": build weight of one implementer, "span": of the plan}. A chain stays with its
     implementer; a ticket with no need, a second branch of a fork and a join go where they end first."""
+    # shortcut: it places each ticket in file order, so it can miss a plan that saves 20% (6 of 400 random lists);
+    # search all orders when that costs an owner a real run
     after, lane_of, ends, free, follows = needs(rows), {}, {}, [0, 0], set()
     total = sum(r.get("weight", 1) for r in rows)
     lanes, todo = [[], []], list(rows)
