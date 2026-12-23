@@ -14,10 +14,12 @@ the same way:
   one sequence for the whole run, and give your recommended answer, worded so that "yes" accepts it. Then wait for the
   answers.
 - **Facts are your job, decisions are the owner's.** Never ask the owner what the code, the docs or a tool can tell
-  you. A fact that shows only at run time (what an early-access API does) you try in a scratch folder, before the
-  tickets gate.
+  you.
 - **Stop when no decision is open**, then ask the owner to confirm that you share one understanding. Act only after
   that yes.
+
+With `grilling` or without it: a fact that shows only at run time (what an early-access API does) you try yourself in a
+scratch folder, before the tickets gate.
 
 Write each settled decision into `R/decisions.md` at once, one line each, under the same `D<n>` the owner saw:
 `D<n>. <the question>: <the answer> (owner | recommended, accepted | default)`.
@@ -71,4 +73,6 @@ The placeholders of `templates/spec.md` say what each section of `R/spec.md` hol
     bad value becomes there.
   - A lock, a trigger or a foreign key: two writers at once, in both orders (a deadlock shows only there).
   - A size or a layout: its neighbours, measured before and after at each tested width.
+  - A counter or a filter that matches text: a run of the built code on the project's real data, with the count, before its
+    review or recheck. Fixture lines do not show the false matches.
   - A text in a repo page: a decision by the page's own numbers or in words, never by the run's `D<n>`.

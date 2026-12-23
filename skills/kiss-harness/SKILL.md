@@ -116,7 +116,7 @@ the "Without it" column says.
      marks gets the handoff of [references/agents.md](references/agents.md) instead, and the work goes to the new one. An
      agent that is not marked goes on, however many turns it had.
    - **Go on:** with open tickets and no BLOCKED, send `tickets.py continue R` to the SAME implementer (after a risky
-     ticket, the message of step 6 instead). After 3 continuations, a gate. On BLOCKED: a decision when the block needs a
+     ticket, the message of step 6 instead). After 3 continuations that passed no new ticket, a gate. On BLOCKED: a decision when the block needs a
      choice, else a gate.
    - **A remote proof**, only with a `Remote proof:` line in the facts file: start one at W's HEAD in the background by
      [references/remote-proof.md](references/remote-proof.md), and send the next work at once. No recheck result, full
