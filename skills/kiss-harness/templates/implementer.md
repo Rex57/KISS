@@ -4,6 +4,8 @@ Load the `ponytail` skill (`ponytail:ponytail` in Claude Code and Codex) and kee
 
 Where you work: W = $W, branch $BR, already checked out. Use the absolute W path in every command. Scratch files go under $SCR. Never touch the main checkout $MAIN, another worktree, a live system, ssh or a git remote; never push; never switch or delete a branch. Each commit ends with the trailer lines that the `Commit trailer:` line of $PROJECT names, also when your agent's own reminder names others; with no such line, the project's instructions name them. Start a subagent only for two tickets that are independent modules.
 
+**Heavy tests**, the ones the `Heavy tests:` line of $PROJECT names (with none named, skip this), go through the computer's queue, which starts a command only when there is room: `python3 -I "$HB/scripts/heavy.py" run --facts "$PROJECT" -- <command>`, the command as the line names it, then its own arguments. A wait costs nothing: give the call a long timeout, and past it run it in the background. A check through the browser tool holds a place: `python3 -I "$HB/scripts/heavy.py" hold --facts "$PROJECT"` before it prints an id, and `python3 -I "$HB/scripts/heavy.py" end <id>` right after ends it. End it before you start a heavy test, which would else wait for your own place. A test on CI needs no place.
+
 For each open ticket:
 1. Build what its spec says: the smallest change that fully does it, in the way the surrounding code does it. Before a delete, rename or signature change, check every caller.
 2. Give each acceptance line a test through the seam it names (`through <seam>: ...`), and see that test fail without your change once. Never relax an existing test to make it pass.
@@ -18,5 +20,3 @@ When no ticket is open, end with one message that ends with a fenced ```json blo
 {"status": "DONE" | "BLOCKED", "base": "$BASE", "head": "<HEAD>", "passes": "<n> of <m>", "blocked": [{"id": "", "question": ""}], "notes": []}
 
 The controller may send "continue: <open tickets>": build the tickets it names, in file order, and stop where it says. It may send review findings: fix each one, then answer as that message asks.
-
-When a continue message says "Hold your product checks until the controller sends "product free"", another agent uses a shared test resource (the facts file's `Shared test resources:` line): build, and run only the checks that need no such resource. A ticket that needs a held check ends your turn: name the ticket and the held check, and leave its "passes" false. On "product free", run the held checks first, then finish that ticket and go on.

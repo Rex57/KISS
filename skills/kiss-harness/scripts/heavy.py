@@ -6,21 +6,26 @@
                                                          covers its need, the running needs and 2 GB, and the load is
                                                          below the number of cores. A wait and the start each print one
                                                          line on stderr.
+  python3 -I heavy.py hold [--facts FILE] [--for S]     take a place for a check that is no command (the browser tool:
+                                                         the entry `browser`), print its ID and return; the place ends
+                                                         with `end ID`, and by itself after S seconds (default 1800)
+  python3 -I heavy.py end ID
   python3 -I heavy.py --selftest
 
 The need of a command is in FILE's `Heavy tests:` item, one "`command` <n> GB" per command: the first words of COMMAND
 pick the entry. A command that is not there, and a need, memory or load that is not known, waits until no other heavy
-test runs. The queue's files are in the user's cache folder (KISS_HEAVY_DIR names another) and hold numbers only.
+test runs. When FILE's `Shared test resources:` item says "one at a time", heavy tests of that project never run
+beside each other. The queue's files are in the user's cache folder (KISS_HEAVY_DIR names another) and hold numbers only.
 KISS_HEAVY_FREE_GB and KISS_HEAVY_LOAD give the memory and the load in place of the computer's own (the tests).
 """
-import json, os, re, shlex, signal, subprocess, sys, time
+import json, os, re, shlex, signal, subprocess, sys, time, zlib
 
 try:
     import fcntl
 except ImportError:          # no file lock (Windows): no queue
     fcntl = None
 
-SPARE_GB, POLL_S = 2, 0.5
+SPARE_GB, POLL_S, HOLD_S = 2, 0.5, 1800
 INSIDE = "KISS_HEAVY_INSIDE"     # set for the command: a queue call inside it would wait for its own place
 
 
@@ -86,6 +91,23 @@ def need_of(facts, command):
     return need
 
 
+def group_of(facts):
+    """A number for the project whose facts file says "one at a time", else None. A worktree's copy of the file gives
+    its repo's number."""
+    try:
+        with open(facts) as f:
+            text = item(f.readlines(), "Shared test resources")
+    except (OSError, TypeError, ValueError):
+        return None          # the need is not known then either, so the test runs alone
+    if "one at a time" not in text.lower():
+        return None
+    return zlib.crc32(os.path.realpath(facts).split(os.sep + ".kiss" + os.sep)[0].encode())
+
+
+def entry_of(facts, command):
+    return {"need": need_of(facts, command), "group": group_of(facts)}
+
+
 def running(folder):
     """(the entries of the places that are held, a free place's open and locked file). Call under the gate."""
     held, mine, n = [], None, 0
@@ -111,10 +133,13 @@ def running(folder):
         n += 1
 
 
-def refusal(need, held):
-    """Why a test with this need does not start beside the held ones, or "" when it does. No other test: it starts."""
+def refusal(entry, held):
+    """Why this test does not start beside the held ones, or "" when it does. No other test: it starts."""
     if not held:
         return ""
+    need = entry.get("need")
+    if entry.get("group") is not None and any(h.get("group") == entry["group"] for h in held):
+        return "this project's facts file says one at a time"
     needs = [h.get("need") for h in held]
     if need is None or None in needs:
         return "the memory need of " + ("this test" if need is None else "a running test") + " is not known"
@@ -145,7 +170,7 @@ def take(entry):
                 fcntl.flock(gate, fcntl.LOCK_EX)       # one test at a time looks and takes
                 try:
                     held, mine = running(folder)
-                    why = refusal(entry.get("need"), held)
+                    why = refusal(entry, held)
                     if not why:
                         mine.truncate(0)
                         mine.write(json.dumps(entry))
@@ -172,7 +197,7 @@ def say(text):
 
 
 def run(command, facts=None):
-    place = None if os.environ.get(INSIDE) else take({"need": need_of(facts, command)})
+    place = None if os.environ.get(INSIDE) else take(entry_of(facts, command))
     try:
         # the command does not get the place's file: a program it leaves behind must not hold the place
         child = subprocess.Popen(command, env=dict(os.environ, **{INSIDE: "1"}))
@@ -186,6 +211,49 @@ def run(command, facts=None):
     if place:
         place.close()
     return 128 - code if code < 0 else code
+
+
+def hold(facts, seconds):
+    """Take a place and leave a small process of its own to keep it: the lock lives as long as that process."""
+    number = int.from_bytes(os.urandom(4), "big")
+    place = take(dict(entry_of(facts, ["browser"]), hold=number))
+    if place is None:
+        print(0)                  # no queue: `end 0` is a no-op
+        return 0
+    stop = os.path.join(cache_dir(), f"end-{number}")
+    if os.fork():
+        print(number, flush=True)
+        say(f"holds a place for at most {seconds} s; end it with: end {number}")
+        return 0
+    os.setsid()                   # outlives the call that took the place, and holds none of its pipes
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+    t = time.time()
+    while not os.path.exists(stop) and time.time() - t < seconds:
+        time.sleep(POLL_S)
+    if os.path.exists(stop):
+        os.remove(stop)
+    os._exit(0)
+
+
+def end(number):
+    folder = cache_dir()
+    try:
+        if fcntl is None or not os.path.isdir(folder):
+            raise OSError("no queue")
+        with open(os.path.join(folder, "gate"), "a") as gate:
+            fcntl.flock(gate, fcntl.LOCK_EX)
+            held, free = running(folder)
+            free.close()
+        if any(h.get("hold") == number for h in held):
+            open(os.path.join(folder, f"end-{number}"), "w").close()
+            say(f"ended the place {number}")
+        else:
+            say(f"no place {number} is held: it has ended")
+    except OSError as e:
+        say(f"cannot end the place {number} ({e.strerror or e}): it ends by itself")
+    return 0
 
 
 def selftest():
@@ -321,6 +389,79 @@ def selftest():
                 if how == "wrapper":
                     os.kill(pid, signal.SIGKILL)
                 end(two)
+            # a command of the facts line gets its memory there; "one at a time" keeps the project's tests apart, also from
+            # a worktree's copy of the file, on a strong computer; another project's test may run beside them
+            def write(path, body):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    f.write(body)
+
+            body = open(facts).read()
+            mine, copy, theirs = (os.path.join(tmp, "repo", ".kiss", "project.md"),
+                                  os.path.join(tmp, "repo", ".kiss", "worktrees", "r", ".kiss", "project.md"),
+                                  os.path.join(tmp, "else", ".kiss", "project.md"))
+            write(mine, body + "- Shared test resources: the app, one at\n  a time\n")
+            write(copy, body + "- Shared test resources: the app, one at a time\n")
+            write(theirs, body + "- Shared test resources: the app, one at a time\n")
+            assert group_of(mine) == group_of(copy) != group_of(theirs) and group_of(facts) is None, group_of(mine)
+            template = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "project.md")
+            assert group_of(template) is None and need_of(template, ["browser"]) is None, "the template's own words"
+            item_file = os.path.join(tmp, "item.md")
+            for text, said in (("- Shared test resources: one Postgres; One at a time.\n", True),
+                               ("- Shared test resources: one Postgres, 3 sessions at once\n", False),
+                               ("- Merge: ask\n- Note: one at a time is fine\n", False),
+                               # D20: the whole list item, up to a blank line, the next item or a heading
+                               ("- Shared test resources: one Postgres, used\n  one at a time\n- Merge: ask\n", True),
+                               ("- Shared test resources: one Postgres, used\none at a time\n- Merge: ask\n", True),
+                               ("- Shared test resources: one Postgres, used one\n  at a\n  time.\n", True),
+                               ("- Shared test resources: one Postgres\n  - never one at a time\n", False),
+                               ("- Shared test resources: one Postgres\n  - 3 sessions\n  - the app: one at a time\n", False),
+                               ("- Tests:\n  - Shared test resources: one Postgres,\n    one at a time\n- Merge: ask\n", True),
+                               ("- Shared test resources: one Postgres\n\none at a time\n", False),
+                               ("- Shared test resources: one Postgres\n* one at a time\n", False),
+                               ("- Shared test resources: one Postgres\n1. one at a time\n", False),
+                               ("- Shared test resources: one Postgres\n## one at a time\n", False)):
+                write(item_file, text)
+                assert (group_of(item_file) is not None) == said, text
+            own, shared = facts, []
+            for name, path in (("o1", mine), ("o2", copy), ("o3", theirs)):
+                facts = path
+                start(name)
+                shared.append(name)
+                until(lambda: err(name))
+            facts = own
+            until(lambda: has("o1") and has("o3"))
+            assert not has("o2"), [err(n) for n in shared]
+            assert err("o2") == ["heavy: waits for 1 heavy test(s): this project's facts file says one at a time"], err("o2")
+            end("o1")
+            until(lambda: has("o2"))
+            end("o2", "o3")
+            # a held place: until `end`, and by itself at its time limit
+            def held(*more):
+                r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "hold", "--facts", facts, *more],
+                                   capture_output=True, text=True, timeout=10)
+                assert r.returncode == 0 and r.stdout.strip().isdigit(), r
+                return r.stdout.strip()
+
+            write(facts, body.rstrip("\n") + ", `browser` 1 GB\n")
+            assert need_of(facts, ["browser"]) == 1
+            number = held()
+            start("h1", free="0")
+            until(lambda: err("h1"))
+            time.sleep(3 * POLL_S)
+            assert not has("h1"), "the place is held after the call that took it returned"
+            r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "end", number], capture_output=True, text=True)
+            assert r.returncode == 0 and r.stderr == f"heavy: ended the place {number}\n", r
+            until(lambda: has("h1"))
+            end("h1")
+            r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "end", number], capture_output=True, text=True)
+            assert r.stderr == f"heavy: no place {number} is held: it has ended\n", r
+            held("--for", "1")
+            start("h2", free="0")
+            until(lambda: err("h2"))
+            assert not has("h2")
+            until(lambda: has("h2"), 6)
+            end("h2")
             if sys.platform == "darwin":           # the cost of a call that need not wait
                 def best(cmd):
                     out = []
@@ -360,6 +501,13 @@ def main(argv):
         facts, args = args[1], args[2:]
     if argv[1:2] == ["run"] and args[:1] == ["--"] and args[1:]:
         sys.exit(run(args[1:], facts))
+    if argv[1:2] == ["hold"]:
+        if not args:
+            sys.exit(hold(facts, HOLD_S))
+        if len(args) == 2 and args[0] == "--for" and args[1].isdigit():
+            sys.exit(hold(facts, int(args[1])))
+    if argv[1:2] == ["end"] and len(args) == 1 and args[0].isdigit():
+        sys.exit(end(int(args[0])))
     sys.exit(__doc__)
 
 

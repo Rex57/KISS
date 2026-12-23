@@ -12,8 +12,7 @@
                                          BUDGET=, the clock of prompt.py from RUN/run.json (none without a start; its
                                          budget: run.json's BUDGET, else the computed one); with --review (a risky ticket under review alone), only the open
                                          tickets that do not depend on it, or nothing
-                                         when all of them do; plus the hold of the product checks when the facts
-                                         file's `Shared test resources:` line says "one at a time"
+                                         when all of them do
   python3 -I tickets.py --selftest
 
 One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, optional, "files", "symbols",
@@ -121,26 +120,7 @@ def waits_for(rows, tid):
     return out
 
 
-def one_at_a_time(run):
-    """True when the facts file of run/run.json has a `Shared test resources:` list item that says "one at a time"
-    (D17), the whole item: up to a blank line, the next item or a heading (D20)."""
-    try:
-        with open(os.path.join(run, "run.json")) as f, open(json.load(f)["PROJECT"]) as p:
-            lines = p.readlines()
-    except (OSError, KeyError, ValueError, TypeError):
-        return False
-    item = None
-    for l in lines:
-        if item is None:
-            item = l if re.match(r"\W*Shared test resources:", l) else None
-        elif not l.strip() or re.match(r"\s*(?:[-*+]\s|\d+[.)]\s|#)", l):
-            break
-        else:
-            item += " " + l
-    return "one at a time" in " ".join((item or "").lower().split())
-
-
-def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
+def continue_text(rows, elapsed=None, budget=None, review=None):
     left = open_tickets(rows)
     wait = waits_for(rows, review) if review else set()
     go = [r for r in left if r["id"] not in wait and r["id"] != review]
@@ -160,8 +140,7 @@ def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
     return (text + " Build only these, then stop with your final message"
             + (f"; do not start {', '.join(waiting)} until the review of {review} is done." if waiting else ".")
             + f" {review} is under review alone: its fix round comes at your next stop."
-            + risky
-            + (' Hold your product checks until the controller sends "product free".' if hold else ""))
+            + risky)
 
 
 def selftest():
@@ -226,38 +205,18 @@ def selftest():
         got = [w for w in warnings([dict(good[0], acceptance=["through x: y", line])]) if "full check" in w]
         assert len(got) == warns and (not got or got[0].startswith("WARN T-1: ")), (line, got)
     import tempfile
-    hold = ' Hold your product checks until the controller sends "product free".'
-    with tempfile.TemporaryDirectory() as run:                           # the hold reads the facts file of run.json
+    with tempfile.TemporaryDirectory() as run:                           # no hold: the queue of heavy.py keeps tests apart
         with open(os.path.join(run, "tickets.json"), "w") as f:
             json.dump(four, f)
         facts = os.path.join(run, "project.md")
+        with open(facts, "w") as f:
+            f.write("- Shared test resources: one Postgres; one at a time.\n")
         with open(os.path.join(run, "run.json"), "w") as f:
             json.dump({"PROJECT": facts}, f)
-        for body, held in (("- Shared test resources: one Postgres; One at a time.\n", True),
-                           ("- Shared test resources: one Postgres, 3 sessions at once\n", False),
-                           ("- Merge: ask\n- Note: one at a time is fine\n", False), (None, False),
-                           # D20: the whole list item, up to a blank line, the next item or a heading
-                           ("- Shared test resources: one Postgres, used\n  one at a time\n- Merge: ask\n", True),
-                           ("- Shared test resources: one Postgres, used\none at a time\n- Merge: ask\n", True),
-                           ("- Shared test resources: one Postgres, used one\n  at a\n  time.\n", True),
-                           ("- Shared test resources: one Postgres\n  - never one at a time\n", False),
-                           ("- Shared test resources: one Postgres\n  - 3 sessions\n  - the app: one at a time\n", False),
-                           ("- Tests:\n  - Shared test resources: one Postgres,\n    one at a time\n- Merge: ask\n", True),
-                           ("- Shared test resources: one Postgres\n\none at a time\n", False),
-                           ("- Shared test resources: one Postgres\n* one at a time\n", False),
-                           ("- Shared test resources: one Postgres\n1. one at a time\n", False),
-                           ("- Shared test resources: one Postgres\n## one at a time\n", False)):
-            if body is not None:
-                with open(facts, "w") as f:
-                    f.write(body)
-            elif os.path.exists(facts):
-                os.remove(facts)
-            for argv, want in ((["--review", "T-1"], continue_text(four, review="T-1") + (hold if held else "")),
-                               ([], continue_text(four))):              # the plain continue never holds
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    main(["tickets.py", "continue", run, *argv])
-                assert out.getvalue() == want + "\n", (body, argv, out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["tickets.py", "continue", run, "--review", "T-1"])
+        assert out.getvalue() == continue_text(four, review="T-1") + "\n" and "hold" not in out.getvalue().lower(), out.getvalue()
         with open(os.path.join(run, "run.json"), "w") as f:              # D4: the clock of prompt.py, from run.json
             json.dump({"START": 1000, "WAITS": [120, 30]}, f)
         # 2000 - 1000 - 150 = 850 s; budget 4 tickets x 600 s + 7200 s = 9600 s (no facts file, no full check time)
@@ -289,9 +248,6 @@ def selftest():
         assert " Elapsed 1000s / 10200s." in out.getvalue(), out.getvalue()      # (2 + 1 + 1 + 1) x 600 s + 7200 s
         with open(os.path.join(run, "tickets.json"), "w") as f:
             json.dump(four, f)
-        with open(os.path.join(run, "run.json"), "w") as f:              # the template's own words give no hold
-            json.dump({"PROJECT": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "project.md")}, f)
-        assert not one_at_a_time(run), "the template's Shared test resources item says one at a time"
         for body in ('{"START": 1000, "WAI', "[1]", ""):                  # run 17 D1: a damaged run.json stops continue
             with open(os.path.join(run, "run.json"), "w") as f:
                 f.write(body)
@@ -302,8 +258,6 @@ def selftest():
                 except SystemExit as x:
                     assert str(x.code).startswith(os.path.join(run, "run.json") + " is damaged") and "\n" not in x.code, x.code
             assert open(os.path.join(run, "run.json")).read() == body
-        os.remove(os.path.join(run, "run.json"))                         # no run.json: no hold and no failure
-        assert one_at_a_time(run) is False
     here = os.path.dirname(os.path.abspath(__file__))
     tsx = '".ts' + 'x"'                                                  # written so this search does not find itself
     found = [n for n in sorted(os.listdir(here)) if n.endswith(".py") and tsx in open(os.path.join(here, n)).read()]
@@ -418,7 +372,7 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         # typed values win; else the clock of prompt.py (D4), none without a start time; its budget reads run.json first
         e = int(typed["ELAPSED"]) if "ELAPSED" in typed else prompt.elapsed(r, now) if "START" in r else None
         b = int(typed["BUDGET"]) if "BUDGET" in typed else prompt.budget(run) if e is not None else None
-        print(continue_text(rows, e, b, review, hold=bool(review) and one_at_a_time(run)))
+        print(continue_text(rows, e, b, review))
     else:
         sys.exit(__doc__)
 

@@ -127,11 +127,11 @@ the "Without it" column says.
    the open tickets that do not depend on the risky one. When it prints nothing, each open ticket waits: send no message.
    The solo review's fix round goes to the implementer at its next stop.
 
-   **"One at a time"** in the facts file's `Shared test resources:` line: only one agent uses the resource at a time. A
-   solo reviewer starts after the previous one stops, the final review after the last solo reviewer, its second reviewer
-   after the first, and the flake check after them (or on CI). The `--review` message then holds the implementer's
-   product checks: send "product free" as soon as the solo reviewer stops. An implementer that stopped on a held check
-   gets no message until then, and "product free" comes with its next continue.
+   **Heavy tests** (the facts file's `Heavy tests:` line) wait in one queue for the whole computer
+   (`scripts/heavy.py`): the implementer and the reviewers use it by their prompts, so a solo reviewer starts while the
+   implementer builds. **"One at a time"** in the `Shared test resources:` line: this project's heavy tests never run
+   beside each other. You start a flake check through the same queue:
+   `python3 -I "$HB/scripts/heavy.py" run --facts <facts file> -- <command>`.
 7. **Review once at the end:** `prompt.py reviewer R HEAD=<head>` (a risky ticket's review adds
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message
    to `R/review-<n>.md` (n = this round's number, from 1): on Claude Code by script, never through your context:

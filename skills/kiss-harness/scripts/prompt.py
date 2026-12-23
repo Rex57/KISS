@@ -43,7 +43,8 @@ ROOT = os.path.dirname(os.path.dirname(HB))   # the plugin; in a plugin cache, i
 MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "gemini-extension.json", ".antigravity-plugin/plugin.json")
 FACTS = {"Full check time:": "the budget adds no time for the full check",
          "Merge:": "the merge gate asks", "After merge:": "a later commit asks", "Flake check:": "the close starts no flake check",
-         "Shared test resources:": "product checks are not held"}   # each line start warns on, and what no line means (D8)
+         "Shared test resources:": "this project's heavy tests may run beside each other",
+         "Heavy tests:": "no test waits in the queue, so two heavy ones may run at the same time"}   # each line start warns on, and what no line means (D8)
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
@@ -470,9 +471,12 @@ def selftest():
         assert HB + "/references/traps.md" in rv
     for said in ("`ponytail:ponytail`", "W = /w, branch b", "Never touch the main checkout /m", "never push", "through the seam it names",
                  "see that test fail without your change once", "do not run a test again that passed", "Do not run the full check",
-                 "Commit by explicit path", "`Skipped:` and `Risk:`", 'After a ticket marked "risky"', 'send "continue: <open tickets>"',
-                 'until the controller sends "product free"', 'On "product free", run the held checks first'):
-        assert out.count(said) == 1, ("the short prompt and the three paragraphs that steer a run", said)
+                 f'python3 -I "{HB}/scripts/heavy.py" run --facts "/w/.kiss/project.md" -- <command>',
+                 "Commit by explicit path", "`Skipped:` and `Risk:`", 'After a ticket marked "risky"', 'send "continue: <open tickets>"'):
+        assert out.count(said) == 1, ("the short prompt and the paragraphs that steer a run", said)
+    assert f'python3 -I "{HB}/scripts/heavy.py" run --facts "/w/.kiss/project.md" -- <command>' in rv, "the reviewer's queue command"
+    for said in (out, rv, skill):
+        assert "product free" not in said, said
     for step in ("briefs.py", "seed", "utant", "callcheck", "codegraph", "mattpocock", "smoke", "traps.md", "Reviewer checks"):
         assert step not in out, ("a dropped step", step)
     assert loop["fix"].splitlines()[0] == ("Round 1 of Run 9: these items (review findings or an owner decision), to do now. "
@@ -482,9 +486,9 @@ def selftest():
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
     assert "ponytail:ponytail-review" in rv and "G. Risk, load and speed" in rv and "A|B|C|D|E|F|G" in rv
     assert "failed before" in loop["fix"] and '"test":' in loop["fix"], "each fix names its test"
-    five = {"Full check time:": "- Full check time: 2 minutes",
+    six = {"Full check time:": "- Full check time: 2 minutes",
            "Merge:": "- Merge: ask", "After merge:": "- After merge: ask", "Flake check:": "- Flake check: `make test` x 5",
-           "Shared test resources:": "- Shared test resources: none"}
+           "Shared test resources:": "- Shared test resources: none", "Heavy tests:": "- Heavy tests: none"}
     template = open(os.path.join(T, "project.md")).read()
     assert all(re.search(r"^\W*" + re.escape(line), template, re.M) for line in FACTS), "each line start checks is in the facts template"
     with tempfile.TemporaryDirectory() as cache:                          # a scratch plugin cache: <cache>/<version>/
@@ -506,7 +510,7 @@ def selftest():
         with open(os.path.join(R, "tickets.json"), "w") as f:
             json.dump([{"id": "T-1"}], f)
         facts = os.path.join(R, "project.md")
-        for body, warned in (("# Facts\n- Build steps: none\n", list(five)), ("\n".join(five.values()) + "\n", []), (None, [facts])):
+        for body, warned in (("# Facts\n- Build steps: none\n", list(six)), ("\n".join(six.values()) + "\n", []), (None, [facts])):
             if body is None:
                 os.remove(facts)
             else:
@@ -517,13 +521,14 @@ def selftest():
             warns = [l for l in o.splitlines() if l.startswith("WARN")]
             assert len(warns) == len(warned) and all(sum(w in l for l in warns) == 1 for w in warned), (body, o)
             assert "Models" not in o, o                                     # an optional line: no WARN
-            if warned == list(five):
+            if warned == list(six):
                 assert warns == [
                     "WARN: the facts file has no `Full check time:` line: the budget adds no time for the full check",
                     "WARN: the facts file has no `Merge:` line: the merge gate asks",
                     "WARN: the facts file has no `After merge:` line: a later commit asks",
                     "WARN: the facts file has no `Flake check:` line: the close starts no flake check",
-                    "WARN: the facts file has no `Shared test resources:` line: product checks are not held"], warns
+                    "WARN: the facts file has no `Shared test resources:` line: this project's heavy tests may run beside each other",
+                    "WARN: the facts file has no `Heavy tests:` line: no test waits in the queue, so two heavy ones may run at the same time"], warns
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == "2.1.1" and e == "", (body, o, e)
         quiet = call(root, "implementer", R, "ELAPSED=1")
         assert quiet[1] == "" and "Run 9" in quiet[0], "an older version and a folder that is not one: nothing"
