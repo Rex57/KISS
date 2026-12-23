@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 0bbeb674e45d.
+Commit: d407e9a1b291.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -52,8 +52,8 @@ The 16 scripts that take `--selftest`:
 | `skills/kiss-dream/scripts/guard.py` | (confirmed: skills/kiss-dream/scripts/guard.py:313) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:703) |
 | `skills/kiss-harness/scripts/cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:394) |
-| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1315) |
-| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:324) |
+| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1335) |
+| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:337) |
 | `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:252) |
 | `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:380) |
 | `skills/kiss-housekeeping/scripts/check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:365) |

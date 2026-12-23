@@ -15,6 +15,13 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-44 (2026-12-23): No half report, and no answer from the wrong index
+
+- **Decided:** `metrics.py --last` saves only a finished report with a whole JSON block, and joins a report that is split over messages. An empty report file stops the next step. `prompt.py start` refuses a run whose main checkout has a CodeGraph index and whose worktree has none. After an edit, an agent syncs in the same command as its question.
+- **Why:** In 101 real agent transcripts, 2 had no finished report, and the script printed an old or a partial text for both. In a worktree with no index of its own, CodeGraph answers from the main checkout with no warning. In a large project, agents asked 23 of 93 questions after an edit with no sync.
+- **Rejected:** A rule in words only: the old rule already ordered both the index and the sync.
+- **Evidence:** the owner's request of 2026-12-23, not released yet.
+
 ## DEC-43 (2026-12-23): The feedback block holds the run's numbers
 
 - **Decided:** The feedback block of a kiss-harness run holds the metrics line as `metrics.py --record` prints it: counts, minutes, tokens. It holds no run name, and the script writes no path into it.

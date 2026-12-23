@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 0bbeb674e45d.
+Commit: d407e9a1b291.
 
 One name for each thing. The docs gate reads the "Old names" column: a living page that uses an old name fails.
 
@@ -10,7 +10,7 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 
 | Name | Means | Old names |
 |---|---|---|
-| owner | The person KISS works for. Only the owner passes a gate. (confirmed: skills/kiss-harness/SKILL.md:193) | |
+| owner | The person KISS works for. Only the owner passes a gate. (confirmed: skills/kiss-harness/SKILL.md:195) | |
 | controller | The main session of a harness run. It writes no product code. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
 | implementer | The one subagent that builds the tickets and gets each fix. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
 | reviewer | The one subagent that uses the running product and reports each issue. (confirmed: skills/kiss-harness/SKILL.md:9-11) | |
@@ -23,8 +23,8 @@ One name for each thing. The docs gate reads the "Old names" column: a living pa
 |---|---|---|
 | run | One pass of `kiss-harness`, from the questions to the merge. Its folder is `.kiss/runs/<date>-<name>/`. (confirmed: skills/kiss-harness/SKILL.md:55) | |
 | facts file | `.kiss/project.md`: how to run, test and check this one project. (confirmed: skills/kiss-harness/SKILL.md:41) | |
-| decision | A choice that is costly to undo, with a number `D<n>`. (confirmed: skills/kiss-harness/SKILL.md:187) | |
-| gate | A fixed point where the owner says go. It has a name and no number. (confirmed: skills/kiss-harness/SKILL.md:193) | |
+| decision | A choice that is costly to undo, with a number `D<n>`. (confirmed: skills/kiss-harness/SKILL.md:189) | |
+| gate | A fixed point where the owner says go. It has a name and no number. (confirmed: skills/kiss-harness/SKILL.md:195) | |
 | ticket | One piece of work with its acceptance lines, in `tickets.json`. (confirmed: skills/kiss-harness/SKILL.md:78) | |
 | risky ticket | A ticket with a review of its own before the final review. (confirmed: skills/kiss-harness/SKILL.md:124) | |
 | seam | The place where a test meets the code. Each acceptance line names one. (confirmed: skills/kiss-harness/references/spec-and-tickets.md:33, 48) | |
