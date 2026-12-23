@@ -15,6 +15,13 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-43 (2026-12-23): The feedback block holds the run's numbers
+
+- **Decided:** The feedback block of a kiss-harness run holds the metrics line as `metrics.py --record` prints it: counts, minutes, tokens. It holds no run name, and the script writes no path into it.
+- **Why:** A user's block told what went wrong, but not what the run cost. With the numbers, KISS can compare versions on real projects.
+- **Rejected:** The line of `metrics.md`: it starts with the run's name, which can name the project.
+- **Evidence:** the owner's request of 2026-12-23, not released yet.
+
 ## DEC-42 (2026-12-23): CodeGraph for unknown code, a direct read for known code
 
 - **Decided:** An agent asks CodeGraph how an area works, what calls a function and what a change breaks. When it knows the file or the exact text, it reads or searches directly. The check of every caller before a delete, a rename or a new signature stays. No brief holds a seed, also not the brief of kiss-mini. This replaces the order in DEC-4 and the seed in DEC-18.

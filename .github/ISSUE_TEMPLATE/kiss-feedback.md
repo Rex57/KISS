@@ -11,6 +11,7 @@ README, "Feedback mode"). Before you post, check that it holds no name, path, co
 ## KISS feedback
 
 Skill: <the skill's name>, KISS <version>
+Numbers: <the Metrics line of a harness run, or none>
 What went wrong or was unclear:
 - 
 Proposed changes:

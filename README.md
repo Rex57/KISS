@@ -387,7 +387,7 @@ continues a subagent is in [`references/agents.md`](skills/kiss-harness/referenc
 ## Feedback mode
 
 Off by default. When it is on, every KISS skill ends its run with one **KISS feedback** block: the skill and the
-KISS version, what went wrong or was unclear, and each proposed change as a KISS file, a line and the new text. The
+KISS version, the numbers of a harness run (time, tokens, fix rounds; no run name), what went wrong or was unclear, and each proposed change as a KISS file, a line and the new text. The
 block holds no name, path, code, data or secret of your project. The rule is [`rules/feedback.md`](rules/feedback.md).
 
 Turn it on with the environment variable `KISS_FEEDBACK=1`, in one of these places, never in the plugin's own files

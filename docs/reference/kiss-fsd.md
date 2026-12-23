@@ -165,6 +165,7 @@ The skill's last message ends with it, only when the feedback mode is on. (confi
 | Field | Type | Required | Rules | Example | Evidence |
 |---|---|---|---|---|---|
 | Skill | text | yes | the skill, or the outer skill "with" the inner one | `Skill: kiss-doctor, KISS 3.1.0` | (confirmed: rules/feedback.md:11, 24-27) |
+| Numbers | text | yes | the metrics line of a kiss-harness run, with no run name and no path; else "none"; REQ-69 | `Numbers: none` | (confirmed: rules/feedback.md:12) |
 | What went wrong or was unclear | list | yes | "nothing" when all went as the skill says; REQ-69 | one line each | (confirmed: rules/feedback.md:12-13) |
 | Proposed changes | list | yes | a KISS file, a line and the new text, or "none"; REQ-69 | `skills/kiss-doctor/SKILL.md, line 46: <text>` | (confirmed: rules/feedback.md:14-19) |
 

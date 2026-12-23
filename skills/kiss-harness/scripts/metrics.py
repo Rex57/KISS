@@ -428,7 +428,7 @@ def index(R):
         listed = ""
     exts = cgcallers.exts(listed.splitlines())
     if not exts:
-        return {"why": f"no CodeGraph index for {repo}"}
+        return {"why": "no CodeGraph index"}   # no path: the line goes into a feedback block, which can be public
     return {"repo": repo, "W": W, "exts": exts, "holds": lambda name: cgcallers.exists(root, name)}
 
 
@@ -862,7 +862,7 @@ def selftest():
         want = ("Tokens: output 4k (implementer 2k, reviewers 1k, controller 1k), input 13k (71% cache reads), "
                 "1-hour cache writes 2k; reviewer browser calls 0; CodeGraph share (v2) 0.67 (CodeGraph 4, of it seed scripts 1; symbol searches 1; "
                 "code reads 1; apart: literal searches 2, greps after a pipe 2, on docs or data 0, counts 0, blocked 1)")
-        assert tokens(R) == want.split("; CodeGraph share")[0] + "; CodeGraph share (v2) n/a (no CodeGraph index for /x)", tokens(R)
+        assert tokens(R) == want.split("; CodeGraph share")[0] + "; CodeGraph share (v2) n/a (no CodeGraph index)", tokens(R)
         got = tokens(R, index=FAKE)
         assert got == want, got
         assert tokens(R + "/", index=FAKE) == want, "a trailing slash names the same run"

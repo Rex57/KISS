@@ -33,6 +33,7 @@ def selftest():
     version = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json")))["version"]   # another manifest
     assert on.startswith("7. **KISS feedback**"), on[:80]
     assert "Skill: kiss-doctor, KISS %s" % version in on and "## KISS feedback" in on and "Proposed changes:" in on, on
+    assert "\n   Numbers: <the `Metrics:` line that `metrics.py --record` printed" in on and "never from\n   `metrics.md`" in on, on
     assert "This rule's home: rules/feedback.md" in on and "\n- **End your final message" in on and "\n1. " not in on, on
     assert "feedback mode is off by default" not in on and "<version>" not in on.replace("KISS <version>`", "") and "Keep the project out" in on, on
     assert on.count("When the message must end with an approval question, the block goes just before that question.") == 1, on
