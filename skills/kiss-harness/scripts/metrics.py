@@ -619,6 +619,13 @@ def measure(R, index=index):
     return f"{share(rows, index(R) if callable(index) else index)}; from {path} (the tokens are in metrics.md)"
 
 
+def lane(path):
+    """" 1" or " 2" when the agent's first message names it as one of two implementers, else ""."""
+    with open(path, errors="replace") as fh:
+        found = re.search(r"You are implementer ([12]) of 2\b", fh.readline())
+    return " " + found.group(1) if found else ""
+
+
 def context(R):
     subs = subagents(os.path.abspath(R))
     if not subs:
@@ -630,7 +637,7 @@ def context(R):
             u = m.get("usage") or {}
         n = u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0)
         agent = os.path.basename(f)[len("agent-"):-len(".jsonl")]
-        lines.append(f"{r.rstrip('s')} {agent}: context {n}" + (f"; near or past {BOUND // 1000}k: start a new one at this boundary"
+        lines.append(f"{r.rstrip('s')}{lane(f) if r == 'implementer' else ''} {agent}: context {n}" + (f"; near or past {BOUND // 1000}k: start a new one at this boundary"
                                                                     if n * 10 >= BOUND * 9 else ""))
     return "\n".join(lines)
 
@@ -705,6 +712,23 @@ def filled(R, line, now=time.time):
     return line
 
 
+def planned(R):
+    """What the plan of R/lanes.json promised and how long the build took (the clock at the last mark), or "" with no plan."""
+    try:
+        with open(os.path.join(R, "lanes.json")) as f:
+            p = json.load(f)
+        saved, one, n = p["one"] - p["span"], p["one"], len(p["lanes"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    try:
+        with open(os.path.join(R, "marks.json")) as f:
+            built = f"{round(max(m['s'] for m in json.load(f).values() if m['s'] is not None) / 60)} min"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        built = "unknown"
+    minutes = prompt.PER_TICKET_S // 60
+    return f"; plan: implementers {n}, {saved * minutes} of {one * minutes} min of building saved, the build took {built}"
+
+
 def record(R, line, now=time.time):
     """Print the full line, then put it in R's runs folder's metrics.md: a rerun replaces its line in place, a new
     run's line goes at the end, every other line stays. The book is replaced whole, so a failed write keeps it.
@@ -714,7 +738,7 @@ def record(R, line, now=time.time):
     if why:
         sys.exit(f"metrics.py --record refused: {why}")
     part, calls = measured(R)
-    full = re.sub(r"[\r\n]", " ", f"{filled(R, line, now)}; {part}")
+    full = re.sub(r"[\r\n]", " ", f"{filled(R, line, now)}; {part}{planned(R)}")
     print(full)
     if calls is not None:                     # no transcripts: an earlier calls.jsonl stays
         whole(os.path.join(R, "calls.jsonl"), "".join(json.dumps(c) + "\n" for c in calls))
@@ -902,6 +926,15 @@ def selftest():
             put(os.path.join(S, "subagents", "agent-a6.jsonl"), [user(f"You are the reviewer of {R}"), said("m9", 1, 2, 998, n - 1000)],
                 "kiss:kiss-reviewer", "c-4")
             assert context(R).splitlines()[-1] == f"reviewer a6: context {n}; near or past 350k: start a new one at this boundary", context(R)
+        # two implementers: each is named by its number, and the tokens count both
+        two, S9 = "/x/runs/r9", os.path.join(C, "projects", "-x", "s9")
+        put(S9 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py start {two} W=/w'), agent, agent])])
+        for n in (1, 2):
+            put(os.path.join(S9, "subagents", f"agent-b{n}.jsonl"), [
+                user(f"You are the implementer of x. R = {two}. You are implementer {n} of 2: your tickets are T-{n}."),
+                said(f"w{n}", 2000 * n, 1, 0, 9)], "kiss:kiss-implementer", f"k-{n}")
+        assert context(two).splitlines() == ["implementer 1 b1: context 10", "implementer 2 b2: context 10"], context(two)
+        assert "(implementer 6k," in tokens(two, index=FAKE), tokens(two, index=FAKE)
         global BOUND
         BOUND, keep = 3_000, BOUND                                          # the mark's number is the bound's
         assert context(R).splitlines()[1] == "reviewer a2: context 3100; near or past 3k: start a new one at this boundary", context(R)
@@ -1131,6 +1164,16 @@ def selftest():
             got = record(f_, "Metrics: subagents 9, fix rounds 1, rechecks 2, headless sessions 1", now=lambda: 1_000_000 + 7200)
         assert got.startswith("Metrics: subagents 3, fix rounds 1, rechecks 2, headless sessions 1, minutes 90 of 150 (owner wait 30 left out); "), got
         assert err.getvalue() == "metrics.py: typed subagents 9, recorded subagents 3 (from the transcripts)\n", err.getvalue()
+        # the record shows the time the plan promised to save and the time the build took (the clock at the last mark)
+        with open(os.path.join(f_, "lanes.json"), "w") as f:
+            json.dump({"lanes": [["T-1", "T-2"], ["T-3"]], "one": 3, "span": 2, "could": 2}, f)
+        for marked, took in (({"T-1": {"sha": "a", "s": 600}, "T-3": {"sha": "b", "s": 2040}}, "34 min"), ({}, "unknown")):
+            with open(os.path.join(f_, "marks.json"), "w") as f:
+                json.dump(marked, f)
+            with contextlib.redirect_stderr(io.StringIO()):
+                got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0", now=lambda: 1_000_000 + 7200)
+            assert got.endswith(f"; plan: implementers 2, 10 of 30 min of building saved, the build took {took}"), got
+        os.remove(os.path.join(f_, "lanes.json"))
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             got = record(f_, "Metrics: fix rounds 0, rechecks 0, headless sessions 0, minutes 5 of 6 (owner wait 7 left out)", now=lambda: 1_000_000 + 7200)

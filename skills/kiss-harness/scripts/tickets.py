@@ -7,13 +7,23 @@
                                          index does not hold
   python3 -I tickets.py freeze RUN       copy tickets.json to tickets.orig.json at the build start
   python3 -I tickets.py open RUN         the open tickets, one per line
-  python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]   the controller's message (at most 3 open
+  python3 -I tickets.py plan RUN [--one] one or two implementers ("lanes"), from depends_on and files: two only when the
+                                         second saves at least 20% of the build weight (--one: the owner wants one).
+                                         Writes RUN/lanes.json and prints the plan
+  python3 -I tickets.py merge RUN N      take the other implementer's finished commits into implementer N's worktree
+                                         (run.json's W, BR, W2, BR2), only while N is stopped. Exit 3 on a conflict, with the
+                                         text for implementer N; a conflict, a refusal and a stop in the middle leave the
+                                         worktree as it was (git 2.38 or later)
+  python3 -I tickets.py pass RUN ID [W]  set one ticket to passed, one writer at a time; W (needed with two lanes) is the
+                                         worktree whose HEAD holds the ticket's commit
+  python3 -I tickets.py continue RUN [ELAPSED=<s>] [BUDGET=<s>] [--review ID]... [--lane N]   the controller's message (at most 3 open
                                          tickets, in file order, up to the first risky one; 2 in a run of more than 8 tickets), or nothing when all pass; without ELAPSED= and
                                          BUDGET=, the clock of prompt.py from RUN/run.json (none without a start; its
                                          budget: run.json's BUDGET, else the computed one); with --review (a risky ticket under review alone), only the open
                                          tickets that do not depend on it, or nothing
-                                         when all of them do; plus the hold of the product checks when the facts
-                                         file's `Shared test resources:` line says "one at a time"
+                                         when all of them do; with --lane, only that lane's tickets
+                                         whose needs are built and, from the other lane, merged into its worktree (run.json's
+                                         W, W2)
   python3 -I tickets.py --selftest
 
 One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, optional, "files", "symbols",
@@ -21,13 +31,20 @@ One ticket: {"id", "title", "spec", "acceptance": [...], "passes": false} and, o
 (1 to 3, default 1: 10 minutes each in the computed budget; 2 for a 3D view, a drag gesture or a drawer).
 JSON, not Markdown: an agent edits only `passes`, and `check` refuses any other change.
 """
-import json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time
+
+try:
+    import fcntl
+except ImportError:          # Windows
+    fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cgcallers  # noqa: E402  (the one reader of the CodeGraph index)
+import heavy  # noqa: E402  (the facts file's heavy tests and the free memory)
 import prompt  # noqa: E402  (the run's clock and budget are prompt.py's own)
 
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+$")
+SAVES = 20   # percent of the build weight a second implementer must save (D5)
 BATCH = 3   # D2: the most open tickets one implementer turn builds, so the context check runs between batches
 LONG, LONG_BATCH = 8, 2   # D15: a run of more than 8 tickets builds at most 2 per turn
 OPTIONAL = {"files": list, "symbols": list, "depends_on": list, "risky": bool}
@@ -121,29 +138,257 @@ def waits_for(rows, tid):
     return out
 
 
-def one_at_a_time(run):
-    """True when the facts file of run/run.json has a `Shared test resources:` list item that says "one at a time"
-    (D17), the whole item: up to a blank line, the next item or a heading (D20)."""
+def needs(rows):
+    """Each ticket's id -> the ids it is built after: its depends_on, and for each file or folder it names the ticket
+    before it that names the same one, a folder that holds it or a file in it. Paths are compared as written."""
+    out, last = {r["id"]: set(r.get("depends_on") or []) for r in rows}, {}
+
+    def after(a, b, seen):
+        """a is built after b, directly or through others. seen: one set for one search, so each ticket is visited once."""
+        return any(n == b or n not in seen and not seen.add(n) and after(n, b, seen) for n in out.get(a, ()))
+
+    for r in rows:
+        files = {os.path.normpath(f) for f in r.get("files") or []}
+        for f in sorted(files):
+            for e, tid in last.items():
+                # a file link against a need the other way round would make both wait for ever
+                if ((f + os.sep).startswith(e + os.sep) or (e + os.sep).startswith(f + os.sep)) and not after(tid, r["id"], set()):
+                    out[r["id"]].add(tid)
+        last.update(dict.fromkeys(files, r["id"]))
+    return out
+
+
+def plan(rows, one=False):
+    """{"lanes": [[ids], ...], "one": build weight of one implementer, "span": of the plan}. A chain stays with its
+    implementer; a ticket with no need, a second branch of a fork and a join go where they end first."""
+    # shortcut: it places each ticket in file order, so it can miss a plan that saves 20% (6 of 400 random lists);
+    # search all orders when that costs an owner a real run
+    after, lane_of, ends, free, follows = needs(rows), {}, {}, [0, 0], set()
+    total = sum(r.get("weight", 1) for r in rows)
+    lanes, todo = [[], []], list(rows)
+    while todo:
+        # the next one in file order whose needs are placed; a cycle or a missing need: take the first as it is
+        r = next((r for r in todo if after[r["id"]] <= set(lane_of)), todo[0])
+        todo.remove(r)
+        tid = r["id"]
+        need = [n for n in after[tid] if n in lane_of]
+        ready = max((ends[n] for n in need), default=0)
+        end = [max(free[n], ready) + r.get("weight", 1) for n in (0, 1)]
+        home = lane_of[max(need, key=ends.get)] if need else 0
+        chain = need and {lane_of[n] for n in need} == {home} and not any((n, home) in follows for n in need)
+        lane = home if chain or end[home] <= end[1 - home] else 1 - home
+        lane_of[tid], ends[tid], free[lane] = lane, end[lane], end[lane]
+        follows.update((n, lane) for n in need)
+        lanes[lane].append(tid)
+    span = max(free)
+    if one or 100 * (total - span) < SAVES * total:
+        return {"lanes": [[r["id"] for r in rows]], "one": total, "span": total, "could": span}
+    return {"lanes": lanes, "one": total, "span": span, "could": span}
+
+
+def plan_text(rows, p, one=False):
+    minutes = prompt.PER_TICKET_S // 60
+    saved = 100 * (p["one"] - p["could"]) // p["one"]
+    if len(p["lanes"]) == 1:
+        head = ("plan: 1 implementer, as you asked" if one else
+                f"plan: 1 implementer (a second one saves {saved}% of the build, under {SAVES}%)")
+    else:
+        head = (f"plan: 2 implementers, about {(p['one'] - p['span']) * minutes} of {p['one'] * minutes} minutes of "
+                f"building saved ({saved}%)")
+    out = [head] + [f"implementer {n}: {', '.join(ids)}" for n, ids in enumerate(p["lanes"], 1)]
+    if len(p["lanes"]) > 1:
+        lane_of = {t: n for n, ids in enumerate(p["lanes"]) for t in ids}
+        out += [f"{t} starts after {n} is merged" for t, ns in needs(rows).items() for n in sorted(ns)
+                if lane_of[n] != lane_of[t]]
+    blind = [r["id"] for r in rows if not r.get("files")]
+    if blind:
+        out.append(f"no files (nobody can see a collision with these before the merge): {', '.join(blind)}")
+    return "\n".join(out)
+
+
+CI_FILES = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", ".circleci/config.yml",
+            "azure-pipelines.yml", "bitbucket-pipelines.yml", "Jenkinsfile")
+LONG_CHECK = 10   # minutes: a longer full check is worth a run on CI
+
+
+def offer(run):
+    """What the tickets gate says about a remote proof, or "": nothing once the facts file answers it."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(run))))       # <repo>/.kiss/runs/<run>
+    facts = (prompt.read_run(run) or {}).get("PROJECT") or os.path.join(repo, ".kiss", "project.md")
     try:
-        with open(os.path.join(run, "run.json")) as f, open(json.load(f)["PROJECT"]) as p:
-            lines = p.readlines()
-    except (OSError, KeyError, ValueError, TypeError):
-        return False
-    item = None
-    for l in lines:
-        if item is None:
-            item = l if re.match(r"\W*Shared test resources:", l) else None
-        elif not l.strip() or re.match(r"\s*(?:[-*+]\s|\d+[.)]\s|#)", l):
-            break
-        else:
-            item += " " + l
-    return "one at a time" in " ".join((item or "").lower().split())
+        with open(facts) as f:
+            text = f.read()
+    except (OSError, ValueError):
+        return f"remote proof: no offer, {facts} cannot be read"
+    if re.search(r"^\W*Remote proof:", text, re.M):
+        return ""
+    if not any(glob.glob(os.path.join(glob.escape(repo), p)) for p in CI_FILES):
+        return "remote proof: no offer, the repo has no CI workflow"
+    m = re.search(r"^\W*Full check time:\s*(\d+)", text, re.M)
+    if not m:
+        return "remote proof: no offer, the facts file gives no `Full check time:`"
+    minutes = int(m.group(1))
+    # the two heaviest tests side by side, the heaviest twice when it is the only one; the browser stays here anyway
+    needs_gb = sorted((gb for words, gb in heavy.entries(facts) if words != ["browser"]), reverse=True)
+    free = heavy.free_gb()
+    alone = needs_gb and (heavy.group_of(facts) is not None or free is None
+                          or free < needs_gb[0] + needs_gb[:2][-1] + heavy.SPARE_GB)
+    if minutes <= LONG_CHECK and not alone:
+        return ""
+    why = (f"the full check takes {minutes} minutes" if minutes > LONG_CHECK
+           else "a heavy test cannot run beside another one on this computer")
+    return (f"remote proof, ask the owner once: run the full check of a commit on CI? Here {why}.\n"
+            f"- Cost in machine minutes: parts x {minutes} x proofs (one part: {minutes} for each proof).\n"
+            "- Who sees the pushed commits: everyone who can read the remote repo; on a public repo that is anyone, and "
+            "nobody reviewed the work yet.\n"
+            "- What stays on this computer: the test of each ticket itself and the browser check of the reviewer.\n"
+            "Answer one of:\n"
+            "1. yes, always (recommended): writes `Remote proof:` with the command and `Remote pushes: standing yes for "
+            "<host>/<owner/name> <branch pattern>`. Always covers only that repo and that branch pattern: the main branch, "
+            "a tag and a release still ask.\n"
+            "2. yes, with a question at each run's tickets gate: writes `Remote proof:` with the command and "
+            "`Remote pushes: ask`.\n"
+            "3. no: `Remote proof: none (owner declined)`.")
 
 
-def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
+def replace(path, data):
+    """Write path whole: a temporary file, then a rename, so a stop in the middle keeps the old file."""
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def marks(run):
+    """RUN/marks.json, ticket id -> {"sha": the commit that holds it, "s": the run's clock at the mark}; {} with no file."""
+    try:
+        return load(run, "marks.json")
+    except FileNotFoundError:
+        return {}
+
+
+def lanes_of(run):
+    """The lanes of RUN/lanes.json, or None with no plan."""
+    try:
+        return load(run, "lanes.json")["lanes"]
+    except FileNotFoundError:
+        return None
+
+
+def mark(run, tid, w=None):
+    """Set one ticket to passed. Two implementers write the same list: the lock keeps one mark from losing the other."""
+    with open(os.path.join(run, "tickets.lock"), "a") as lock:
+        if fcntl:  # shortcut: no lock on Windows; use msvcrt.locking when two lanes are run there
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        rows = load(run)
+        row = next((r for r in rows if r["id"] == tid), None)
+        if row is None:
+            sys.exit(f"pass {tid!r}: not a ticket id")
+        if w:
+            p = subprocess.run(["git", "-C", w, "rev-parse", "HEAD"], capture_output=True, text=True)
+            if p.returncode:
+                sys.exit(f"pass {tid}: cannot read the HEAD of {w} ({p.stderr.strip()}); nothing changed")
+            r = prompt.read_run(run) or {}
+            at = {"sha": p.stdout.strip(), "s": prompt.elapsed(r) if "START" in r else None}
+            replace(os.path.join(run, "marks.json"), dict(marks(run), **{tid: at}))
+        elif len(lanes_of(run) or []) > 1:
+            sys.exit(f"pass {tid}: with two implementers, name your worktree: pass {run} {tid} <W>")
+        row["passes"] = True
+        replace(os.path.join(run, "tickets.json"), rows)
+    return f"{tid} passes"
+
+
+def merged(run, tid, w):
+    """True when the commit that holds tid is in w's HEAD; False also when that cannot be read, with a line on stderr."""
+    sha = marks(run).get(tid, {}).get("sha")
+    why = "it has no recorded commit" if not sha else "run.json names no worktree for this lane" if not w else ""
+    if not why:
+        p = subprocess.run(["git", "-C", w, "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True, text=True)
+        if p.returncode in (0, 1):
+            return p.returncode == 0
+        why = p.stderr.strip()
+    print(f"cannot tell whether {tid} is merged, so what needs it waits: {why}", file=sys.stderr)
+    return False
+
+
+def lane_of_run(run, n):
+    """(implementer n's ticket ids, there(id): whether the other one's ticket is merged into n's worktree)."""
+    lanes = lanes_of(run)
+    if lanes is None or n not in [str(i) for i in range(1, len(lanes) + 1)]:
+        sys.exit(f"--lane {n!r}: not a lane of {os.path.join(run, 'lanes.json')} (`tickets.py plan` writes it)")
+    w = (prompt.read_run(run) or {}).get("W" if n == "1" else "W2")
+    return lanes[int(n) - 1], lambda tid: merged(run, tid, w)
+
+
+def merge(run, n):
+    """Take the other implementer's branch into implementer n's worktree. The merge is made beside the worktree
+    (merge-tree, commit-tree) and reaches it by one fast-forward, so nothing is ever half merged. 0, or 3 on a conflict."""
+    r = prompt.read_run(run) or {}
+    if len(lanes_of(run) or []) != 2 or n not in ("1", "2"):
+        sys.exit(f"merge: implementer 1 or 2 of a plan with two, not {n!r}")
+    try:
+        w, br, other = (r["W"], r["BR"], r["BR2"]) if n == "1" else (r["W2"], r["BR2"], r["BR"])
+    except KeyError as e:
+        sys.exit(f"merge: run.json has no {e.args[0]}: give it to `prompt.py start`")
+
+    def git(*args, ok=(0,)):
+        p = subprocess.run(["git", "-C", w, *args], capture_output=True, text=True)
+        if p.returncode not in ok:
+            sys.exit(f"merge: `git {' '.join(args)}` failed in {w}, which is unchanged: {p.stderr.strip() or p.stdout.strip()}")
+        return p
+
+    head = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if head != br:
+        sys.exit(f"merge: {w} is on {head}, not on {br}; nothing changed")
+    dirty = [l for l in git("status", "--porcelain").stdout.splitlines() if l != "?? .codegraph/"]
+    if dirty:
+        sys.exit(f"merge: {w} is not clean, so nothing changed: {'; '.join(dirty[:5])}")
+    if git("merge-base", "--is-ancestor", other, "HEAD", ok=(0, 1)).returncode == 0:
+        print(f"nothing new in {other}")
+        return 0
+    # always a merge commit, also where a fast-forward would do: then `log --first-parent --no-merges` of a branch is
+    # that implementer's own commits, which is what its review reads
+    tree = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", other, ok=(0, 1))
+    if tree.returncode == 1:
+        files = ", ".join(tree.stdout.split("\n\n")[0].splitlines()[1:])
+        print(f"Merge conflict: the other implementer's branch {other} does not merge into your branch {br}: {files}. Your "
+              f"worktree is unchanged. First job of this turn: in {w} run `git merge {other}`, resolve these files so that "
+              "the work of both holds, commit the merge with the trailer lines, and run the tests of the files you "
+              "resolved. Then go on.")
+        return 3
+    new = git("commit-tree", tree.stdout.split()[0], "-p", "HEAD", "-p", other, "-m", f"Merge {other} into {br}").stdout.strip()
+    git("merge", "-q", "--ff-only", new)
+    print(f"merged {other} into {br}")
+    return 0
+
+
+def continue_text(rows, elapsed=None, budget=None, review=(), lane=None, there=lambda tid: False):
+    """The controller's next message. review: the risky tickets under review alone. lane: one implementer's ids;
+    there(id) says whether a ticket the other one built is merged into this one's worktree."""
+    reviews = [review] if isinstance(review, str) else list(review or ())
     left = open_tickets(rows)
-    wait = waits_for(rows, review) if review else set()
-    go = [r for r in left if r["id"] not in wait and r["id"] != review]
+    done = {r["id"] for r in rows if r["passes"]}
+    # with two lanes a shared file is a need as good as depends_on: the plan and the lane order count it
+    after = None if lane is None else needs(rows)
+    links = rows if lane is None else [dict(r, depends_on=sorted(after[r["id"]])) for r in rows]
+    wait = set().union(*(waits_for(links, r) for r in reviews)) if reviews else set()
+    mine = [r for r in left if lane is None or r["id"] in lane]
+    go = [r for r in mine if r["id"] not in wait and r["id"] not in reviews]
+    if lane is not None:
+        ready, have, todo = [], set(), list(go)
+        while True:   # in file order, but a ticket comes after one of this message that it needs
+            r = next((r for r in todo
+                      if all(n in have or n in done and (n in lane or there(n)) for n in after[r["id"]])), None)
+            if r is None:
+                break
+            todo.remove(r)
+            ready.append(r)
+            have.add(r["id"])
+        go = ready
     if not go:
         return ""
     go = go[:LONG_BATCH if len(rows) > LONG else BATCH]
@@ -154,14 +399,14 @@ def continue_text(rows, elapsed=None, budget=None, review=None, hold=False):
     clock = f" Elapsed {elapsed}s / {budget}s." if elapsed is not None and budget is not None else ""
     text = ("continue: open tickets " + ", ".join(f"{r['id']} ({r['title']})" for r in go)
             + f". {len(rows) - len(left)} of {len(rows)} pass.{clock}")
-    if not review:
+    waiting = [r["id"] for r in mine if r["id"] in wait]
+    own = [t for t in reviews if lane is None or t in lane]
+    if not waiting and not own:
         return text + " Build only these, then stop with your final message." + risky
-    waiting = [r["id"] for r in left if r["id"] in wait]
     return (text + " Build only these, then stop with your final message"
-            + (f"; do not start {', '.join(waiting)} until the review of {review} is done." if waiting else ".")
-            + f" {review} is under review alone: its fix round comes at your next stop."
-            + risky
-            + (' Hold your product checks until the controller sends "product free".' if hold else ""))
+            + (f"; do not start {', '.join(waiting)} until the review of {' and '.join(reviews)} is done." if waiting else ".")
+            + "".join(f" {t} is under review alone: its fix round comes at your next stop." for t in own)
+            + risky)
 
 
 def selftest():
@@ -226,38 +471,18 @@ def selftest():
         got = [w for w in warnings([dict(good[0], acceptance=["through x: y", line])]) if "full check" in w]
         assert len(got) == warns and (not got or got[0].startswith("WARN T-1: ")), (line, got)
     import tempfile
-    hold = ' Hold your product checks until the controller sends "product free".'
-    with tempfile.TemporaryDirectory() as run:                           # the hold reads the facts file of run.json
+    with tempfile.TemporaryDirectory() as run:                           # no hold: the queue of heavy.py keeps tests apart
         with open(os.path.join(run, "tickets.json"), "w") as f:
             json.dump(four, f)
         facts = os.path.join(run, "project.md")
+        with open(facts, "w") as f:
+            f.write("- Shared test resources: one Postgres; one at a time.\n")
         with open(os.path.join(run, "run.json"), "w") as f:
             json.dump({"PROJECT": facts}, f)
-        for body, held in (("- Shared test resources: one Postgres; One at a time.\n", True),
-                           ("- Shared test resources: one Postgres, 3 sessions at once\n", False),
-                           ("- Merge: ask\n- Note: one at a time is fine\n", False), (None, False),
-                           # D20: the whole list item, up to a blank line, the next item or a heading
-                           ("- Shared test resources: one Postgres, used\n  one at a time\n- Merge: ask\n", True),
-                           ("- Shared test resources: one Postgres, used\none at a time\n- Merge: ask\n", True),
-                           ("- Shared test resources: one Postgres, used one\n  at a\n  time.\n", True),
-                           ("- Shared test resources: one Postgres\n  - never one at a time\n", False),
-                           ("- Shared test resources: one Postgres\n  - 3 sessions\n  - the app: one at a time\n", False),
-                           ("- Tests:\n  - Shared test resources: one Postgres,\n    one at a time\n- Merge: ask\n", True),
-                           ("- Shared test resources: one Postgres\n\none at a time\n", False),
-                           ("- Shared test resources: one Postgres\n* one at a time\n", False),
-                           ("- Shared test resources: one Postgres\n1. one at a time\n", False),
-                           ("- Shared test resources: one Postgres\n## one at a time\n", False)):
-            if body is not None:
-                with open(facts, "w") as f:
-                    f.write(body)
-            elif os.path.exists(facts):
-                os.remove(facts)
-            for argv, want in ((["--review", "T-1"], continue_text(four, review="T-1") + (hold if held else "")),
-                               ([], continue_text(four))):              # the plain continue never holds
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    main(["tickets.py", "continue", run, *argv])
-                assert out.getvalue() == want + "\n", (body, argv, out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["tickets.py", "continue", run, "--review", "T-1"])
+        assert out.getvalue() == continue_text(four, review="T-1") + "\n" and "hold" not in out.getvalue().lower(), out.getvalue()
         with open(os.path.join(run, "run.json"), "w") as f:              # D4: the clock of prompt.py, from run.json
             json.dump({"START": 1000, "WAITS": [120, 30]}, f)
         # 2000 - 1000 - 150 = 850 s; budget 4 tickets x 600 s + 7200 s = 9600 s (no facts file, no full check time)
@@ -289,9 +514,6 @@ def selftest():
         assert " Elapsed 1000s / 10200s." in out.getvalue(), out.getvalue()      # (2 + 1 + 1 + 1) x 600 s + 7200 s
         with open(os.path.join(run, "tickets.json"), "w") as f:
             json.dump(four, f)
-        with open(os.path.join(run, "run.json"), "w") as f:              # the template's own words give no hold
-            json.dump({"PROJECT": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", "project.md")}, f)
-        assert not one_at_a_time(run), "the template's Shared test resources item says one at a time"
         for body in ('{"START": 1000, "WAI', "[1]", ""):                  # run 17 D1: a damaged run.json stops continue
             with open(os.path.join(run, "run.json"), "w") as f:
                 f.write(body)
@@ -302,8 +524,6 @@ def selftest():
                 except SystemExit as x:
                     assert str(x.code).startswith(os.path.join(run, "run.json") + " is damaged") and "\n" not in x.code, x.code
             assert open(os.path.join(run, "run.json")).read() == body
-        os.remove(os.path.join(run, "run.json"))                         # no run.json: no hold and no failure
-        assert one_at_a_time(run) is False
     here = os.path.dirname(os.path.abspath(__file__))
     tsx = '".ts' + 'x"'                                                  # written so this search does not find itself
     found = [n for n in sorted(os.listdir(here)) if n.endswith(".py") and tsx in open(os.path.join(here, n)).read()]
@@ -373,13 +593,294 @@ def selftest():
             raise AssertionError(f"must stop: {argv}")
         except SystemExit as x:
             assert x.code == __doc__, (argv, x.code)
+    def row(tid, *deps, files=None, weight=1):
+        return dict({"id": tid, "title": tid.lower(), "spec": "s", "acceptance": ["a"], "passes": False, "weight": weight},
+                    **({"depends_on": list(deps)} if deps else {}), files=files if files is not None else [tid])
+
+    example = [row("T-1"), row("T-2", "T-1"), row("T-3"), row("T-4", "T-2"), row("T-5")]     # the owner's example
+    assert plan(example)["lanes"] == [["T-1", "T-2", "T-4"], ["T-3", "T-5"]], plan(example)
+    assert plan(example, one=True)["lanes"] == [[r["id"] for r in example]]
+    assert plan_text(example, plan(example)).splitlines() == [
+        "plan: 2 implementers, about 20 of 50 minutes of building saved (40%)",
+        "implementer 1: T-1, T-2, T-4", "implementer 2: T-3, T-5"], plan_text(example, plan(example))
+    assert plan_text(example, plan(example, True), True).splitlines()[0] == "plan: 1 implementer, as you asked"
+    fork = [row("T-1"), row("T-2", "T-1"), row("T-3", "T-1"), row("T-4", "T-3"), row("T-5", "T-2")]
+    assert plan(fork)["lanes"] == [["T-1", "T-2", "T-5"], ["T-3", "T-4"]], plan(fork)
+    assert "T-3 starts after T-1 is merged" in plan_text(fork, plan(fork))
+    same = [row("T-1", files=["a.py"]), row("T-2", files=["b.py"]), row("T-3", files=["./a.py", "c.py"]), row("T-4", files=["c.py"])]
+    p = plan(same)
+    lane_of = {t: n for n, ids in enumerate(p["lanes"]) for t in ids}
+    assert needs(same)["T-3"] == {"T-1"} and needs(same)["T-4"] == {"T-3"} and lane_of["T-1"] == lane_of["T-3"] == lane_of["T-4"], p
+    for first, second, want in (("skills/a/", "skills/a/x.py", {"T-1"}), ("skills/a/x.py", "skills/a", {"T-1"}),
+                                ("skills", "skills/a/x.py", {"T-1"}), ("skills/a/b", "skills/a", {"T-1"}),
+                                ("skills/a", "skills/ab.py", set()), ("skills/ab.py", "skills/a", set())):
+        got = needs([row("T-1", files=[first]), row("T-2", files=[second])])["T-2"]
+        assert got == want, (first, second, got)
+    for chain, lanes, saved in ((81, 1, 19), (80, 2, 20)):              # 19% of 100 gives one implementer, 20% two
+        rows = [row(f"T-{n}", *([f"T-{n - 1}"] if n else []), weight=3) for n in range(chain // 3)]
+        if chain % 3:
+            rows.append(row("T-90", rows[-1]["id"], weight=chain % 3))
+        rows += [row(f"U-{n}") for n in range(100 - chain)]
+        p = plan(rows)
+        assert len(p["lanes"]) == lanes and p["one"] == 100 and p["could"] == chain, (chain, p)
+        assert f"{saved}%" in plan_text(rows, p).splitlines()[0], plan_text(rows, p)
+    blind = example[:4] + [dict(row("T-5"), files=[])]
+    assert plan_text(blind, plan(blind)).splitlines()[-1] == "no files (nobody can see a collision with these before the merge): T-5"
+    # one lane's next message: its own tickets only, a need of the other lane built and merged, none behind a review
+    shared = [row("T-1"), row("T-2", "T-1"), row("T-3", "T-1"), row("T-4", "T-3"), row("T-5")]
+    mine = ["T-3", "T-4", "T-5"]
+    assert continue_text(shared, lane=mine).startswith("continue: open tickets T-5 (t-5). 0 of 5"), "T-1 is not built"
+    built = [dict(shared[0], passes=True, risky=True)] + shared[1:]
+    assert continue_text(built, lane=mine).startswith("continue: open tickets T-5 (t-5). 1 of 5"), "built, not merged"
+    text = continue_text(built, lane=mine, there=lambda t: t == "T-1")
+    assert text.startswith("continue: open tickets T-3 (t-3), T-4 (t-4), T-5 (t-5).") and "T-2" not in text, text
+    text = continue_text(built, review=["T-1"], lane=mine, there=lambda t: True)
+    assert text == ("continue: open tickets T-5 (t-5). 1 of 5 pass. Build only these, then stop with your final message; "
+                    "do not start T-3, T-4 until the review of T-1 is done."), text
+    assert continue_text(built, lane=["T-3", "T-4"]) == "", "all of the lane waits: no message"
+    with tempfile.TemporaryDirectory() as tmp:
+        run, w1, w2 = (os.path.join(tmp, n) for n in ("run", "w one", "w two"))
+        os.makedirs(run)
+
+        def git(cwd, *args):
+            return subprocess.run(["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                  check=True, capture_output=True, text=True).stdout
+
+        def say(*argv):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                main(["tickets.py", *argv])
+            return out.getvalue(), err.getvalue()
+
+        def put(rows):
+            with open(os.path.join(run, "tickets.json"), "w") as f:
+                json.dump(rows, f)
+
+        put(shared)
+        os.makedirs(w1)
+        git(w1, "init", "-q", "-b", "one")
+        git(w1, "commit", "-q", "--allow-empty", "-m", "base")
+        git(w1, "worktree", "add", "-q", "-b", "two", w2)
+        with open(os.path.join(run, "run.json"), "w") as f:
+            json.dump({"W": w1, "W2": w2}, f)
+        assert say("plan", run)[0].splitlines()[:3] == [
+            "plan: 2 implementers, about 20 of 50 minutes of building saved (40%)", "implementer 1: T-1, T-2, T-5",
+            "implementer 2: T-3, T-4"], say("plan", run)
+        for bad, why in ((["pass", run, "T-1"], "name your worktree"), (["pass", run, "T-9", w1], "not a ticket id"),
+                         (["pass", run, "T-1", tmp], "cannot read the HEAD"), (["continue", run, "--lane", "3"], "not a lane")):
+            try:
+                say(*bad)
+                raise AssertionError(f"must stop: {bad}")
+            except SystemExit as x:
+                assert why in str(x.code), (bad, x.code)
+        assert load(run) == shared, "a refused mark changes nothing"
+        git(w1, "commit", "-q", "--allow-empty", "-m", "T-1")
+        say("pass", run, "T-1", w1)
+        assert load(run)[0]["passes"] and marks(run)["T-1"]["sha"] == git(w1, "rev-parse", "HEAD").strip()
+        assert say("continue", run, "--lane", "2")[0] == "\n", "not merged yet: nothing to build"
+        git(w2, "merge", "-q", "one")
+        assert say("continue", run, "--lane", "2")[0].startswith("continue: open tickets T-3 (t-3), T-4 (t-4).")
+        assert say("continue", run, "--lane", "1")[0].startswith("continue: open tickets T-2 (t-2), T-5 (t-5).")
+        for argv in (["continue", run], ["continue", run, "--review", "T-3"]):   # two lanes: whose message?
+            try:
+                say(*argv)
+                raise AssertionError(f"must stop: {argv}")
+            except SystemExit as x:
+                assert x.code == f"continue: with two implementers, name one: continue {run} --lane 1 or 2", x.code
+        os.remove(os.path.join(run, "marks.json"))                      # unknown is not merged, and says so
+        out, err = say("continue", run, "--lane", "2")
+        assert "T-3" not in out and "cannot tell whether T-1 is merged" in err, (out, err)
+        # 20 marks from two processes at once, and a stop in the middle of one
+        os.remove(os.path.join(run, "lanes.json"))
+        many = [row(f"T-{n}") for n in range(20)]
+        put(many)
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import tickets\n"
+                "for n in range(int(sys.argv[3]), 20, 2): tickets.mark(sys.argv[2], f'T-{n}')")
+        here = os.path.dirname(os.path.abspath(__file__))
+        both = [subprocess.Popen([sys.executable, "-I", "-c", code, here, run, str(n)]) for n in (0, 1)]
+        assert [p.wait(60) for p in both] == [0, 0]
+        assert [r["passes"] for r in load(run)] == [True] * 20, load(run)
+        put(many)
+        kept = json.dump
+        def cut(data, f, **kw):
+            f.write("[{")
+            raise KeyboardInterrupt
+        json.dump = cut
+        try:
+            mark(run, "T-1")
+            raise AssertionError("must stop")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            json.dump = kept
+        assert load(run) == many and not os.path.exists(os.path.join(run, "tickets.json.tmp"))
+    # the offer of a remote proof: only with no answer in the facts file, a CI workflow and a known full check time
+    kept = {k: os.environ.pop(k, None) for k in ("KISS_HEAVY_FREE_GB",)}
+    with tempfile.TemporaryDirectory() as repo:
+        run = os.path.join(repo, ".kiss", "runs", "r [1]")
+        os.makedirs(run)
+        facts = os.path.join(repo, ".kiss", "project.md")
+
+        def said(body, free="24"):
+            with open(facts, "w") as f:
+                f.write(body)
+            os.environ["KISS_HEAVY_FREE_GB"] = free
+            return offer(run)
+
+        ten, eleven = "- Full check time: 10 minutes\n", "- Full check time: 11 minutes\n"
+        two = "- Heavy tests: `make e2e` 3 GB, `make ui` 2 GB, `browser` 9 GB\n"
+        assert said(eleven) == "remote proof: no offer, the repo has no CI workflow"
+        os.makedirs(os.path.join(repo, ".github", "workflows"))
+        open(os.path.join(repo, ".github", "workflows", "ci.yml"), "w").close()
+        assert said("- Merge: ask\n") == "remote proof: no offer, the facts file gives no `Full check time:`"
+        assert said(ten) == "" and said(ten + two, "7") == "", "10 minutes and room for both"
+        for body, free, why in ((eleven, "24", "the full check takes 11 minutes"),
+                                (ten + two, "6.9", "cannot run beside another one"),
+                                (ten + "- Heavy tests: `make e2e` 3 GB\n", "7.9", "cannot run beside another one"),
+                                (ten + two + "- Shared test resources: one at a time\n", "24", "cannot run beside")):
+            got = said(body, free)
+            assert why in got and got.startswith("remote proof, ask the owner once"), (body, free, got)
+            answers = [got.index(a) for a in (
+                "yes, always (recommended)", "`Remote pushes: standing yes for <host>/<owner/name> <branch pattern>`",
+                "the main branch, a tag and a release still ask", "yes, with a question at each run's tickets gate",
+                "`Remote pushes: ask`", "no: `Remote proof: none (owner declined)`")]
+            assert answers == sorted(answers) and "only that repo and that branch pattern" in got, got
+            for named in ("machine minutes", "everyone who can read the remote repo", "the test of each ticket itself",
+                          "the browser check of the reviewer"):
+                assert named in got, (named, got)
+        for line in ("- Remote proof: none (owner declined)\n", "- Remote proof: `scripts/ci.sh`\n"):
+            assert said(eleven + line) == "", line
+        os.remove(facts)
+        assert offer(run).endswith("cannot be read")
+        said(eleven)
+        with open(os.path.join(run, "tickets.json"), "w") as f:
+            json.dump(example, f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["tickets.py", "plan", run])
+        assert out.getvalue().startswith("plan: 2 implementers") and "\nremote proof, ask the owner once" in out.getvalue()
+    os.environ.pop("KISS_HEAVY_FREE_GB")
+    os.environ.update({k: v for k, v in kept.items() if v is not None})
+    # a dry run of two lanes in a scratch repo, with no model
+    import callcheck
+    with tempfile.TemporaryDirectory() as tmp:
+        run, w1, w2 = (os.path.join(tmp, n) for n in ("run", "w one", "w two"))
+        os.makedirs(run)
+
+        def git(cwd, *args):
+            return subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True).stdout
+
+        def commit(w, name, body, message):
+            with open(os.path.join(w, name), "w") as f:
+                f.write(body)
+            git(w, "add", name)
+            git(w, "commit", "-q", "-m", message)
+
+        def merge_into(n):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                try:
+                    main(["tickets.py", "merge", run, n])
+                except SystemExit as x:
+                    return x.code, out.getvalue()
+
+        def state(w):
+            return git(w, "rev-parse", "HEAD"), git(w, "status", "--porcelain"), os.path.exists(
+                os.path.join(git(w, "rev-parse", "--absolute-git-dir").strip(), "MERGE_HEAD"))
+
+        os.makedirs(w1)
+        git(w1, "init", "-q", "-b", "one")
+        git(w1, "config", "user.name", "t")
+        git(w1, "config", "user.email", "t@example.com")
+        commit(w1, "a.py", "def area(x):\n    return x\n", "base")
+        base = git(w1, "rev-parse", "HEAD").strip()
+        git(w1, "worktree", "add", "-q", "-b", "two", w2)
+        for name, data in (("run.json", {"W": w1, "BR": "one", "W2": w2, "BR2": "two", "START": 0}),
+                           ("lanes.json", {"lanes": [["T-1"], ["T-2"]]}), ("tickets.json", [row("T-1"), row("T-2")])):
+            with open(os.path.join(run, name), "w") as f:
+                json.dump(data, f)
+        commit(w1, "a.py", "def size(x):\n    return x\n", "lane one renames")
+        commit(w2, "b.py", "from a import area\nprint(area(1))\n", "lane two calls")
+        with open(os.path.join(w2, "b.py"), "a") as f:                # not stopped or not clean: refused
+            f.write("\n")
+        before = state(w2)
+        code, out = merge_into("2")
+        assert "is not clean" in code and state(w2) == before, code
+        git(w2, "checkout", "-q", "b.py")
+        git(w2, "checkout", "-q", "--detach")                        # not on its branch: refused
+        before = state(w2)
+        code, out = merge_into("2")
+        assert "is on HEAD, not on two" in str(code) and state(w2) == before, (code, out)
+        git(w2, "checkout", "-q", "two")
+        real = subprocess.run                                        # a stop in the middle: nothing half merged
+        def stopped(cmd, **kw):
+            if "commit-tree" in cmd:
+                raise KeyboardInterrupt
+            return real(cmd, **kw)
+        before = state(w2)
+        subprocess.run = stopped
+        try:
+            merge_into("2")
+            raise AssertionError("must stop")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            subprocess.run = real
+        assert state(w2) == before, state(w2)
+        assert merge_into("2") == (0, "merged one into two\n")      # lane two stops: it takes lane one's commits
+        assert merge_into("1") == (0, "merged two into one\n")      # the end: the run's branch holds all
+        assert merge_into("1") == (0, "nothing new in two\n")
+        log = git(w1, "log", "--format=%s").splitlines()
+        assert [log.count(s) for s in ("base", "lane one renames", "lane two calls")] == [1, 1, 1], log
+        assert git(w1, "status", "--porcelain") == git(w2, "status", "--porcelain") == ""
+        listed = callcheck.check(w1, base + "..HEAD", lambda w, t: ("", "", ["codegraph: no definition named area"] * len(t), []))
+        assert "b.py" in listed and "area" in listed, listed         # renamed in one lane, called in the other
+        commit(w1, "c.txt", "one\n", "one writes c")
+        commit(w2, "c.txt", "two\n", "two writes c")
+        before = state(w2)
+        code, out = merge_into("2")
+        assert code == 3 and state(w2) == before and before[2] is False, (code, state(w2))
+        assert out.startswith("Merge conflict: the other implementer's branch one does not merge into your branch two: c.txt. ") \
+            and f"in {w2} run `git merge one`" in out, out
+    # two tickets that name one file, the earlier one depending on the later: no file link against that, so no wait for ever
+    ring = [row("T-1", "T-2", files=["a.py"]), row("T-2", files=["a.py"]),
+            *(dict(row(f"T-{n}", *(["T-3"] if n > 3 else [])), passes=True) for n in (3, 4, 5, 6))]
+    assert needs(ring)["T-1"] == {"T-2"} and needs(ring)["T-2"] == set(), needs(ring)
+    said = continue_text(ring, lane=["T-1", "T-2"], there=lambda t: True)
+    assert said.startswith("continue: open tickets T-2 (t-2), T-1 (t-1). "), said
+    around = [row("T-1", "T-3", files=["a.py"]), row("T-2", files=["a.py", "b.py"]), row("T-3", files=["b.py"])]
+    assert needs(around) == {"T-1": {"T-3"}, "T-2": {"T-1"}, "T-3": set()}, "no ring through a second file either"
+    # with a lane, a ticket that only shares a file with a risky one waits for its review too
+    risk = [dict(row("T-3", files=["c.py"]), passes=True, risky=True), row("T-5", files=["c.py"]), row("T-6", "T-5"), row("T-7")]
+    said = continue_text(risk, review=["T-3"], lane=["T-5", "T-6", "T-7"], there=lambda t: True)
+    assert said.startswith("continue: open tickets T-7 (t-7). ") and "do not start T-5, T-6 until" in said, said
+    near = [row(f"T-{n}", *([f"T-{n - 1}"] if n else []), weight=3) for n in range(13)]                # a chain of 39,
+    near += [row("T-20", "T-12", weight=2)] + [row(f"U-{n}") for n in range(10)]                        # then 2; 10 free
+    line = plan_text(near, plan(near)).splitlines()[0]
+    assert line == "plan: 1 implementer (a second one saves 19% of the build, under 20%)", line     # 10 of 51 is 19.6%
+    # 40 tickets that all name one file and each need all before them: a search for a circle visits each ticket once
+    full = [row(f"T-{n}", *(f"T-{m}" for m in range(n)), files=["a.py"]) for n in range(40)]
+    calls = {"needs": 0, "after": 0}
+
+    def count(frame, event, _):
+        name = frame.f_code.co_name
+        if event == "call" and name in calls:
+            calls[name] += 1
+            assert calls["after"] <= 40 * 40, "the search walks every path"
+
+    sys.setprofile(count)
+    try:
+        said = continue_text(full, lane=[r["id"] for r in full])
+    finally:
+        sys.setprofile(None)
+    assert calls["needs"] == 1 and said.startswith("continue: open tickets T-0 (t-0), "), (calls, said)
     print("tickets selftest ok")
 
 
 def main(argv, lookup=cgcallers.call, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "continue"):
+    if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "plan", "pass", "merge", "continue"):
         sys.exit(__doc__)
     cmd, run = argv[1], argv[2]
     rows = load(run)
@@ -398,16 +899,41 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         print(f"frozen: {len(rows)} tickets")
     elif cmd == "open":
         print("\n".join(f"{r['id']}\t{r['title']}" for r in open_tickets(rows)))
-    elif cmd == "continue":
-        review = None
-        if any(a.startswith("--review=") for a in argv):
+    elif cmd == "plan":
+        if argv[3:] not in ([], ["--one"]):
             sys.exit(__doc__)
-        if "--review" in argv:
-            i = argv.index("--review")
-            review, argv = "".join(argv[i + 1:i + 2]), argv[:i] + argv[i + 2:]
-            if review not in {r["id"] for r in rows}:
-                sys.exit(f"--review {review!r}: not a ticket id")
+        assert not problems(rows), "fix `check` first"
+        one = argv[3:] == ["--one"]
+        p = plan(rows, one)
+        replace(os.path.join(run, "lanes.json"), p)
+        print("\n".join(x for x in (plan_text(rows, p, one), offer(run)) if x))
+    elif cmd == "pass":
+        if len(argv) not in (4, 5):
+            sys.exit(__doc__)
+        print(mark(run, *argv[3:]))
+    elif cmd == "merge":
+        if len(argv) != 4:
+            sys.exit(__doc__)
+        sys.exit(merge(run, argv[3]))
+    elif cmd == "continue":
+        flags, rest, args = {"--review": [], "--lane": []}, argv[:3], iter(argv[3:])
+        for a in args:
+            if a.startswith(("--review=", "--lane=")):
+                sys.exit(__doc__)
+            if a in flags:
+                flags[a].append(next(args, ""))
+            else:
+                rest.append(a)
+        review, argv = flags["--review"], rest
+        for t in review:
+            if t not in {r["id"] for r in rows}:
+                sys.exit(f"--review {t!r}: not a ticket id")
         r = prompt.read_run(run) or {}
+        lane, there = None, lambda tid: False
+        if flags["--lane"]:
+            lane, there = lane_of_run(run, flags["--lane"][0])
+        elif len(lanes_of(run) or []) > 1:
+            sys.exit(f"continue: with two implementers, name one: continue {run} --lane 1 or 2")
         # D14: ELAPSED= and BUDGET= read as prompt.py reads its values; a bare number or another word is refused
         words = argv[3:]
         if any("=" not in a for a in words):
@@ -418,7 +944,7 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         # typed values win; else the clock of prompt.py (D4), none without a start time; its budget reads run.json first
         e = int(typed["ELAPSED"]) if "ELAPSED" in typed else prompt.elapsed(r, now) if "START" in r else None
         b = int(typed["BUDGET"]) if "BUDGET" in typed else prompt.budget(run) if e is not None else None
-        print(continue_text(rows, e, b, review, hold=bool(review) and one_at_a_time(run)))
+        print(continue_text(rows, e, b, review, lane, there))
     else:
         sys.exit(__doc__)
 

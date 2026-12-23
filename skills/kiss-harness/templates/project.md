@@ -20,6 +20,11 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
   the run's tests add a time value).
 - Shared test resources: what the tests and the full check start (a database, a server, the app), its memory or
   connection limit, and how many agents or sessions may use it at once.
+- Heavy tests: each command that needs much memory, with the GB it needs at its peak, as `\`<command>\` <n> GB`; a check
+  through the browser tool is `\`browser\` <n> GB`; or `none`. The implementer and the reviewer run them through one queue
+  for the whole computer (the harness's `scripts/heavy.py`). A command is a program and its arguments, started with no
+  shell; a variable goes in as `env CI=1 npm test`. With no line, only the checks of a resource that is "one at a
+  time" wait in the queue.
 - Review copy: `worktree` (each review, recheck and mutant runs in a detached git worktree in the scratch folder, which
   git removes after) or `clone (<why>)` (a project whose tests change git state in their own tree: they commit, switch
   a branch or set the config). With no line: `worktree`.
@@ -36,8 +41,8 @@ project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md) already says.
 - Docs gate: `python3 -I tools/check_docs.py .` (a kiss-housekeeping First run installs it; the close runs its
   Upkeep), or `none (owner declined)`. With no line, the close asks once.
 
-The words "one at a time" in the `Shared test resources:` line hold the implementer's product checks while a solo
-reviewer uses the resource.
+The words "one at a time" in the `Shared test resources:` line mean that the project's heavy tests never run beside
+each other; with no `Heavy tests:` line, each check that starts or uses the resource goes through the same queue.
 
 ## Start the product for a reviewer
 

@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2cc4aecd07c6.
+Commit: 8d8638fbdc5d.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -35,13 +35,13 @@ It does not run the leak scan or the type check, and it never starts itself: `py
 
 ## One script
 
-Each script has a `--selftest`. It plants its faults in a scratch folder, checks that the code catches each one, and prints `<name> selftest ok` (inferred: the last line of each of the 16 selftests at this commit). The exit code is 0 on a pass.
+Each script has a `--selftest`. It plants its faults in a scratch folder, checks that the code catches each one, and prints `<name> selftest ok` (inferred: the last line of each of the 17 selftests at this commit). The exit code is 0 on a pass.
 
 ```
 python3 -I skills/kiss-harness/scripts/tickets.py --selftest
 ```
 
-The 16 scripts that take `--selftest`:
+The 17 scripts that take `--selftest`:
 
 | Script | Mark |
 |---|---|
@@ -52,17 +52,18 @@ The 16 scripts that take `--selftest`:
 | `skills/kiss-dream/scripts/guard.py` | (confirmed: skills/kiss-dream/scripts/guard.py:313) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:703) |
 | `skills/kiss-harness/scripts/cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:394) |
-| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1335) |
-| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:355) |
+| `skills/kiss-harness/scripts/heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:564) |
+| `skills/kiss-harness/scripts/metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:1378) |
+| `skills/kiss-harness/scripts/prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:469) |
 | `skills/kiss-harness/scripts/proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:252) |
-| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:380) |
+| `skills/kiss-harness/scripts/tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:881) |
 | `skills/kiss-housekeeping/scripts/check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:365) |
 | `skills/kiss-housekeeping/scripts/inventory.py` | (confirmed: skills/kiss-housekeeping/scripts/inventory.py:115) |
 | `skills/kiss-housekeeping/scripts/move_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/move_docs.py:217) |
 | `rules/feedback.py` | (confirmed: rules/feedback.py:55) |
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:255) |
 
-The one command also runs the selftests of `bench/bench.py`, `tools/check_docs.py` and `tools/leak_scan.py`: 19 selftests, and with the mod tests, the plugin check and the docs gate 22 tests (inferred: one run on 2026-12-23, 22 seconds). It finds them by the globs of its `SCRIPTS` line (confirmed: tools/run_tests.py:12), so a new script with a `--selftest` in one of these folders needs no other change. `proof.py --selftest` runs its parts at the same time, and `--selftest <part>` runs one of them (confirmed: skills/kiss-harness/scripts/proof.py:252-253, 332-343).
+The one command also runs the selftests of `bench/bench.py`, `tools/check_docs.py` and `tools/leak_scan.py`: 20 selftests, and with the mod tests, the plugin check and the docs gate 23 tests (inferred: one run on 2026-12-23, 23 seconds). It finds them by the globs of its `SCRIPTS` line (confirmed: tools/run_tests.py:12), so a new script with a `--selftest` in one of these folders needs no other change. `proof.py --selftest` runs its parts at the same time, and `--selftest <part>` runs one of them (confirmed: skills/kiss-harness/scripts/proof.py:252-253, 332-343).
 
 ## The mod tests
 

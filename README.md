@@ -9,8 +9,10 @@ All the docs: [the map](docs/README.md).
 A plugin for **Claude Code, Codex, Gemini CLI and Antigravity** that builds a feature with as few agents as the
 work needs:
 
-- **one implementer** subagent builds the tickets one at a time;
-- **one reviewer** subagent uses the running product (its UI, API or CLI) and reports every issue it finds;
+- **one implementer** subagent builds the tickets one at a time, or **two** work at the same time when the tickets do not
+  depend on each other;
+- **one reviewer** subagent uses the running product (its UI, API or CLI) and reports every issue it finds. With two
+  implementers, each one's work has its own reviewer, and then your strongest model checks the whole;
 - the controller (your main session) sends each fix back to the **same** implementer.
 
 The input is a short product spec and `tickets.json`. Each ticket has acceptance tests and starts as
@@ -46,7 +48,7 @@ What KISS adds:
 - **Few agents.** One implementer and one reviewer, not one agent per ticket: fewer tokens, and each fix goes back
   to the agent that has the context. An agent near its context limit hands over to a fresh one, and a risky ticket gets a
   review of its own. A run with a risky ticket ends with two reviewers, on two models.
-  An agent with one model uses one reviewer.
+  An agent with one model uses one reviewer. A second implementer starts only when it saves 20% or more of the build.
 - **Proof in the running product.** The reviewer uses the product (its UI, API or CLI), not only the diff, and
   each ticket has acceptance tests that name their seam.
 - **No missed caller.** CodeGraph's `callers` misses some calls: the measured blind spots are in the
@@ -85,7 +87,7 @@ What changed, and what each change gave:
 - **The model follows the risk.** A run with no risky ticket is built by the next model below your strongest one, at medium
   effort. That brings most of the lower cost. A risky ticket still gets your strongest model, and its run ends with two
   reviewers on two models.
-- **A slim prompt.** The implementer's prompt is 40% of its old length: it names the goal and the limits, not each
+- **A slim prompt.** The implementer's prompt is less than half of its old length: it names the goal and the limits, not each
   step. That brings most of the time: with the same Sonnet model, a ticket went from 11.3 to 3.6 minutes. Opus gained
   little time.
 - **Shorter skills and faster scripts.** The two tables below.
@@ -95,8 +97,17 @@ What changed, and what each change gave:
   2. **Many reads of the run's files.** Each fact of a run stands in one file only, so there is no second copy to read or
      to go wrong.
   3. **The same lines read again.** This one stays: a second read protects against a wrong edit, and it costs little.
+- **Two implementers, when the tickets allow it.** A script reads which ticket needs which, and which files they share. It
+  plans a second implementer only when that saves 20% or more of the build. Tickets that need each other stay with one
+  implementer. You see the plan before the build starts, and you can always choose one.
+- **One queue for heavy tests.** All runs on your computer share it. A second heavy test starts only when the free memory
+  and the processor have room for it; else it waits, and the agents go on with other work.
+- **Tests on your CI, asked once.** When your full test is slow and your repo has a CI workflow, KISS asks once per project
+  whether it may use it. It asks before the build, never in the middle.
 
-**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. The benchmark
+**What the numbers do not say.** They cover the build of single tickets in this repo, not a whole run. Two implementers and
+the queue are not timed in a real run yet. A replay of the records of 54 past runs says that 25 of them would get a second
+implementer, and that build and review together would then take 27% to 42% less time, for about 6% more cost. The benchmark
 measured the model and the implementer's prompt. The other shorter texts and the three habits were checked for lost rules,
 not timed. The better edge cases come from the newer models: KISS 3 with Opus 5.6 passed 86% too. Six of the nine KISS 3
 runs used 3.1.1, and three used 3.1.0, which has the same implementer prompt. Against a plain request to the same model,
@@ -124,12 +135,13 @@ Every script of the plugin, timed with the same command in both versions:
 | `check_memory.py`, `guard.py`, `feedback.py` | Check the memory notes, protect them, print the feedback rule | under 0.1 s | under 0.1 s | same code |
 | `tickets.py`, `prompt.py` | Check the tickets, fill the prompts | under 0.1 s | under 0.1 s | none |
 | `proof.py` | Runs the tests on your CI service | your CI's time | your CI's time | none |
+| `heavy.py` | The queue for heavy tests | not there | under 0.1 s for each test | new |
 
 `callcheck.py` and `cgcallers.py` gain only on JavaScript and TypeScript names; with Python names they took 2 to 3 seconds
 before too, and they still do. They were timed on this repo, `cite.py` on its 11 docs pages with 1,688 citations, and `metrics.py` and the docs
 scripts on a project with 259 indexed code files and 1.3 GB of session logs.
 
-For people who work on this repo: one command runs all its tests at the same time, in 22 seconds in place of 125.
+For people who work on this repo: one command runs all its tests at the same time, in 23 seconds in place of 125.
 
 ### The skills: KISS 3 against KISS 4
 
@@ -138,16 +150,17 @@ The text that an agent reads, in characters, with the pages and templates of eac
 | Skill | KISS 3 | KISS 4 | Shorter by |
 |---|---|---|---|
 | `kiss-doctor` | 6,822 | 4,180 | **39%** |
-| `kiss-mini` | 18,663 | 15,037 | **19%** |
-| `kiss-harness` | 86,255 | 70,465 | **18%** |
+| `kiss-mini` | 18,663 | 14,932 | **20%** |
 | `kiss-housekeeping` | 36,794 | 30,828 | **16%** |
 | `kiss-code-clean` | 8,969 | 7,538 | **16%** |
 | `kiss-dream` | 11,027 | 9,678 | **12%** |
 | `kiss-system-design` | 11,026 | 9,756 | **12%** |
+| `kiss-harness` | 86,255 | 79,193 | **8%** |
 | `kiss-docs` | 28,060 | 26,035 | **7%** |
-| **All eight** | **207,616** | **173,517** | **16%** |
+| **All eight** | **207,616** | **182,140** | **12%** |
 
-Inside `kiss-harness`, the implementer's prompt went from 8,260 to 3,280 characters, 60% less. Steps that a strong model
+Inside `kiss-harness`, the implementer's prompt went from 8,260 to 3,960 characters, 52% less. The rules for two implementers
+and the queue are new text: without them, `kiss-harness` is 18% shorter. Steps that a strong model
 takes by itself are gone, and so are second copies of a rule that a script holds. The guards on your data, your secrets and
 your yes stay. A second agent compared each old text with the new one, and the rules it found missing went back in.
 
@@ -167,7 +180,7 @@ People who build and study coding agents gave these ideas, and the benchmark tes
 
 | Skill | What it does |
 |---|---|
-| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer, one review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
+| `kiss-harness` | The questions (decisions recorded in `decisions.md`), the spec, the tickets, then one implementer (or two, when the tickets do not depend on each other), a review that uses the product, at most 2 fix rounds per review and 3 per run, a metrics line, and the owner's merge. Its scripts check the tickets, fill the prompts and keep the time budget (the owner's when set, else 10 minutes per ticket, up to 30 for a heavy one, plus 2 hours for reviews and fixes, plus three times the full check time from the facts file). |
 | `kiss-doctor` | Checks a device for a run: the CodeGraph rule that each agent loads, the skills KISS calls (installed, enabled, once, callable by the model) and the tools. It reports each problem with its fix. `kiss-doctor setup` shows a numbered plan of what is missing, and KISS installs only on your request, from the official sources, after you see each command. |
 | `kiss-mini` | A small side task in a background worker: a code change on its own `mini/<id>` branch, a read-only question, or a watch on a pull request, a CI run or a test command. kiss-harness hands off work outside its tickets to it. On Claude Code a mod answers `/kiss-mini` (`/kiss-mini <task>`, `/kiss-mini --now <task>` to skip the worker's checks, `/kiss-mini ask <question>`, `/kiss-mini watch pr <n>` / `run <id>` / `<test command>`, `/kiss-mini stop <id>`, `/kiss-mini status`, `/kiss-mini` alone opens the pane), a band with the counts, and the delivery buttons (Merge into the base, Push, Draft PR, Discard); only your press delivers. |
 | `kiss-housekeeping` | "Clean up the docs": a First run, on your ask, gives each fact one home, sorts pages by kind (living, log, record, history), builds a map, retires stale pages, fixes old names, moves files without breaking code or tests, installs a docs gate in your tests (`tools/check_docs.py`, your own copy) and proves the result with a routing test. It also lists each missing or old document (no FSD, no `OWNERS.md`, an FSD the gate marks old, a change FSD not marked built) and asks you one question for each: fill it in now (by `kiss-docs` back-fill, or the fold of a built change), or name its home on the map ("not written yet"). It never writes an empty page. A One page run writes or restructures one page, such as your agent file ("make our CLAUDE.md better"), also with no gate. After that, each harness close runs its Upkeep when your facts file names the gate. |
@@ -258,13 +271,16 @@ the first line of the run's `progress.md` records which skills the run used.
    thin slices through every layer, a refactor first, blocking links. Each acceptance line names its seam. You
    answer the test seams once, as a decision, and approve the tickets.
 3. **Build:** one implementer, one ticket at a time, with ponytail, in a worktree under the git-ignored
-   `.kiss/worktrees/`. Each ticket ends with what it skipped
+   `.kiss/worktrees/`. When the plan at the tickets gate has two implementers, each one has its own worktree and its own
+   tickets, and the controller merges their finished commits between two turns. Heavy tests wait in one queue for the
+   whole computer; the `Heavy tests:` line of `.kiss/project.md` names them. Each ticket ends with what it skipped
    and any risk. When your full check is slow and your repo has CI, a `Remote proof:` line in `.kiss/project.md` names
-   your own command that tests one commit there: the controller starts it at each stop, beside the work, and the run
-   cannot close while one is open or failed. It pushes only to a test branch, on your yes for the run or a standing yes
+   your own command that tests one commit there (the tickets gate offers it once per project): the controller starts
+   it at each stop, beside the work, and the run cannot close while one is open or failed. It pushes only to a test branch, on your yes for the run or a standing yes
    for that one repo on that one host; when CI cannot run, the close uses the local full check
    ([remote-proof.md](skills/kiss-harness/references/remote-proof.md)).
-4. **Review:** one reviewer uses the running product, with rubric A to G (`ponytail-review` for risk, load and
+4. **Review:** one reviewer uses the running product (with two implementers, one for the work of each, then your strongest
+   model for the whole), with rubric A to G (`ponytail-review` for risk, load and
    speed). The controller sorts the findings: a wrong result, a broken command or link, data, security, a guard or
    a rule of yours is always fixed; a low finding with no effect on a user, data or a rule goes to the log, which
    you see at the merge gate. The same implementer fixes each one and names the test that failed before and passes

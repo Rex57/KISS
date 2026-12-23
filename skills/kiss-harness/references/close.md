@@ -9,16 +9,17 @@
        Then the FSD, only when W has a living FSD (`docs/reference/*-fsd.md`) or the run added a change FSD
        (`docs/design/*-fsd.md`): ask once, "Update the FSD now with kiss-docs?" On yes, follow the harness-close form of
        kiss-docs's fsd job (`skills/kiss-docs/SKILL.md` in the KISS plugin folder) in W; commit by explicit path. No FSD: ask nothing.
-    2. **The full check**, yours, at W's HEAD after the docs (the facts file names it; with a `Remote proof:` line, first
-       read "In a run", item 5, of [remote-proof.md](remote-proof.md)). Start it only after every agent
-       has stopped, with the servers and watchers it started, and the last recheck has nothing to fix: another agent's
-       product run fails timing tests, and a later fix commit makes it run again. The result comes from the test runner's
-       own exit code and summary line (a pipe to `head` or `tail` hides the exit code). When the host the facts file names
-       is down, run the form of the last run's `Full check at` line, and say so in the new line. Also run each check the
-       last review lists under `cannot_check` that you can run (a live system only by a ruling), and write its result on a
-       line of its own below. Remove the `(draft)` mark from each facts-file Run line the full check ran. Write `Full check
-       at <sha>: <result>` (`pass`, or `fail: <what failed>`) into `R/decisions.md`. A failure is a fix round, then this
-       step again.
+    2. **The full check**, yours, at W's HEAD after the docs (with two implementers, once both have stopped, first
+       `python3 -I "$HB/scripts/tickets.py" merge R 1`, so that W holds both implementers' commits; the facts file names
+       the check; with a `Remote proof:` line, first read "In a run", item 5, of [remote-proof.md](remote-proof.md)).
+       Start it only after every agent has stopped, with the servers and watchers it started, and the last recheck has
+       nothing to fix: another agent's product run fails timing tests, and a later fix commit makes it run again. The
+       result comes from the test runner's own exit code and summary line (a pipe to `head` or `tail` hides the exit
+       code). When the host the facts file names is down, run the form of the last run's `Full check at` line, and say
+       so in the new line. Also run each check the last review lists under `cannot_check` that you can run (a live
+       system only by a ruling), and write its result on a line of its own below. Remove the `(draft)` mark from each
+       facts-file Run line the full check ran. Write `Full check at <sha>: <result>` (`pass`, or `fail: <what failed>`)
+       into `R/decisions.md`. A failure is a fix round, then this step again.
     3. `ponytail-debt` on `git -C W diff <base>..<head>`: each new `shortcut:` comment with its limit.
     4. **Look back** by [retro.md](retro.md): its candidates become yes/no lines of the merge gate; change no product
        file.
@@ -64,6 +65,9 @@
             `git -C MAIN worktree remove "W"`.
           - `git -C <tmp> branch -d <branch>`: in `<tmp>`, because its HEAD holds the merge and MAIN can be on another
             branch. A refusal: the branch stays, and you tell the owner.
+          - With two implementers, then remove W2 by the same checks and commands, and its branch with
+            `git -C <tmp> branch -d <branch2>`. A refusal says that its commits are not all in the merge: the branch
+            stays, and you tell the owner.
        5. `git -C MAIN worktree remove <tmp>`. An interrupted merge leaves `<tmp>`: remove it (`git -C MAIN worktree
           remove --force <tmp>`) and build the merge again from 8.1. main moves only by the fast-forward to the tested
           sha, so a failure after that write leaves main on a tested commit. After `<tmp>`, remove each copy of an agent
@@ -81,6 +85,7 @@
     10. The last line to the owner: start the next run in a new session (`R/` holds the run's state), or in this
        session when the owner asks for it.
     11. **A follow-up** the owner orders after the merge, in the same run: make W and its branch again at the same path
-       from main (step 3), with main's sha as BASE. Its fix rounds go on from the run's numbers, a new budget goes in with
+       from main (step 3), with main's sha as BASE. After two implementers, first `tickets.py plan R --one`: W2 and its
+       branch are gone. Its fix rounds go on from the run's numbers, a new budget goes in with
        `prompt.py budget`, and 10.1 to 10.10 run again (a new full check, a metrics line that replaces the run's, a new
        merge gate and merge).

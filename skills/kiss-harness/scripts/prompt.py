@@ -21,7 +21,11 @@
   python3 -I prompt.py --selftest
 
 start keys: W (worktree), BR (branch), SCR (scratch folder), MAIN (the main checkout, never touched), PROJECT (the
-project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional). A step takes only the values that change per call: HEAD, ROUND,
+project facts file), TITLE, BASE, APP, BUDGET (the owner's budget in seconds, optional), and for a plan with two
+implementers W2 and BR2 (the second one's worktree and branch). LANE=1 or LANE=2 on implementer, fix and handoff names
+the implementer: implementer then also prints its first `tickets.py continue` line. `reviewer R LANE=n HEAD=..` reviews
+that implementer's own commits, and with no LANE the merged whole. A ROUND of the form l<n> (l1, l2-2) is the lane's: it
+names the lane's files and implies LANE=n. A step takes only the values that change per call: HEAD, ROUND,
 FIX_BASE, FIX_HEAD, ELAPSED (a call value wins over run.json). A step reads its file by a fixed name in R: severity
 review-<ROUND>.md (the reviewer's findings; with a
 second reviewer, review-<ROUND>b.md too, both in one sort), fix fix-<ROUND>.md (the fix list), recheck answer-<ROUND>.md (the
@@ -36,18 +40,19 @@ needs that neither run.json nor the call gives is an error that names it. A dama
 names it and leaves it as it is. Every call prints a line on stderr when
 a KISS version folder beside the running one holds a higher version (in its manifest).
 """
-import json, os, re, string, sys, time
+import glob, json, os, re, string, subprocess, sys, time
 
 HB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(HB))   # the plugin; in a plugin cache, its version folder
 MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "gemini-extension.json", ".antigravity-plugin/plugin.json")
 FACTS = {"Full check time:": "the budget adds no time for the full check",
          "Merge:": "the merge gate asks", "After merge:": "a later commit asks", "Flake check:": "the close starts no flake check",
-         "Shared test resources:": "product checks are not held"}   # each line start warns on, and what no line means (D8)
+         "Shared test resources:": "this project's heavy tests may run beside each other",
+         "Heavy tests:": "only the checks of a resource that is \"one at a time\" wait in the queue"}   # each line start warns on, and what no line means (D8)
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
-START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "APP", "BUDGET"}
+START_KEYS = {"W", "BR", "SCR", "MAIN", "PROJECT", "TITLE", "BASE", "APP", "BUDGET", "W2", "BR2"}
 WAIT_FORM = "wait R <seconds>: a whole number of seconds the owner took (a gate, a decision, a pause); before `start` it goes to PRE_WAITS"
 BUDGET_FORM = "budget R <seconds>: the run's whole budget, a whole number of seconds the owner set (a budget gate), after `start`"
 # implementer.md's steps that hold for a fix too (the build, its test, the tests to run); the commit step is per ticket
@@ -143,6 +148,8 @@ def fill(step, keys, text=None):
     text = text if text is not None else open(os.path.join(T, step + ".md")).read()
     keys = dict(keys)
     keys.setdefault("HB", HB)
+    keys.setdefault("LANE", "")
+    keys.setdefault("SCOPE", "")
     e, b = keys.pop("ELAPSED", None), keys.pop("BUDGET", None)
     if e is not None and b is None and "R" in keys:
         b = budget(keys["R"])
@@ -219,8 +226,9 @@ def start(R, values, root=ROOT, now=time.time):
     v = version(root) or "unknown"
     old = read_run(R) or {}
     W, MAIN = values.get("W"), values.get("MAIN")
-    if W and MAIN and indexed(MAIN) and not indexed(W):   # CodeGraph then answers for W from MAIN's index, with no warning
-        sys.exit(f'start: {W} has no CodeGraph index of its own: run `codegraph init "{W}" </dev/null`, then start again')
+    for w in (W, values.get("W2")):                 # CodeGraph then answers for w from MAIN's index, with no warning
+        if w and MAIN and indexed(MAIN) and not indexed(w):
+            sys.exit(f'start: {w} has no CodeGraph index of its own: run `codegraph init "{w}" </dev/null`, then start again')
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
     kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
@@ -280,6 +288,100 @@ def second_list(R, n):
     return path if os.path.exists(path) else None
 
 
+def lane_keys(step, R, keys):
+    """The values of one implementer of two (LANE): its worktree, branch and scratch folder, and the LANE sentences."""
+    n = keys.pop("LANE", None)
+    lanes = tickets_module().lanes_of(R)
+    two = len(lanes or []) == 2
+    if n is None:
+        if two and step == "implementer":
+            sys.exit("implementer: this run has two implementers: name one with LANE=1 or LANE=2")
+        return
+    if not two or n not in ("1", "2"):
+        sys.exit(f"{step}: LANE={n}: {os.path.join(R, 'lanes.json')} plans {len(lanes or [1])} implementer(s)")
+    if n == "2":
+        missing = [k for k in ("W2", "BR2") if k not in keys]
+        if missing:
+            sys.exit(f"{step}: missing {', '.join(missing)}: give them to `prompt.py start`")
+        keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
+    keys["SCR"] = os.path.join(keys.get("SCR", ""), f"implementer{n}", "")
+    keys["LANE"] = (f" You are implementer {n} of 2: your tickets are {', '.join(lanes[int(n) - 1])} and no others. The other "
+                    "implementer builds the rest in its own worktree at the same time, so an open ticket in this prompt means "
+                    f"one of yours; never build or mark one of its tickets. Append to {R}/progress.md with `>>` in one command, "
+                    "never by rewriting the file. Between your turns the controller merges its finished commits into your branch.")
+
+
+def review_scope(R, run, call, keys):
+    """SCOPE, the sentences of a review in a run with two implementers, and its folders; "" with one implementer and for a
+    risky ticket's own review (BASE in the call)."""
+    n = keys.pop("LANE", None)
+    tickets = tickets_module()
+    lanes = tickets.lanes_of(R)
+    if len(lanes or []) != 2:
+        if n:
+            sys.exit(f"reviewer: LANE={n}: {os.path.join(R, 'lanes.json')} plans {len(lanes or [1])} implementer(s)")
+        return
+    solo = "BASE" in call
+    missing = [k for k in ("W2", "BR2") + (() if solo else ("HEAD",)) if k not in keys]
+    if missing:
+        sys.exit(f"reviewer: missing {', '.join(missing)}")
+    if n not in (None, "1", "2"):
+        sys.exit(f"reviewer: LANE={n}: 1 or 2")
+    if solo:                        # a risky ticket's own review: only the folder and the branch of its implementer
+        if n == "2":
+            keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
+        return
+
+    def own(w, head, *form):
+        """One implementer's own commits: the merges of the other one's work are not on its first-parent line."""
+        args = ["git", "-C", w, "log", "--first-parent", "--no-merges", "--reverse", *form, f"{keys['BASE']}..{head}"]
+        p = subprocess.run(args, capture_output=True, text=True)
+        if p.returncode:
+            sys.exit(f"reviewer: cannot read the commits ({p.stderr.strip()})")
+        return p.stdout.split("\n")
+
+    rows = tickets.load(R)
+    if n:
+        if n == "2":
+            keys["W"], keys["BR"] = keys["W2"], keys["BR2"]
+        keys["SCR"] = os.path.join(keys.get("SCR", ""), f"review-l{n}", "")
+        commits = ", ".join(x for x in own(keys["W"], keys["HEAD"], "--format=%h") if x)
+        keys["SCOPE"] = (f" This is the review of implementer {n} of 2. Review only its tickets, {', '.join(lanes[int(n) - 1])}, "
+                         f"and only its own commits: {commits} (`git show` each one). The other commits of that range are the "
+                         "other implementer's and have their own review. An acceptance line that needs a ticket of the other "
+                         "one is the final review's: name it in cannot_check.")
+        return
+    one, two = (set(x for x in own(keys["W"], head, "--name-only", "--format=") if x) for head in (keys["HEAD"], keys["BR2"]))
+    both = ", ".join(sorted(one & two)) or "none"
+    lane_of = {t: i for i, ids in enumerate(lanes) for t in ids}
+    cross = ", ".join(f"{t} needs {d}" for t, ds in tickets.needs(rows).items() for d in sorted(ds)
+                      if lane_of.get(t) != lane_of.get(d)) or "none"
+    fixes = ", ".join(sorted(glob.glob(os.path.join(glob.escape(R), "fix-l*.md")))) or "none yet"
+    mine = ", ".join(r["id"] for r in rows if any(a.startswith("(reviewer) ") for a in r.get("acceptance") or []))
+    # no automatic test covers such a line, so a later change of the other implementer can break it unseen
+    looks = f", and each `(reviewer)` acceptance line of {mine}, again in the merged product" if mine else ""
+    check = ("A ticket of this run is risky: check every acceptance line in the product again." if any(r.get("risky") for r in rows)
+             else "In the product check only these, and write `not checked` for the other tickets: what both implementers "
+                  f"touched, the acceptance lines that need both, and each fix of the two reviews{looks}. This replaces the line "
+                  "below that checks each ticket's acceptance.")
+    keys["SCOPE"] = (f" This is the final review of a run with two implementers, at the merged head {keys['HEAD']}; each one's "
+                     f"tickets had a review of their own. Read the whole diff. Files that both changed: {both}. Tickets that "
+                     f"need one of the other implementer: {cross}. Fix lists of the two reviews: {fixes}. {check}")
+
+
+def tickets_module():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import tickets   # here, not at the top: tickets.py imports this file
+    return tickets
+
+
+def lane_message(R, n):
+    """The first or next `continue` line of implementer n, or "" while each of its tickets waits."""
+    tickets = tickets_module()
+    lane, there = tickets.lane_of_run(R, n)
+    return tickets.continue_text(tickets.load(R), lane=lane, there=there)
+
+
 def handoff(R, keys, call, now=time.time):
     """A new agent's prompt for fix round ROUND. ROLE=implementer (the default): the implementer's standing rules, then
     the round's fix prompt; while tickets are open, its whole prompt instead of the standing rules, and after the fix
@@ -301,17 +403,20 @@ def handoff(R, keys, call, now=time.time):
         call = dict(call, HEAD=call.get("HEAD", call.get("FIX_HEAD", "")))
         return "\n".join([prompt("reviewer", R, call, now), f"Read `{R}/progress.md` first: it is the record of the work so far.",
                           f"Your last findings: {p}", RECHECK_ONLY, "", prompt("recheck", R, call, now)])
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import tickets   # here, not at the top: tickets.py imports this file
+    tickets = tickets_module()
     try:
         rows = tickets.load(R)
     except (OSError, ValueError):
         rows = []
+    n = call.get("LANE")
+    if n:
+        lane = tickets.lanes_of(R)[int(n) - 1]
+        mine = [r for r in rows if r["id"] in lane]
     head = fill("handoff", keys, handoff_text())
-    if not tickets.open_tickets(rows):
+    if not tickets.open_tickets(mine if n else rows):
         return head + "\n" + prompt("fix", R, call, now)
     return (head.split("\n\n", 1)[0] + "\n\n" + prompt("implementer", R, call, now) + "\n" + prompt("fix", R, call, now)
-            + "\n" + tickets.continue_text(rows) + "\n" + BOTH + "\n")
+            + "\n" + (lane_message(R, n) if n else tickets.continue_text(rows)) + "\n" + BOTH + "\n")
 
 
 def report(step, path):
@@ -328,9 +433,18 @@ def prompt(step, R, call, now=time.time):
     run = read_run(R)
     if run is None:
         sys.exit(f"no {os.path.join(R, 'run.json')}: run `prompt.py start {R} KEY=VALUE ...` first")
+    lane_round = re.fullmatch(r"l([12])(?:-\d+)?", call.get("ROUND", ""))     # the files of a lane's review: l1, l2-2
+    if lane_round:
+        if call.get("LANE", lane_round.group(1)) != lane_round.group(1):
+            sys.exit(f"{step}: ROUND={call['ROUND']} is implementer {lane_round.group(1)}'s, not LANE={call['LANE']}")
+        call = dict(call, LANE=lane_round.group(1))
     keys = dict(run, **call, R=R)
     if "ELAPSED" not in call and "START" in keys:           # D4: no ELAPSED typed by hand
         keys["ELAPSED"] = elapsed(keys, now)
+    if step in ("implementer", "fix", "handoff") and keys.get("ROLE", "implementer") == "implementer":
+        lane_keys(step, R, keys)
+    if step == "reviewer":
+        review_scope(R, run, call, keys)
     if step == "handoff":
         return handoff(R, keys, call, now)
     if step in FILES:
@@ -364,7 +478,14 @@ def main(argv, root=ROOT, now=time.time):
     warn = newer(root)
     if warn:
         print(warn, file=sys.stderr)
-    print(start(R, values, root, now) if step == "start" else prompt(step, R, values, now))
+    text = start(R, values, root, now) if step == "start" else prompt(step, R, values, now)
+    if step == "implementer" and "LANE" in values:
+        message = lane_message(R, values["LANE"])
+        if not message:
+            sys.exit(f"implementer {values['LANE']} has nothing to build yet: start it after a merge gives "
+                     f"`tickets.py continue {R} --lane {values['LANE']}` a line")
+        text += "\n" + message
+    print(text)
 
 
 def selftest():
@@ -470,21 +591,144 @@ def selftest():
         assert HB + "/references/traps.md" in rv
     for said in ("`ponytail:ponytail`", "W = /w, branch b", "Never touch the main checkout /m", "never push", "through the seam it names",
                  "see that test fail without your change once", "do not run a test again that passed", "Do not run the full check",
-                 "Commit by explicit path", "`Skipped:` and `Risk:`", 'After a ticket marked "risky"', 'send "continue: <open tickets>"',
-                 'until the controller sends "product free"', 'On "product free", run the held checks first'):
-        assert out.count(said) == 1, ("the short prompt and the three paragraphs that steer a run", said)
+                 f'python3 -I "{HB}/scripts/heavy.py" run --facts "/w/.kiss/project.md" -- <command>',
+                 "Commit by explicit path", "`Skipped:` and `Risk:`", 'After a ticket marked "risky"', 'send "continue: <open tickets>"'):
+        assert out.count(said) == 1, ("the short prompt and the paragraphs that steer a run", said)
+    assert f'python3 -I "{HB}/scripts/heavy.py" run --facts "/w/.kiss/project.md" -- <command>' in rv, "the reviewer's queue command"
+    for said in (out, rv, skill):
+        assert "product free" not in said, said
+    for said in (out, rv):
+        assert 'each check that starts or uses that shared resource goes through the queue' in said, "one at a time, no line"
+    assert "run at the same time, unless the `Shared test resources:` line of /w/.kiss/project.md says one at a time." in rv
     for step in ("briefs.py", "seed", "utant", "callcheck", "codegraph", "mattpocock", "smoke", "traps.md", "Reviewer checks"):
-        assert step not in out, ("a dropped step", step)
+        assert step not in out.replace(HB, ""), ("a dropped step", step)
     assert loop["fix"].splitlines()[0] == ("Round 1 of Run 9: these items (review findings or an owner decision), to do now. "
                                            "Time: elapsed 5s of a 13800s budget. Past the budget, finish this step and "
                                            "report: the controller holds the budget gate."), "an owner's decision is not read as a review finding"
-    assert "callcheck" not in loop["fix"] and "codegraph" not in loop["fix"], "the fix round asks for no dropped step"
+    assert not any(x in loop["fix"].replace(HB, "") for x in ("callcheck", "codegraph")), "the fix round asks for no dropped step"
     assert "Triage" in rv and "check that each settlement holds" in rv and "do not report a settled line again as new" in rv, "the reviewer checks settled lines, never reports them as new"
     assert "ponytail:ponytail-review" in rv and "G. Risk, load and speed" in rv and "A|B|C|D|E|F|G" in rv
     assert "failed before" in loop["fix"] and '"test":' in loop["fix"], "each fix names its test"
-    five = {"Full check time:": "- Full check time: 2 minutes",
+    with tempfile.TemporaryDirectory() as top:                           # two implementers: a review for each, then one of all
+        R, w1, w2 = (os.path.join(top, x) for x in ("run", "w", "w-2"))
+        os.makedirs(R)
+        os.makedirs(w1)
+
+        def git(w, *args):
+            return subprocess.run(["git", "-C", w, *args], check=True, capture_output=True, text=True).stdout
+
+        def commit(w, *names):
+            for name in names:
+                with open(os.path.join(w, name), "a") as f:
+                    f.write(w + "\n")
+                git(w, "add", name)
+            git(w, "commit", "-q", "-m", "x")
+            return git(w, "log", "-1", "--format=%h").strip()
+
+        def put(name, body):
+            with open(os.path.join(R, name), "w") as f:
+                f.write(body if isinstance(body, str) else json.dumps(body))
+
+        git(w1, "init", "-q", "-b", "run")
+        git(w1, "config", "user.name", "t")
+        git(w1, "config", "user.email", "t@example.com")
+        commit(w1, "base")
+        base = git(w1, "rev-parse", "HEAD").strip()
+        git(w1, "worktree", "add", "-q", "-b", "run-2", w2)
+        rows = [{"id": f"T-{n}", "title": "t", "spec": "s", "acceptance": ["a"], "passes": True, "files": [f"T-{n}"]}
+                for n in (1, 2, 3)]
+        rows[2]["depends_on"] = ["T-1"]
+        put("tickets.json", rows)
+        put("lanes.json", {"lanes": [["T-1", "T-2"], ["T-3"]], "one": 3, "span": 2})
+        first, second = commit(w1, "one.py", "shared.py"), commit(w2, "two.py", "shared.py")
+        git(w1, "merge", "-q", "-X", "ours", "--no-edit", "run-2")
+        head = git(w1, "rev-parse", "HEAD").strip()
+        run("start", R, f"W={w1}", "BR=run", "SCR=/s/", "MAIN=/m", "PROJECT=/p.md", "TITLE=Run 9", f"BASE={base}", "APP=y",
+            f"W2={w2}", "BR2=run-2")
+        one = run("reviewer", R, "LANE=1", f"HEAD={head}")
+        two = run("reviewer", R, "LANE=2", f"HEAD={git(w2, 'rev-parse', 'HEAD').strip()}")
+        assert f"implementer 1 of 2. Review only its tickets, T-1, T-2, and only its own commits: {first} (" in one, one
+        assert f"implementer 2 of 2. Review only its tickets, T-3, and only its own commits: {second} (" in two, two
+        assert second not in one and first not in two and f"in W = {w2}." in two and "on branch run-2 " in two, two
+        assert "under /s/review-l1/" in one, one
+        final = run("reviewer", R, f"HEAD={head}")
+        for said in ("final review of a run with two implementers", f"at the merged head {head}", "Files that both changed: shared.py.",
+                     "Tickets that need one of the other implementer: T-3 needs T-1.", "Fix lists of the two reviews: none yet.",
+                     "In the product check only these"):
+            assert said in final, (said, final)
+        put("fix-l1.md", "F1: one")
+        put("fix-l2.md", "F1: two")
+        final = run("reviewer", R, f"HEAD={head}")
+        assert f"Fix lists of the two reviews: {os.path.join(R, 'fix-l1.md')}, {os.path.join(R, 'fix-l2.md')}." in final, final
+        assert "acceptance line of" not in final, "no ticket has such a line"
+        put("tickets.json", [dict(rows[0], acceptance=["(reviewer) a reads well"]), rows[1],
+                             dict(rows[2], acceptance=["b", "(reviewer) the page looks right"])])
+        said = run("reviewer", R, f"HEAD={head}")
+        assert ("and each fix of the two reviews, and each `(reviewer)` acceptance line of T-1, T-3, again in the merged "
+                "product.") in said, said
+        assert "(reviewer)` acceptance line of" not in run("reviewer", R, "LANE=1", f"HEAD={head}"), "a lane's review as it is"
+        put("tickets.json", [dict(rows[0], risky=True), *rows[1:]])
+        assert "check every acceptance line in the product again" in run("reviewer", R, f"HEAD={head}")
+        assert "implementer" not in run("reviewer", R, f"HEAD={head}", f"BASE={base}").split("\n")[0], "a risky ticket's own review"
+        solo = run("reviewer", R, "LANE=2", f"BASE={base}", f"HEAD={second}")
+        assert f"on branch run-2 in W = {w2}." in solo and "two implementers" not in solo, solo.split("\n")[0]
+        # the two reviews have their own files, and each fix list goes to the implementer that built it
+        for n, w, tickets_ in ((1, w1, "T-1, T-2"), (2, w2, "T-3")):
+            put(f"review-l{n}.md", "F1")
+            assert os.path.join(R, f"sort-l{n}.json") in run("severity", R, f"ROUND=l{n}")
+            fix = run("fix", R, f"ROUND=l{n}")
+            assert f"F1: {'one' if n == 1 else 'two'}" in fix, fix
+            hand = run("handoff", R, f"ROUND=l{n}", "ELAPSED=0")
+            assert f"W = {w}, branch" in hand and f"your tickets are {tickets_} and no others" in hand, hand
+        assert "is implementer 1's, not LANE=2" in stops("fix", R, "ROUND=l1", "LANE=2")
+        os.remove(os.path.join(R, "lanes.json"))                         # one implementer: today's prompt
+        plain = run("reviewer", R, f"HEAD={head}")
+        with open(os.path.join(T, "reviewer.md")) as f:
+            assert "$CLOCK$SCOPE\n" in f.read()
+        assert "two implementers" not in plain and "of 2." not in plain, "with one implementer, the prompt of today"
+        assert plain.split("\n")[0].endswith("the controller holds the budget gate."), plain
+        assert "plans 1" in stops("reviewer", R, "LANE=1", f"HEAD={head}")
+
+    with tempfile.TemporaryDirectory() as R:                             # two implementers: each has its own folders
+        def row(tid, *deps):
+            return dict({"id": tid, "title": tid, "spec": "s", "acceptance": ["a"], "passes": False, "files": [tid]},
+                        depends_on=list(deps))
+
+        def put(name, data):
+            with open(os.path.join(R, name), "w") as f:
+                json.dump(data, f)
+
+        put("tickets.json", [row("T-1"), row("T-2", "T-1"), row("T-3"), row("T-4", "T-2"), row("T-5")])
+        put("lanes.json", {"lanes": [["T-1", "T-2", "T-4"], ["T-3", "T-5"]], "one": 5, "span": 3})
+        run("start", R, "W=/repo/w/run", "BR=run", "SCR=/s/", "MAIN=/m", "PROJECT=/p.md", "TITLE=Run 9", "BASE=abc", "APP=y",
+            "W2=/repo/w/run-2", "BR2=run-2")
+        one, two = (run("implementer", R, f"LANE={n}", "ELAPSED=0") for n in (1, 2))
+        for text, n, w, br, mine, other, folder in ((one, 1, "/repo/w/run,", "run", "T-1, T-2, T-4", "T-3", "/repo/w/run-2"),
+                                                    (two, 2, "/repo/w/run-2,", "run-2", "T-3, T-5", "T-1", "/repo/w/run,")):
+            assert f"W = {w} branch {br}, already" in text and folder not in text, (n, text)
+            assert f"You are implementer {n} of 2: your tickets are {mine} and no others." in text and other not in text, text
+            assert f"Scratch files go under /s/implementer{n}/." in text and f"{R}/progress.md with `>>`" in text, text
+        assert one.rstrip().splitlines()[-1].startswith("continue: open tickets T-1 (T-1), T-2 (T-2), T-4 (T-4)."), one
+        assert two.rstrip().splitlines()[-1].startswith("continue: open tickets T-3 (T-3), T-5 (T-5)."), two
+        assert f'python3 -I "{HB}/scripts/tickets.py" pass "{R}" <ID> "/repo/w/run-2"' in two, "the mark is a script's"
+        assert "name one with LANE=" in stops("implementer", R) and "plans 2" in stops("implementer", R, "LANE=3")
+        with open(os.path.join(R, "fix-1.md"), "w") as f:
+            f.write("F1: this")
+        fix = run("fix", R, "ROUND=1", "LANE=2")
+        assert "F1: this" in fix, fix
+        hand = run("handoff", R, "ROUND=1", "LANE=2", "ELAPSED=0")
+        assert "your tickets are T-3, T-5" in hand and "W = /repo/w/run-2" in hand, hand
+        assert "continue: open tickets T-3 (T-3), T-5 (T-5)." in hand, hand
+        assert not any(t in hand for t in ("T-1", "T-2", "T-4")), hand
+        put("tickets.json", [row("T-1"), row("T-2", "T-1"), row("T-3", "T-1"), row("T-4", "T-3"), row("T-5")])
+        put("lanes.json", {"lanes": [["T-1", "T-2", "T-5"], ["T-3", "T-4"]], "one": 5, "span": 3})
+        assert "nothing to build yet" in stops("implementer", R, "LANE=2"), "its first ticket waits for the shared one"
+    close = open(os.path.join(HB, "references", "close.md")).read()
+    merge, remove = close.index("Move main to that tested commit"), close.index("With two implementers, then remove W2")
+    assert merge < remove < close.index("git -C <tmp> branch -d <branch2>"), "the second worktree and branch go after the merge"
+    six = {"Full check time:": "- Full check time: 2 minutes",
            "Merge:": "- Merge: ask", "After merge:": "- After merge: ask", "Flake check:": "- Flake check: `make test` x 5",
-           "Shared test resources:": "- Shared test resources: none"}
+           "Shared test resources:": "- Shared test resources: none", "Heavy tests:": "- Heavy tests: none"}
     template = open(os.path.join(T, "project.md")).read()
     assert all(re.search(r"^\W*" + re.escape(line), template, re.M) for line in FACTS), "each line start checks is in the facts template"
     with tempfile.TemporaryDirectory() as cache:                          # a scratch plugin cache: <cache>/<version>/
@@ -506,7 +750,7 @@ def selftest():
         with open(os.path.join(R, "tickets.json"), "w") as f:
             json.dump([{"id": "T-1"}], f)
         facts = os.path.join(R, "project.md")
-        for body, warned in (("# Facts\n- Build steps: none\n", list(five)), ("\n".join(five.values()) + "\n", []), (None, [facts])):
+        for body, warned in (("# Facts\n- Build steps: none\n", list(six)), ("\n".join(six.values()) + "\n", []), (None, [facts])):
             if body is None:
                 os.remove(facts)
             else:
@@ -517,13 +761,14 @@ def selftest():
             warns = [l for l in o.splitlines() if l.startswith("WARN")]
             assert len(warns) == len(warned) and all(sum(w in l for l in warns) == 1 for w in warned), (body, o)
             assert "Models" not in o, o                                     # an optional line: no WARN
-            if warned == list(five):
+            if warned == list(six):
                 assert warns == [
                     "WARN: the facts file has no `Full check time:` line: the budget adds no time for the full check",
                     "WARN: the facts file has no `Merge:` line: the merge gate asks",
                     "WARN: the facts file has no `After merge:` line: a later commit asks",
                     "WARN: the facts file has no `Flake check:` line: the close starts no flake check",
-                    "WARN: the facts file has no `Shared test resources:` line: product checks are not held"], warns
+                    "WARN: the facts file has no `Shared test resources:` line: this project's heavy tests may run beside each other",
+                    "WARN: the facts file has no `Heavy tests:` line: only the checks of a resource that is \"one at a time\" wait in the queue"], warns
             assert json.load(open(os.path.join(R, "run.json")))["VERSION"] == "2.1.1" and e == "", (body, o, e)
         quiet = call(root, "implementer", R, "ELAPSED=1")
         assert quiet[1] == "" and "Run 9" in quiet[0], "an older version and a folder that is not one: nothing"
@@ -628,7 +873,7 @@ def selftest():
     for name in sorted(os.listdir(T)) + ["../SKILL.md"]:
         assert "archive" not in open(os.path.join(T, name)).read(), name       # no template or step tells a reviewer to use git archive
     # W with an index: the copy command also indexes the copy and lists the callers, over the step's own commits; with none, no word on it
-    assert not re.search("codegraph|callcheck", rv + rc, re.I), "a project with no index"
+    assert not re.search("codegraph|callcheck", (rv + rc).replace(HB, ""), re.I), "a project with no index"
     with tempfile.TemporaryDirectory() as R:
         W = os.path.join(R, "w")
         os.makedirs(os.path.join(W, ".codegraph"))
@@ -710,7 +955,7 @@ def selftest():
             assert step not in ho, ("no per-ticket step", step)
             assert step in impl, ("the implementer keeps it", step)
         for text in (fix2, ho):                     # F16: the commit step in the fix prompt, which the handoff ends with
-            assert "callcheck" not in text and "explicit path" in text and "as before" not in text, text
+            assert "callcheck" not in text.replace(HB, "") and "explicit path" in text and "as before" not in text, text
         assert "missing ROUND" in refused("handoff", R) and "fix-3.md" in refused("handoff", R, "ROUND=3")
         with open(os.path.join(R, "fix-t1.md"), "w") as f:               # a solo review's round: ROUND=t1
             f.write("FIX-T1")

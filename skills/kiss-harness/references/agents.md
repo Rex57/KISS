@@ -16,11 +16,15 @@ marks it at a round boundary (its context is near or past the bound).
 
 - **In a fix round or a recheck:** `prompt.py handoff R ROLE=implementer|reviewer ROUND=<n>` prints the whole prompt, never
   joined by hand: the agent's standing rules, then the round. The reviewer's takes `FIX_BASE=` and `FIX_HEAD=`, as for the
-  recheck. The implementer's also holds the open tickets.
+  recheck. The implementer's also holds the open tickets; with two implementers, add `LANE=1` or `LANE=2`, and it
+  holds only that one's.
 - **Between tickets:** the same prompt as the first, then "Read `R/progress.md` first: it is the record of the work so
   far.", then the new message.
 
 `R/progress.md` and the commits hold everything the next agent needs.
+
+**Two implementers** are two subagents, each started and continued on its own, both in the background. `metrics.py R
+--context` names each by its number.
 
 **A kiss-mini worker** starts the same way, in the background, and is never continued (a redo is a new
 worker with a new brief). Claude Code: `subagent_type: "kiss:kiss-worker"` (it carries its model). Another agent:
@@ -28,7 +32,9 @@ the start tool above, its prompt the brief.
 
 **Models:** the facts file's `Models:` line names each role's model and the effort. With none, the tickets pick the
 implementer's model: with no `risky` ticket in the run, the next model below your strongest; with one, your strongest.
-The reviewer gets your strongest model. Both work at medium effort. The final review of a run with a `risky` ticket
+The reviewer gets your strongest model. Both work at medium effort.
+With two implementers, the review of each one's work gets the next model below your strongest, and the final review of
+the whole gets your strongest. The final review of a run with a `risky` ticket
 goes to two reviewers (SKILL.md step 7): the reviewer's model and the next one below it. With only one model, or no way
 to set it on a start, every agent gets that model and each review has one reviewer. A value on the start overrides an
 agent file's `effort:` line, which is only that default. A worker keeps its own model.

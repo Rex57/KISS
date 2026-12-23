@@ -47,8 +47,9 @@ The placeholders of `templates/spec.md` say what each section of `R/spec.md` hol
   the tickets it depends on.
 - **Acceptance lines** are the definition of done. Each one names its seam: `through <seam>: <what a person or a
   test sees>`. A text the user sees stands there word for word. A ticket's `spec` and `acceptance` hold no file path and no
-  code (except the citation of a fact, by the rule "A fact you write" in SKILL.md); `files` and `symbols` are only hints for
-  the implementer and the reviewer.
+  code (except the citation of a fact, by the rule "A fact you write" in SKILL.md); `files` and `symbols` are hints for the
+  implementer and the reviewer. `files` also plan the implementers (`tickets.py plan`): two tickets that name one file are
+  built one after the other, so name each file a ticket changes, written the same way in every ticket.
 - **A `(reviewer) ` line** is one that only the reviewer can check: the running product, a reader's judgement, or a live
   system, which the implementer never touches. It starts with `(reviewer) `; the implementer runs every other line before
   it sets `passes`. A line that needs a read-only command on a live system names its `D<n>`, and that ruling names the

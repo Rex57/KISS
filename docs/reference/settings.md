@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 2cc4aecd07c6.
+Commit: 8d8638fbdc5d.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -19,7 +19,10 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 | `KISS_LAB` | `kiss-lab` in the temp folder | The folder that the agents of the benchmark work in. A run refuses one inside a git repo. Only `bench/bench.py` and `bench/judge.py` use it. | (confirmed: bench/bench.py:24) |
 | `KISS_BENCH_RESULTS` | `bench/results/` | Where the benchmark's raw results go. | (confirmed: bench/bench.py:23) |
 | `CODEX_HOME` | `~/.codex` | `kiss-doctor` reads the Codex `config.toml` from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:108) |
-| `XDG_CACHE_HOME` | `~/.cache` | `kiss-dream`'s guard keeps its backups in `<this folder>/kiss-dream`. | (confirmed: skills/kiss-dream/scripts/guard.py:26) |
+| `XDG_CACHE_HOME` | `~/.cache` | `kiss-dream`'s guard keeps its backups in `<this folder>/kiss-dream`. The test queue is in `<this folder>/kiss-heavy`, but not on macOS. | (confirmed: skills/kiss-dream/scripts/guard.py:26), (confirmed: skills/kiss-harness/scripts/heavy.py:32-35) |
+| `KISS_HEAVY_DIR` | `~/Library/Caches/kiss-heavy` on macOS, else `kiss-heavy` in the cache folder | The folder of the test queue. Set it when an agent's sandbox blocks the default. Every agent of the computer must use the same folder, because one queue serves them all. | (confirmed: skills/kiss-harness/scripts/heavy.py:32-35, 195-198) |
+| `KISS_HEAVY_FREE_GB`, `KISS_HEAVY_LOAD` | the computer's own values | For tests: the queue uses these numbers in place of the free memory and the load. | (confirmed: skills/kiss-harness/scripts/heavy.py:38-60) |
+| `KISS_HEAVY_INSIDE` | unset | The queue sets it for the command that it starts. A queue call inside that command then starts at once, so it does not wait for its own place. Do not set it by hand. | (confirmed: skills/kiss-harness/scripts/heavy.py:29, 206, 218) |
 | `TMPDIR` | `/tmp` | The mod uses `${TMPDIR}/kiss-mini/<id>` for a task that has no repository. The skill text says the same. | (confirmed: mods/kiss-mini/register.tsx:44-45), (confirmed: skills/kiss-mini/references/handoff.md:3-4) |
 | `CLAUDECODE` | unset | `kiss-doctor` lists the skills of this checkout as loaded only when it is `1`. | (confirmed: skills/kiss-doctor/scripts/doctor.py:818) |
 | `SHELL`, `COMSPEC` | empty | `kiss-doctor` reads the shell name from `SHELL`, else `COMSPEC`. | (confirmed: skills/kiss-doctor/scripts/doctor.py:822) |
@@ -31,31 +34,32 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 
 The harness controller drafts it from a template before the first run, and the owner fills the gaps (confirmed: skills/kiss-harness/templates/project.md:3-5). It lives in the project, not in KISS. [data.md](data.md) has its place among the files KISS writes.
 
-A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:85), (confirmed: skills/kiss-harness/scripts/prompt.py:95). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:83-87). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:42).
+A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:85), (confirmed: skills/kiss-harness/scripts/prompt.py:100). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:83-87). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:43).
 
-`prompt.py` warns once for each of five lines that is missing, and the last column says what no line means (confirmed: skills/kiss-harness/scripts/prompt.py:44-46).
+`prompt.py` warns once for each of six lines that is missing, and the last column says what no line means (confirmed: skills/kiss-harness/scripts/prompt.py:48-51).
 
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
-| `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:95-98) |
-| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:199-200), (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
-| `After merge:` | `ask`, or `same go for tests and docs` | a later commit asks again | the close | (confirmed: skills/kiss-harness/references/close.md:74-77) |
-| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:145-148), (confirmed: skills/kiss-harness/scripts/prompt.py:45) |
-| `Shared test resources:` | free text; the words "one at a time" in the item hold the product checks while a solo reviewer runs | product checks are not held | `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:124-140) |
+| `Full check time:` | a whole number of minutes | the budget adds no time for the full check | `prompt.py` budget | (confirmed: skills/kiss-harness/scripts/prompt.py:100-103) |
+| `Merge:` | `ask`, or `after a green close` | the merge gate asks | the controller | (confirmed: skills/kiss-harness/SKILL.md:240-241), (confirmed: skills/kiss-harness/scripts/prompt.py:49) |
+| `After merge:` | `ask`, or `same go for tests and docs` | a later commit asks again | the close | (confirmed: skills/kiss-harness/references/close.md:78-81) |
+| `Flake check:` | `<command> x <n>` | the close starts no flake check | the controller | (confirmed: skills/kiss-harness/SKILL.md:186-189), (confirmed: skills/kiss-harness/scripts/prompt.py:49) |
+| `Shared test resources:` | free text; with the words "one at a time" in it, this project's heavy tests never run beside each other | this project's heavy tests may run beside each other | `heavy.py`, `tickets.py plan` | (confirmed: skills/kiss-harness/scripts/heavy.py:98-108, 145-146), (confirmed: skills/kiss-harness/scripts/tickets.py:234) |
+| `Heavy tests:` | each command that needs much memory, in backticks, with its GB (`npm run e2e` 4 GB); `browser` stands for the browser check; or `none` | only the checks of a resource that is "one at a time" wait in the queue | `heavy.py`, `tickets.py plan` | (confirmed: skills/kiss-harness/scripts/heavy.py:76-95), (confirmed: skills/kiss-harness/scripts/prompt.py:51), (confirmed: skills/kiss-harness/templates/project.md:23-27) |
 
 These lines are read too, and no warning follows when they are missing.
 
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
-| `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:129-136), (confirmed: skills/kiss-harness/templates/project.md:23-25) |
-| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:268-270) |
+| `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:134-141), (confirmed: skills/kiss-harness/templates/project.md:28-30) |
+| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check. `tickets.py plan` offers it at the tickets gate, until this line holds your answer | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:268-270), (confirmed: skills/kiss-harness/scripts/tickets.py:214-251) |
 | `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>` | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:189-207) |
-| `Models:` | a model for each role, and an effort | the reviewer gets the strongest model; the implementer gets the next one below it, or the strongest when a ticket is `risky`; medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:29-34) |
+| `Models:` | a model for each role, and an effort | the reviewer gets the strongest model; the implementer gets the next one below it, or the strongest when a ticket is `risky`; with two implementers, the review of each one's work gets the next one below the strongest, and the final review gets the strongest; medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:33-40) |
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |
-| `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:22), (confirmed: skills/kiss-harness/SKILL.md:45) |
+| `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:23), (confirmed: skills/kiss-harness/SKILL.md:46) |
 | `Build steps:` | which change needs which build | a side task finishes with no build step | the controller | (confirmed: skills/kiss-harness/references/side-tasks.md:20-21) |
-| `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:201-202 calls the trailer a routine fact of the file) |
-| `Rules a reviewer checks` section | one rule and its file per line | the reviewer has no project rules | the reviewer | (confirmed: skills/kiss-harness/templates/reviewer.md:16) |
+| `Commit trailer:` | the lines a commit ends with, or `none` | no rule is given | the controller | (inferred: the template names it and skills/kiss-harness/SKILL.md:242-243 calls the trailer a routine fact of the file) |
+| `Rules a reviewer checks` section | one rule and its file per line | the reviewer has no project rules | the reviewer | (confirmed: skills/kiss-harness/templates/reviewer.md:17) |
 
 The other lines of the template (the test commands, "Start the product for a reviewer", "Traps") are text for the implementer and the reviewer. No script parses them (confirmed: skills/kiss-harness/templates/implementer.md:3). Their no-line meaning is not set by a script (not confirmed: no code or skill text states it).
 
@@ -65,12 +69,17 @@ Each limit is a constant. To change one, edit the file.
 
 | Limit | Value | Constant, file | Mark |
 |---|---|---|---|
-| Run budget, per ticket | 10 minutes for each unit of ticket weight (weight defaults to 1) | `PER_TICKET_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:48), (confirmed: skills/kiss-harness/scripts/prompt.py:92) |
-| Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:48) |
-| Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:98) |
-| Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:88-90) |
-| Context bound of a subagent | 350,000 tokens; from 90 percent the controller hands the work to a new agent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:70), (confirmed: skills/kiss-harness/scripts/metrics.py:633-634) |
-| Tickets in one implementer turn | 3; 2 when the run has more than 8 tickets | `BATCH`, `LONG_BATCH`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:31-32), (confirmed: skills/kiss-harness/scripts/tickets.py:149) |
+| Run budget, per ticket | 10 minutes for each unit of ticket weight (weight defaults to 1) | `PER_TICKET_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:53), (confirmed: skills/kiss-harness/scripts/prompt.py:97) |
+| Run budget, reviews and fix rounds | 2 hours | `REVIEW_S`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:53) |
+| Run budget, full check | 3 times `Full check time:` (the close and two fix rounds) | `budget()`, `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:103) |
+| Run budget, owner's value | wins over all parts above | `BUDGET` in `run.json` | (confirmed: skills/kiss-harness/scripts/prompt.py:93-95) |
+| Context bound of a subagent | 350,000 tokens; from 90 percent the controller hands the work to a new agent | `BOUND`, `metrics.py` | (confirmed: skills/kiss-harness/scripts/metrics.py:70), (confirmed: skills/kiss-harness/scripts/metrics.py:640-641) |
+| Tickets in one implementer turn | 3; 2 when the run has more than 8 tickets | `BATCH`, `LONG_BATCH`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:48-49), (confirmed: skills/kiss-harness/scripts/tickets.py:394) |
+| Implementers in one run | 2 at most; the second one only when it saves 20 percent or more of the build weight | `SAVES`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:47), (confirmed: skills/kiss-harness/scripts/tickets.py:161-186) |
+| Memory that the test queue keeps free | 2 GB, beside the needs of the waiting test and of the running ones | `SPARE_GB`, `heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:28), (confirmed: skills/kiss-harness/scripts/heavy.py:153-155) |
+| Load for a second heavy test | below the number of cores | `refusal()`, `heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:150-157) |
+| A held place in the test queue | 1800 seconds, then it ends by itself | `HOLD_S`, `heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:28), (confirmed: skills/kiss-harness/scripts/heavy.py:246-251) |
+| A full check that is worth an offer of CI | more than 10 minutes | `LONG_CHECK`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:211), (confirmed: skills/kiss-harness/scripts/tickets.py:236) |
 | Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:31), (confirmed: skills/kiss-harness/scripts/proof.py:230) |
 | One test of `run_tests.py` | 600 seconds; past it the test is ended and counts as failed | `LIMIT`, `run_tests.py` | (confirmed: tools/run_tests.py:13) |
 | One run of the benchmark | 45 minutes and 12 dollars; four runs at the same time | `LIMIT`, `BUDGET`, `POOL`, `bench.py` | (confirmed: bench/bench.py:27) |

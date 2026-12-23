@@ -1,14 +1,15 @@
 ---
 name: kiss-harness
-description: Build a feature from a spec and tickets with one implementer subagent and one reviewer that uses the running product. Use when the user asks to build a feature or a list of changes "with the harness" or "with KISS", or says "kiss harness" or "harness run".
+description: Build a feature from a spec and tickets with one or two implementer subagents and one reviewer that uses the running product. Use when the user asks to build a feature or a list of changes "with the harness" or "with KISS", or says "kiss harness" or "harness run".
 allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/rules/feedback.py" *)
 ---
 
 # KISS harness
 
 You are the **controller**: the main session. You settle the decisions and write the spec and the tickets with the
-owner, start one implementer subagent, have one reviewer subagent use the running product, sort the findings, and
-send each fix back to the same implementer. You never write product code yourself.
+owner, start one implementer subagent (two when the plan has two lanes), have one reviewer subagent use the running
+product (with two implementers: one for each, then one for the whole), sort the findings, and send each fix back to the
+implementer that built it. You never write product code yourself.
 
 `HB` is this skill's folder (the folder of this file). Run its scripts as `python3 -I "$HB/scripts/<name>.py"`.
 How your agent starts, waits for and continues a subagent: [references/agents.md](references/agents.md). Read it
@@ -43,7 +44,8 @@ the "Without it" column says.
    check (step 10.2) removes the mark from each line it ran.
 3. **Ask the owner only about the gaps**, in rounds, each question with your recommended answer, and write each answer
    into the file. Ask whether domain docs are on or off. When the full check takes more than 10 minutes and the repo has
-   a CI service, offer the remote proof once ([references/remote-proof.md](references/remote-proof.md)).
+   a CI service, offer the remote proof once ([references/remote-proof.md](references/remote-proof.md)); in a project
+   whose facts file has no answer, `tickets.py plan` makes the offer at the tickets gate.
 4. **Runs** go in `<repo>/.kiss/runs/`, their worktrees in `<repo>/.kiss/worktrees/` and their scratch files in
    `<repo>/.kiss/scratch/`: add the three folders (or all of `.kiss/`), and `.playwright-mcp/` (the browser tool's logs),
    to `.gitignore` or `.git/info/exclude`, as the owner says.
@@ -83,13 +85,18 @@ the "Without it" column says.
    - `weight`: a whole number from 1 to 3, 10 minutes each in the budget; none counts 1. 2 is for a ticket that adds a 3D
      view, a drag gesture or a drawer.
    - Run `tickets.py check R`. Then cut each line that no person asked for (`ponytail` at **full** level), and record each
-     cut in `decisions.md`.
+     cut in `decisions.md`. Then `tickets.py plan R`: it says whether one or two implementers build, and writes
+     `R/lanes.json`. When the owner wants one, `tickets.py plan R --one`.
+     A `remote proof, ask the owner once:` part that `plan` prints goes to the gate as it is; you write the answer into
+     the facts file ("The offer" in [references/remote-proof.md](references/remote-proof.md)).
    - **The tickets gate** shows the breakdown with each ticket's weight, the `(reviewer) ` lines, the defaults you took,
-     the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or `Prior art: no (owner)`), and, when the run
-     adds or changes a module's interface or a seam, whether `codebase-design` ran, with its result. It also asks the
-     run's one yes when the facts file has a `Remote proof:` line whose pushes ask. Change the tickets until the owner
-     says yes.
+     the plan as `tickets.py plan` printed it, the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or
+     `Prior art: no (owner)`), and, when the run adds or changes a module's interface or a seam, whether
+     `codebase-design` ran, with its result. It also asks the run's one yes when the facts file has a `Remote proof:`
+     line whose pushes ask. Change the tickets until the owner says yes.
 3. **Worktree** `W = <repo>/.kiss/worktrees/<run>/` on a new branch from the main branch; `codegraph init "W" </dev/null`;
+   with two implementers also `W2 = <repo>/.kiss/worktrees/<run>-2/` on a branch of its own from the same commit, with
+   its own index;
    `tickets.py freeze R` (from then on `check` refuses any change but `passes`); `R/progress.md` with one line: the skills
    of the table above that the run uses and their plugin versions (the version folder in each skill's base path). W and
    SCR (step 4) are git-ignored folders of the repo, never a session scratch folder, which a session restart can delete.
@@ -102,6 +109,9 @@ the "Without it" column says.
    it prints before the build: the facts file needs no edit unless the owner wants another behaviour. Then
    `prompt.py implementer R` → start ONE subagent with that text, on the model and effort of the Models rule
    (`references/agents.md`), in the background. It builds a few tickets per turn, then stops.
+   **Two implementers** (`R/lanes.json` has two lanes): give `prompt.py start` also `W2=<W2> BR2=<its branch>`, and
+   start each one from its own text, `prompt.py implementer R LANE=1` and `LANE=2`; the text ends with its first
+   tickets. When `LANE=2` says it has nothing to build yet, start it after the merge that gives it a ticket.
 5. **When it stops**, after tickets or after a fix round:
    - **Check** `tickets.py check R` (only `passes` changed), `git -C W status` (empty) and `git -C MAIN status` (empty
      for the files that `git -C W diff --name-only BASE..HEAD` names; another session's files do not stop the run).
@@ -121,17 +131,33 @@ the "Without it" column says.
    - **A remote proof**, only with a `Remote proof:` line in the facts file: start one at W's HEAD in the background by
      [references/remote-proof.md](references/remote-proof.md), and send the next work at once. No recheck result, full
      check or merge gate passes while one is open, or failed at W's HEAD.
+   **With two implementers,** each stop is one implementer's (N), and the other may still build:
+   - The checks above run in N's worktree; then `python3 -I "$HB/scripts/tickets.py" merge R N` takes the other one's
+     finished commits into it (`merge R N` runs only while implementer N is stopped: the script cannot see that). After
+     a merge, run `callcheck.py -p <N's worktree> BASE..HEAD`: a function that one renamed and the other calls shows
+     only now. Exit 3 is a conflict: the worktree is unchanged, and the printed text is the first job of N's next
+     message. Never resolve it yourself.
+   - The next message is `tickets.py continue R --lane N`, with `--review <ID>` for each risky ticket under review. When
+     it prints nothing, N waits: at the other one's next stop, run `merge R N` for N too and ask again.
+   - A fix round or a handoff of N names it: `prompt.py fix R ROUND=<n> LANE=N`, `prompt.py handoff R ROUND=<n> LANE=N`.
+     Between tickets its new agent gets `prompt.py implementer R LANE=N`, the progress line and the message.
+   - When neither has an open ticket and both have stopped, `merge R 1`: W then holds the whole run, and the review and
+     the close read W. The fix rounds of that review go to implementer 1.
+
 6. **A risky ticket** is reviewed alone as soon as the implementer names it: step 7 on its commits, with `t<the ticket's
    number>` in place of n in each file name and as `ROUND` in each `prompt.py` step (T-3: `review-t3.md`, `sort-t3.json`,
-   `fix-t3.md`, `answer-t3.md`; its second round `t3-2`). At once send the implementer `tickets.py continue R --review <ID>`:
-   the open tickets that do not depend on the risky one. When it prints nothing, each open ticket waits: send no message.
-   The solo review's fix round goes to the implementer at its next stop.
+   `fix-t3.md`, `answer-t3.md`; its second round `t3-2`). At once send the implementer
+   `tickets.py continue R --review <ID>` (with two implementers `tickets.py continue R --lane N --review <ID>`): the
+   open tickets that do not depend on the risky one. When it prints nothing, each open ticket waits: send no message.
+   The solo review's fix round goes to the implementer at its next stop. With two implementers, its
+   `prompt.py reviewer`, `fix` and `handoff` calls add `LANE=N`, the one that built the ticket.
 
-   **"One at a time"** in the facts file's `Shared test resources:` line: only one agent uses the resource at a time. A
-   solo reviewer starts after the previous one stops, the final review after the last solo reviewer, its second reviewer
-   after the first, and the flake check after them (or on CI). The `--review` message then holds the implementer's
-   product checks: send "product free" as soon as the solo reviewer stops. An implementer that stopped on a held check
-   gets no message until then, and "product free" comes with its next continue.
+   **Heavy tests** (the facts file's `Heavy tests:` line) wait in one queue for the whole computer
+   (`scripts/heavy.py`): the implementer and the reviewers use it by their prompts, so a solo reviewer starts while the
+   implementer builds. **"One at a time"** in the `Shared test resources:` line: this project's heavy tests never run
+   beside each other; with no `Heavy tests:` line, each check that starts or uses the shared resource goes through
+   the queue. You start a flake check through the same queue:
+   `python3 -I "$HB/scripts/heavy.py" run --facts <facts file> -- <command>`.
 7. **Review once at the end:** `prompt.py reviewer R HEAD=<head>` (a risky ticket's review adds
    `BASE=<the commit before it>`) → a NEW subagent on the model and effort of the Models rule. Save its last message
    to `R/review-<n>.md` (n = this round's number, from 1): on Claude Code by script, never through your context:
@@ -142,6 +168,21 @@ the "Without it" column says.
    - **Two reviewers:** the final review of a run with a `risky` ticket starts two with that same prompt, at the same
      time, on the models of the Models rule (with only one model, one reviewer). The second one's last message goes to
      `R/review-<n>b.md`.
+   - **With two implementers,** each one's work gets a review of its own as soon as it has no open ticket (and no risky
+     review open), while the other may still build: step 7 to 9 on its commits, `prompt.py reviewer R LANE=N
+     HEAD=<the head of N's worktree>` → a new subagent, with `l<N>` in place of n in each file name and as `ROUND`
+     (`review-l1.md`, `sort-l1.json`, `fix-l1.md`, `answer-l1.md`; its second round `l1-2`). That `ROUND` sends the fix
+     list to implementer N. Its recheck goes to the same reviewer, and its two fix rounds are outside the run's 3. After
+     a fix of implementer 2, `merge R 1` at implementer 1's next stop.
+   - **The final review** of such a run starts when both are built and `merge R 1` has run:
+     `prompt.py reviewer R HEAD=<W's head>` → a new subagent. In the product it checks only what both touched, the lines
+     that need both, each fix of the two reviews and each `(reviewer) ` line; with a risky ticket, every line. Its fix
+     rounds go to implementer 1, with the round numbers of step 7. It may start while a lane's fix round still runs:
+     then, after that round's stop, `merge R 1` at implementer 1's next stop (at once when it is stopped) and send the
+     final reviewer a recheck with FIX_BASE = the head it read and FIX_HEAD = the new one, also when it had no finding
+     of its own (add the lane's fixes to its answer file). Each lane finding stays in that lane's files until its own
+     recheck; a final finding that an open lane fix list already holds is the same fault: name it there, and send it
+     once. The close waits for both.
    - **Flake check:** when the run's test diff adds a time value (a timeout, a sleep, a wall-clock bound), start the facts
      file's `Flake check: <command> x <n>` in the background beside the final review. A failure, or a time bound under 2
      times the slowest time seen of the event it bounds (the test records that time; never a whole-test time), is a fix
