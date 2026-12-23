@@ -17,9 +17,9 @@ Pick the job from the request: **Test** (a new model, an effort level, a changed
 ## Test
 
 1. **The question.** Write it in one sentence, with the control it is measured against (the last released tag, unless the
-   owner names another). An arm is a name of `$B/arms.json` or any git ref of this repo, so a change of KISS is measured
-   from its branch. Change one thing at a time. Done when the control, the arms, the setups and the tasks are named.
-2. **Prove the graders:** `python3 -I bench/bench.py check`. Done when every task fails on its old code and passes on HEAD.
+   owner names another). A change of KISS is measured from its branch: an arm can be any git ref. Change one thing at a
+   time. Done when the control, the arms, the setups and the tasks are named.
+2. **Prove the graders:** `python3 -I bench/bench.py check`. Done when it exits 0.
 3. **The plan, before any run:** in `$B/results/<experiment>/plan.md`, the rule that decides, with its limits as numbers (for
    example: ticket checks not lower; edge cases at most 3 points lower; minutes or cost at least 15% lower), and 3 rounds
    or more for each cell. The rule does not change after the first run. Then show the owner the number of runs and the
@@ -32,11 +32,10 @@ Pick the job from the request: **Test** (a new model, an effort level, a changed
    a difference inside the spread "no clear difference". Done when each odd entry has its cause.
 6. **The verdict:** apply the plan's rule as written. Tell the owner: keep, change or drop, the numbers, and what the test
    does not show. A change of KISS then goes through its own run, never from here.
-7. **The public page:** `publish <experiment> "<title>" "<note>"` writes the averages into `$B/report/result.md`. The command refuses
-   paths, addresses and private words, and it refuses to write when `.kiss/leak-words.txt` is missing; read the page
-   yourself too. Commit it by its path. Done when the page holds this
-   experiment and no word about a person, a device or another project.
-8. **Clean:** `clean <experiment>`. Done when its work folders and its session folders are gone, and no other.
+7. **The public page:** `publish <experiment> "<title>" "<note>"` writes the averages into `$B/report/result.md`. Read
+   the page before you commit it by its path: it is public, so it holds no word about a person, a device or another
+   project.
+8. **Clean:** `clean <experiment>`. When it lists session folders to remove by hand, remove those, and no other.
 
 ## New task
 
