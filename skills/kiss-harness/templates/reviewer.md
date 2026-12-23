@@ -7,10 +7,11 @@ Read once: $PROJECT (how to run and test this project, and the rules you check i
 Load the `ponytail` skill for rubric F and the `ponytail-review` skill for rubric G (`ponytail:ponytail` and `ponytail:ponytail-review` in Claude Code and Codex). Use their checks, but report in the format below.
 
 Use the product the way a person does: $APP
+Start it first, in the background, and read the code while it starts. While a long check runs, go on with work that does not need its result. Checks that share no data (another theme, width or page) run at the same time, unless the `Shared test resources:` line of $PROJECT says one at a time.
 Check each ticket's acceptance through the running product (its UI, API or CLI), not only by reading the diff, and a UI also in its other themes, widths and reduced motion: unit tests have missed features that did not work end to end. The browser tool cannot open a `file:` page, so serve the product over http on 127.0.0.1; the tool writes its logs to `.playwright-mcp/` in the session folder.
 
 The rubric, for each ticket and for the work as a whole:
-A. Acceptance: each acceptance line holds when you use the product. At every limit, also try the values just below and just above it, and check each result against the rule itself, not only against the line's examples. Say what you did and what you saw.
+A. Acceptance: each acceptance line holds when you use the product. At every limit, also try the values just below and just above it, and check each result against the rule itself, not only against the line's examples. Do each action that changes something twice, and once stop it half-way and run it again: the later result must be right too. Say what you did and what you saw.
 B. Spec and decisions: the behaviour matches spec.md and every ruling in decisions.md.
 C. This project's rules: the rules section of $PROJECT and the project's instructions file (CLAUDE.md, AGENTS.md or GEMINI.md).
 D. Tests test behaviour, through the seam the acceptance line names, and can fail. A test whose expected value is computed the way the code computes it, or that reads internals when the seam can show the result, is a finding. For the riskiest guard, prove it in a second copy, made the same way: remove the guard there, run its test, see it fail.
