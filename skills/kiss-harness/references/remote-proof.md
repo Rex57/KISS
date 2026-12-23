@@ -26,12 +26,12 @@ Make it when the facts file has no `Remote proof:` line, the repo has a CI workf
 3. **No:** write `Remote proof: none (owner declined)`.
 
 Say the cost in machine minutes (parts x minutes x
-proofs; 5 parts of 11 minutes are 55 machine minutes for each proof), who can see the pushed commits (a public repo shows
-work that nobody reviewed yet), and what stays on the computer: the test of each ticket itself and the browser check of
-the reviewer.
+proofs; 5 parts of 11 minutes are 55 machine minutes for each proof), who can see the pushed commits (a public repo
+shows work that nobody reviewed yet), and what stays on the computer: the test of each ticket itself and the browser
+check of the reviewer.
 
-You write the answer into the facts file. A yes needs the project's command. Without a standing yes, each run still needs
-the owner's yes to its push at its tickets gate.
+You write the answer into the facts file. A yes needs the project's command. Without a standing yes, each run still
+needs the owner's yes to its push at its tickets gate.
 
 ## In a run
 
