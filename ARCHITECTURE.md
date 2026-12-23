@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 368d8c4c930b.
+Commit: 0bbeb674e45d.
 
 This page says how the parts of KISS fit, and it holds the one [code map](#the-code-map). Other facts have other homes:
 [what KISS does for a user](docs/reference/kiss-fsd.md), [every command](docs/reference/commands.md),
@@ -33,7 +33,7 @@ The steps are text, because the agent does the work. A check that must give the 
 | Agent | It reads | It loads | Evidence |
 |---|---|---|---|
 | Claude Code | `.claude-plugin/plugin.json`; `marketplace.json` beside it for the install | The three subagents and the mod. It names ponytail and Matt Pocock's skills as optional plugins. | (confirmed: .claude-plugin/plugin.json:19-31, .claude-plugin/marketplace.json:7-17) |
-| Claude Code | The same manifest, which names no skills path | The skills, as `kiss:<skill>` | (confirmed: mods/kiss-mini/register.tsx:1089-1090, skills/kiss-doctor/scripts/doctor.py:101-106) |
+| Claude Code | The same manifest, which names no skills path | The skills, as `kiss:<skill>` | (confirmed: mods/kiss-mini/register.tsx:1085-1086, skills/kiss-doctor/scripts/doctor.py:101-106) |
 | Codex | `.codex-plugin/plugin.json`; `.agents/plugins/marketplace.json` for the install | The skills, from `./skills/` | (confirmed: .codex-plugin/plugin.json:19, .agents/plugins/marketplace.json:3-9) |
 | Gemini CLI | `gemini-extension.json`, which names no skills path | The skills in the extension's folder | (inferred: skills/kiss-doctor/scripts/doctor.py:118-121 looks for skills in each extension folder) |
 | Antigravity | `.antigravity-plugin/plugin.json`, which names no skills path | The skills | (not confirmed: no line of the repo shows what Antigravity loads from a plugin folder) |
@@ -69,7 +69,7 @@ paths that the cited lines name).
 |---|---|---|---|
 | `kiss-implementer` | The controller of a harness run | No model; medium effort | (confirmed: claude-agents/kiss-implementer.md:1-13) |
 | `kiss-reviewer` | The controller of a harness run | No model; medium effort | (confirmed: claude-agents/kiss-reviewer.md:1-11) |
-| `kiss-worker` | The kiss-mini host, or the kiss-mini skill when the mod is not there | Sonnet; medium effort | (confirmed: claude-agents/kiss-worker.md:1-11, mods/kiss-mini/register.tsx:831-836, skills/kiss-mini/SKILL.md:58-59) |
+| `kiss-worker` | The kiss-mini host, or the kiss-mini skill when the mod is not there | Sonnet; medium effort | (confirmed: claude-agents/kiss-worker.md:1-11, mods/kiss-mini/register.tsx:827-832, skills/kiss-mini/SKILL.md:58-59) |
 
 These files are short on purpose: the whole brief comes in the prompt (confirmed: claude-agents/kiss-implementer.md:10-13, claude-agents/kiss-worker.md:9-11).
 The controller sets the model and the effort of the implementer and the reviewer at the start. With no `Models:` line in the facts file, a run with no risky ticket is built by the next model below the strongest, and the final review of a run with one has two reviewers on two models (confirmed: skills/kiss-harness/references/agents.md:29-34).
@@ -95,7 +95,7 @@ Figure: the controller stands between the owner and the two subagents, and the r
 - The **controller** is the user's main session. It writes the spec and the tickets, sorts the findings, and never writes product code (confirmed: skills/kiss-harness/SKILL.md:9-11).
 - The **implementer** builds in W, a git worktree on its own branch (confirmed: skills/kiss-harness/SKILL.md:92, skills/kiss-harness/templates/implementer.md:5).
 - The **reviewer** only reads W. It runs the product from its own copy of the head, because the implementer can still build in W (confirmed: skills/kiss-harness/templates/reviewer.md:3).
-- A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:153, 157-158, docs/decisions.md:293-294).
+- A fix goes back to the same implementer and a recheck to the same reviewer, because that agent has the context (confirmed: skills/kiss-harness/SKILL.md:153, 157-158, docs/decisions.md:307-308).
 - A full context is an exception. `metrics.py --context` marks the agent, and the work goes to a new one, which reads
   `progress.md` first. In a fix round or a recheck, `prompt.py handoff` prints its whole prompt. Between tickets, it gets
   the first prompt again (confirmed: skills/kiss-harness/references/agents.md:14-23,
@@ -169,39 +169,39 @@ Figure: a session only records a task and wakes the host; the host runs the work
 
 | Part | What it does | Evidence |
 |---|---|---|
-| Sender session | Any session with the mod. `/kiss-mini` or the tool `mcp__kiss__handoff` saves a task and wakes the host. | (confirmed: mods/kiss-mini/register.tsx:1089-1123, 1129-1154) |
-| Host | One background Claude Code session with `KISS_MINI_HOST=1`. A sender starts it when no live host answers, in the main checkout. | (confirmed: mods/kiss-mini/register.tsx:859-874) |
-| Host, in code | It takes each message in code and drops each prompt that the person did not type, so its own model does no work. | (confirmed: mods/kiss-mini/register.tsx:1211-1231, 1289-1292) |
-| Host, by the clock | Each minute it writes its beat, removes old tasks, and checks the watches and the merged branches. | (confirmed: mods/kiss-mini/register.tsx:1071-1079, 688-749) |
-| Workers | The host claims a task, makes its worktree and that worktree's CodeGraph index, and starts `kiss:kiss-worker`. It runs at most 3 harness code tasks and 1 owner code task at once. | (confirmed: mods/kiss-mini/register.tsx:25-26, 785-841) |
-| Guards | Hooks on each tool call of a worker. They deny a git write or a file-tool write outside its worktree, a push, a merge and a pull request; for a question, each git command that does not read. | (confirmed: mods/kiss-mini/register.tsx:1168-1181, 1257-1287) |
+| Sender session | Any session with the mod. `/kiss-mini` or the tool `mcp__kiss__handoff` saves a task and wakes the host. | (confirmed: mods/kiss-mini/register.tsx:1085-1119, 1125-1150) |
+| Host | One background Claude Code session with `KISS_MINI_HOST=1`. A sender starts it when no live host answers, in the main checkout. | (confirmed: mods/kiss-mini/register.tsx:855-870) |
+| Host, in code | It takes each message in code and drops each prompt that the person did not type, so its own model does no work. | (confirmed: mods/kiss-mini/register.tsx:1207-1227, 1285-1288) |
+| Host, by the clock | Each minute it writes its beat, removes old tasks, and checks the watches and the merged branches. | (confirmed: mods/kiss-mini/register.tsx:1067-1075, 684-745) |
+| Workers | The host claims a task, makes its worktree and that worktree's CodeGraph index, and starts `kiss:kiss-worker`. It runs at most 3 harness code tasks and 1 owner code task at once. | (confirmed: mods/kiss-mini/register.tsx:25-26, 781-837) |
+| Guards | Hooks on each tool call of a worker. They deny a git write or a file-tool write outside its worktree, a push, a merge and a pull request; for a question, each git command that does not read. | (confirmed: mods/kiss-mini/register.tsx:1164-1177, 1253-1283) |
 | The store | `$.store`, which every session on the machine shares: one key per task, one for the host, one beat per host. | (confirmed: mods/kiss-mini/register.tsx:1-14, 37-40) |
-| Worktree | `<main checkout>/.kiss/worktrees/mini-<id>` on the branch `mini/<id>`. It is in the main checkout, so a restart keeps it. | (confirmed: mods/kiss-mini/register.tsx:58-63, 1117, 815-822) |
-| Task folder | `<main checkout>/.kiss/mini/<id>/`, for the whole text of a cut brief and the report. | (confirmed: mods/kiss-mini/register.tsx:812-814, 410, 609-610) |
-| Report | The worker's last message is its report. The host saves it and sets the task's state. A hand-off with `return: true` gets it back as one message. | (confirmed: mods/kiss-mini/register.tsx:1247-1257, 603-610, 650-655) |
-| Band and pane | The band shows the counts. The pane shows the tasks, the answer box and the delivery buttons. | (confirmed: mods/kiss-mini/register.tsx:1294-1342, 1344-1363) |
-| Delivery | A press merges, pushes, opens a draft pull request or discards. No message or tool can do it. A harness task offers only Discard, because the harness merges its own tasks. | (confirmed: mods/kiss-mini/register.tsx:892, 897-914, 967-988) |
+| Worktree | `<main checkout>/.kiss/worktrees/mini-<id>` on the branch `mini/<id>`. It is in the main checkout, so a restart keeps it. | (confirmed: mods/kiss-mini/register.tsx:58-63, 1113, 811-818) |
+| Task folder | `<main checkout>/.kiss/mini/<id>/`, for the whole text of a cut brief and the report. | (confirmed: mods/kiss-mini/register.tsx:808-810, 826, 605-606) |
+| Report | The worker's last message is its report. The host saves it and sets the task's state. A hand-off with `return: true` gets it back as one message. | (confirmed: mods/kiss-mini/register.tsx:1243-1253, 599-606, 646-651) |
+| Band and pane | The band shows the counts. The pane shows the tasks, the answer box and the delivery buttons. | (confirmed: mods/kiss-mini/register.tsx:1290-1338, 1340-1359) |
+| Delivery | A press merges, pushes, opens a draft pull request or discards. No message or tool can do it. A harness task offers only Discard, because the harness merges its own tasks. | (confirmed: mods/kiss-mini/register.tsx:888, 893-910, 963-984) |
 
-- The guards do not see every write: a Bash command other than git, such as `sed -i`, passes (confirmed: mods/kiss-mini/register.tsx:1176-1178, 1262-1265).
-- A watch needs no model: the host runs `gh` or the test command itself (confirmed: mods/kiss-mini/register.tsx:500-517).
-- When a host's beat is 3 minutes old, the live host takes its watches and its ready tasks, and fails its other open tasks (confirmed: mods/kiss-mini/register.tsx:90, 751-771).
+- The guards do not see every write: a Bash command other than git, such as `sed -i`, passes (confirmed: mods/kiss-mini/register.tsx:1172-1174, 1258-1261).
+- A watch needs no model: the host runs `gh` or the test command itself (confirmed: mods/kiss-mini/register.tsx:496-513).
+- When a host's beat is 3 minutes old, the live host takes its watches and its ready tasks, and fails its other open tasks (confirmed: mods/kiss-mini/register.tsx:90, 747-767).
 - With no mod (Codex, Gemini CLI, Antigravity), the session does the same steps by hand from the skill text (confirmed: skills/kiss-mini/SKILL.md:14-18, 46-71).
 
 Side work goes to the host, so it takes no context from the controller or the implementer (confirmed: skills/kiss-harness/references/side-tasks.md:3-5).
-The host is a session of its own, so a task outlives the folder of the session that sent it (inferred: mods/kiss-mini/register.tsx:869-872).
+The host is a session of its own, so a task outlives the folder of the session that sent it (inferred: mods/kiss-mini/register.tsx:865-868).
 
 ## The outside tools
 
 | Tool | Where KISS calls it | For | Evidence |
 |---|---|---|---|
 | CodeGraph | `cgcallers.py`, `metrics.py` | The callers, the lookup of a name in the index, the CodeGraph share | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368-371, 422-431, 465, skills/kiss-harness/scripts/metrics.py:426) |
-| CodeGraph | The mod | The index of a worker's worktree | (confirmed: mods/kiss-mini/register.tsx:392-412) |
-| CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:18-20, skills/kiss-harness/templates/reviewer.md:7) |
+| CodeGraph | The mod | The index of a worker's worktree | (confirmed: mods/kiss-mini/register.tsx:392-408) |
+| CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:18-24, skills/kiss-harness/templates/reviewer.md:7) |
 | git | The controller, by the skill text | The worktree, the checks at each stop, the merge | (confirmed: skills/kiss-harness/SKILL.md:92, 106-107, skills/kiss-harness/references/close.md:43-53) |
-| git | `callcheck.py`, `proof.py`, `cite.py`, `check_docs.py`, the mod | Diffs, commits, file lists, worktrees | (confirmed: skills/kiss-harness/scripts/callcheck.py:66-71, skills/kiss-harness/scripts/proof.py:123-125, skills/kiss-docs/scripts/cite.py:52-55, skills/kiss-housekeeping/scripts/check_docs.py:50-55, mods/kiss-mini/register.tsx:816) |
-| gh | `proof.py`, the mod, `check_update.py` | The real owner of a repo; a watch and a draft pull request; the newest releases | (confirmed: skills/kiss-harness/scripts/proof.py:113-117, mods/kiss-mini/register.tsx:508-510, 985-987, .claude/skills/kiss-check-update/scripts/check_update.py:56-65) |
+| git | `callcheck.py`, `proof.py`, `cite.py`, `check_docs.py`, the mod | Diffs, commits, file lists, worktrees | (confirmed: skills/kiss-harness/scripts/callcheck.py:66-71, skills/kiss-harness/scripts/proof.py:123-125, skills/kiss-docs/scripts/cite.py:52-56, skills/kiss-housekeeping/scripts/check_docs.py:50-55, mods/kiss-mini/register.tsx:812) |
+| gh | `proof.py`, the mod, `check_update.py` | The real owner of a repo; a watch and a draft pull request; the newest releases | (confirmed: skills/kiss-harness/scripts/proof.py:113-117, mods/kiss-mini/register.tsx:504-506, 981-983, .claude/skills/kiss-check-update/scripts/check_update.py:56-65) |
 | The project's own CI command | `proof.py` | The full test of one commit. The command pushes; KISS writes no CI workflow. | (confirmed: skills/kiss-harness/scripts/proof.py:210-243, skills/kiss-harness/references/remote-proof.md:6-9) |
-| `claude` | The mod, `doctor.py`, `check_update.py` | To start the host; to list the plugins; to validate and test the plugin | (confirmed: mods/kiss-mini/register.tsx:851, 872, skills/kiss-doctor/scripts/doctor.py:103, .claude/skills/kiss-check-update/scripts/check_update.py:74-81) |
+| `claude` | The mod, `doctor.py`, `check_update.py` | To start the host; to list the plugins; to validate and test the plugin | (confirmed: mods/kiss-mini/register.tsx:847, 868, skills/kiss-doctor/scripts/doctor.py:103, .claude/skills/kiss-check-update/scripts/check_update.py:74-81) |
 | Language servers | `cgcallers.py`, when one is on the `PATH` | References that CodeGraph did not list | (confirmed: skills/kiss-harness/scripts/cgcallers.py:18-21, 46-48) |
 | ponytail | The ticket cut, the implementer, the reviewer and the close of a run | The smallest change, the risk review, the list of shortcuts | (confirmed: skills/kiss-harness/SKILL.md:27-29) |
 | ponytail | kiss-code-clean, kiss-system-design, a code worker of kiss-mini | The audit and the debt list; the cut of a design; the smallest change | (confirmed: skills/kiss-code-clean/SKILL.md:23-24, skills/kiss-system-design/SKILL.md:59-61, skills/kiss-mini/SKILL.md:24) |
@@ -231,7 +231,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `rules/` | `codegraph.md`, the CodeGraph rule; `feedback.md`, the feedback rule | (confirmed: rules/codegraph.md:1, rules/feedback.md:1-4) |
 | `rules/feedback.py` | Prints a skill's feedback step, only when the mode is on | (confirmed: rules/feedback.py:1-10) |
 | `mods/kiss-mini/` | The mod's `hooks.json`, its types, its TypeScript config, its four test files and their shared helpers | (confirmed: mods/kiss-mini/hooks.json:1-4, mods/kiss-mini/types.d.ts:5-6, mods/kiss-mini/world.tsx:1-3) |
-| `mods/kiss-mini/register.tsx` | The whole mod: ledger, host, workers, guards, pane and band | (confirmed: mods/kiss-mini/register.tsx:1-2, 1040) |
+| `mods/kiss-mini/register.tsx` | The whole mod: ledger, host, workers, guards, pane and band | (confirmed: mods/kiss-mini/register.tsx:1-2, 1036) |
 | `skills/kiss-harness/` | `SKILL.md`: the flow of a run | (confirmed: skills/kiss-harness/SKILL.md:53-170) |
 | `skills/kiss-harness/references/` | The parts read at their step: agents, clock, close, remote proof, look back, side tasks, spec and tickets, traps | (confirmed: skills/kiss-harness/SKILL.md:14-15, 80, 122, 170, 175, 180, 213, skills/kiss-harness/references/close.md:23) |
 | `skills/kiss-harness/templates/` | The prompts (implementer, reviewer, severity, fix, recheck), the spec and the facts file | (confirmed: skills/kiss-harness/scripts/prompt.py:46-48, skills/kiss-harness/SKILL.md:41, 76) |

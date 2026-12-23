@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 6deb737443d7.
+Commit: 0bbeb674e45d.
 
 One name for each thing. The docs gate reads the "Old names" column: a living page that uses an old name fails.
 

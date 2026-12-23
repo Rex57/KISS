@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 6deb737443d7.
+Commit: 0bbeb674e45d.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 
@@ -21,9 +21,9 @@ A skill with `disable-model-invocation: true` starts only when the user types it
 | kiss-code-clean | `/kiss:kiss-code-clean` | User only | confirmed: skills/kiss-code-clean/SKILL.md:4 |
 | kiss-system-design | `/kiss:kiss-system-design [<name>]` | User only | confirmed: skills/kiss-system-design/SKILL.md:4, skills/kiss-system-design/SKILL.md:18 |
 | kiss-docs | `/kiss:kiss-docs [<word>] [<name>]` | User only | confirmed: skills/kiss-docs/SKILL.md:4 |
-| kiss-mini | `/kiss-mini <task>` or `/kiss:kiss-mini <task>` | The user, or the model on a side task or a hand-off | confirmed: mods/kiss-mini/register.tsx:1090 |
+| kiss-mini | `/kiss-mini <task>` or `/kiss:kiss-mini <task>` | The user, or the model on a side task or a hand-off | confirmed: mods/kiss-mini/register.tsx:1086 |
 
-On Claude Code with the mod, the mod answers the kiss-mini command, because Claude Code refuses to register the same name twice (confirmed: mods/kiss-mini/register.tsx:1089-1090). The short form `/kiss-mini` is the skill's own command (inferred: the comment at mods/kiss-mini/register.tsx:1089).
+On Claude Code with the mod, the mod answers the kiss-mini command, because Claude Code refuses to register the same name twice (confirmed: mods/kiss-mini/register.tsx:1085-1086). The short form `/kiss-mini` is the skill's own command (inferred: the comment at mods/kiss-mini/register.tsx:1085).
 
 The other three agents have a form of their own. No skill text, manifest or script holds these forms.
 
@@ -56,26 +56,26 @@ The argument hint of the skill is `[--now] <task> [--base <branch>] | ask <quest
 | Form | What it does | Mark |
 |---|---|---|
 | `/kiss-mini <task>` | A code task (kind bug when it reports a failure) on its own branch `mini/<id>` | confirmed: skills/kiss-mini/SKILL.md:35-36 |
-| `--base <branch>` | The task's base branch. Default: the current branch of the checkout | confirmed: mods/kiss-mini/register.tsx:1113-1117 |
+| `--base <branch>` | The task's base branch. Default: the current branch of the checkout | confirmed: mods/kiss-mini/register.tsx:1109-1113 |
 | `--now` | The owner orders the task outright: the brief says `Checks: skip (owner)`. Without it: `Checks: run` | confirmed: skills/kiss-mini/SKILL.md:43-44 |
-| `ask <question>` | A question task: no file and no git state changes. The worker runs only the git commands that read: `status`, `log`, `diff`, `show`, `rev-parse`, `rev-list`, `ls-files`, `cat-file`, `blame`, `grep`, `merge-base`, `describe` | confirmed: skills/kiss-mini/SKILL.md:37, skills/kiss-mini/references/handoff.md:104-106, mods/kiss-mini/register.tsx:189-191 |
-| `watch pr <n>`, `watch run <id>`, `watch <test command>` | A watch task. A word other than `pr` or `run` makes the rest a test command | confirmed: mods/kiss-mini/register.tsx:495-498 |
+| `ask <question>` | A question task: no file and no git state changes. The worker runs only the git commands that read: `status`, `log`, `diff`, `show`, `rev-parse`, `rev-list`, `ls-files`, `cat-file`, `blame`, `grep`, `merge-base`, `describe` | confirmed: skills/kiss-mini/SKILL.md:37, skills/kiss-mini/references/handoff.md:103-105, mods/kiss-mini/register.tsx:189-191 |
+| `watch pr <n>`, `watch run <id>`, `watch <test command>` | A watch task. A word other than `pr` or `run` makes the rest a test command | confirmed: mods/kiss-mini/register.tsx:491-494 |
 | `stop <id>` | Ask the host to stop that task; the task ends `failed` and keeps its worktree | confirmed: skills/kiss-mini/SKILL.md:40-42 |
-| `status` | One line per task: `<id> <kind> <state>: <title>`, then `- <report>` when there is one | confirmed: mods/kiss-mini/register.tsx:1124-1125 |
-| no argument | Open the kiss-mini pane (mod only) | confirmed: mods/kiss-mini/register.tsx:1095-1098 |
+| `status` | One line per task: `<id> <kind> <state>: <title>`, then `- <report>` when there is one | confirmed: mods/kiss-mini/register.tsx:1120-1121 |
+| no argument | Open the kiss-mini pane (mod only) | confirmed: mods/kiss-mini/register.tsx:1091-1094 |
 
-The mod reads `--now` in any place of the arguments (confirmed: mods/kiss-mini/register.tsx:1092-1094). It answers with these texts when the call is wrong.
+The mod reads `--now` in any place of the arguments (confirmed: mods/kiss-mini/register.tsx:1088-1090). It answers with these texts when the call is wrong.
 
 | Case | Text | Mark |
 |---|---|---|
-| `stop` with an unknown id | `kiss-mini: no task <id>. /kiss-mini status lists them.` | confirmed: mods/kiss-mini/register.tsx:1105 |
-| `stop` with a known id | `kiss-mini <id>: stop asked (sent)`, or (started a new host) | confirmed: mods/kiss-mini/register.tsx:1106, mods/kiss-mini/register.tsx:864, 873 |
-| `watch` with no target | `kiss-mini: watch pr <number or url>, watch run <id or url>, or watch <test command>.` | confirmed: mods/kiss-mini/register.tsx:1110 |
-| A code task in no branch | `kiss-mini: <cwd> is on no branch (or in no repository): name one with --base <branch>.` | confirmed: mods/kiss-mini/register.tsx:1116 |
-| No title | `kiss-mini: say what to do: /kiss-mini <task>, /kiss-mini ask <question>.` | confirmed: mods/kiss-mini/register.tsx:1119 |
-| A task started | `kiss-mini <id>: <kind> started (<how>).`, or `failed: could not start a host: <reason> (kiss-mini task <id>)` | confirmed: mods/kiss-mini/register.tsx:1122, mods/kiss-mini/register.tsx:877-880 |
+| `stop` with an unknown id | `kiss-mini: no task <id>. /kiss-mini status lists them.` | confirmed: mods/kiss-mini/register.tsx:1101 |
+| `stop` with a known id | `kiss-mini <id>: stop asked (sent)`, or (started a new host) | confirmed: mods/kiss-mini/register.tsx:1102, mods/kiss-mini/register.tsx:860, 869 |
+| `watch` with no target | `kiss-mini: watch pr <number or url>, watch run <id or url>, or watch <test command>.` | confirmed: mods/kiss-mini/register.tsx:1106 |
+| A code task in no branch | `kiss-mini: <cwd> is on no branch (or in no repository): name one with --base <branch>.` | confirmed: mods/kiss-mini/register.tsx:1112 |
+| No title | `kiss-mini: say what to do: /kiss-mini <task>, /kiss-mini ask <question>.` | confirmed: mods/kiss-mini/register.tsx:1115 |
+| A task started | `kiss-mini <id>: <kind> started (<how>).`, or `failed: could not start a host: <reason> (kiss-mini task <id>)` | confirmed: mods/kiss-mini/register.tsx:1118, mods/kiss-mini/register.tsx:873-876 |
 
-The pane has four delivery buttons: Merge into the base, Push, Draft PR and Discard. Only the owner's press runs them (confirmed: mods/kiss-mini/register.tsx:892, 902).
+The pane has four delivery buttons: Merge into the base, Push, Draft PR and Discard. Only the owner's press runs them (confirmed: mods/kiss-mini/register.tsx:888, 898).
 
 An agent with no mod runs the steps of the skill in place of the mod (confirmed: skills/kiss-mini/SKILL.md:14-18).
 
@@ -83,8 +83,8 @@ An agent with no mod runs the steps of the skill in place of the mod (confirmed:
 
 | Form | What it does | Mark |
 |---|---|---|
-| `kiss-doctor` | Check each agent whose CLI is on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:1809 |
-| `kiss-doctor <agent> ...` | Check only the named agents: `claude`, `codex`, `gemini`, `antigravity` | confirmed: skills/kiss-doctor/scripts/doctor.py:27, skills/kiss-doctor/scripts/doctor.py:1810-1812 |
+| `kiss-doctor` | Check each agent whose CLI is on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:1802 |
+| `kiss-doctor <agent> ...` | Check only the named agents: `claude`, `codex`, `gemini`, `antigravity` | confirmed: skills/kiss-doctor/scripts/doctor.py:27, skills/kiss-doctor/scripts/doctor.py:1803-1805 |
 | `kiss-doctor setup [<agent> ...]` | Print the numbered plan of what is missing. It installs nothing | confirmed: skills/kiss-doctor/SKILL.md:19-23, skills/kiss-doctor/scripts/doctor.py:9-10 |
 | `setup ... --apply <answer> --plan <id>` | Run the plan items named by the answer (`all`, `none` or numbers such as `1,3`). The skill runs it only after the owner's answer | confirmed: skills/kiss-doctor/SKILL.md:24-32, skills/kiss-doctor/scripts/doctor.py:803-813 |
 | `kiss-doctor feedback on` or `feedback off` | Switch the feedback mode for the agent that runs the skill. Claude Code: writes `env.KISS_FEEDBACK` ("1" or "0") in the user settings, after a backup. Other agents: prints what to add by hand | confirmed: skills/kiss-doctor/SKILL.md:13-17, skills/kiss-doctor/scripts/doctor.py:475-493 |
@@ -101,7 +101,7 @@ An agent with no mod runs the steps of the skill in place of the mod (confirmed:
 
 ## 3. Scripts
 
-Every script runs as `python3 -I <path> ...` and uses the standard library only. Each script takes `--selftest` as its one argument and runs its own checks. A wrong call prints the script's docstring on stderr and exits 1 (inferred: each `main` calls sys.exit with the docstring, for example skills/kiss-docs/scripts/cite.py:234-235).
+Every script runs as `python3 -I <path> ...` and uses the standard library only. Each script takes `--selftest` as its one argument and runs its own checks. A wrong call prints the script's docstring on stderr and exits 1 (inferred: each `main` calls sys.exit with the docstring, for example skills/kiss-docs/scripts/cite.py:235-236).
 
 ### kiss-harness (skills/kiss-harness/scripts/)
 
@@ -129,17 +129,17 @@ Every script runs as `python3 -I <path> ...` and uses the standard library only.
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `doctor.py [AGENT ...]` | One line per check: OK, INFO, WARN or FAIL, the agent, the check and, for a WARN or FAIL, the README section with the fix; then `<n> FAIL, <n> WARN, <n> INFO, <n> OK (<agents>)` | 0. 1 when a line is FAIL. 1 with an unknown agent or no agent on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:17-18, skills/kiss-doctor/scripts/doctor.py:1809-1815, skills/kiss-doctor/scripts/doctor.py:1828-1830 |
-| `doctor.py feedback on` or `off <agent>` | What changed or what to add by hand, and a line that says a new session is needed | 0. 1 on a wrong form or a settings file it cannot write | confirmed: skills/kiss-doctor/scripts/doctor.py:1793-1801 |
-| `doctor.py setup [AGENT ...]` | The numbered plan, with a plan id; installs nothing | 0 when the plan has no failure. 1 otherwise | confirmed: skills/kiss-doctor/scripts/doctor.py:9-10, skills/kiss-doctor/scripts/doctor.py:1803-1808 |
-| `doctor.py setup [AGENT ...] --apply <answer> --plan <id>` | Runs the chosen items one at a time and stops at the first failure; then the checks again and the steps by hand | 0 when all ran. 1 on a failure, a changed plan or an agent not on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:11-14, skills/kiss-doctor/scripts/doctor.py:803-813, skills/kiss-doctor/scripts/doctor.py:1808 |
+| `doctor.py [AGENT ...]` | One line per check: OK, INFO, WARN or FAIL, the agent, the check and, for a WARN or FAIL, the README section with the fix; then `<n> FAIL, <n> WARN, <n> INFO, <n> OK (<agents>)` | 0. 1 when a line is FAIL. 1 with an unknown agent or no agent on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:17-18, skills/kiss-doctor/scripts/doctor.py:1802-1808, skills/kiss-doctor/scripts/doctor.py:1821-1823 |
+| `doctor.py feedback on` or `off <agent>` | What changed or what to add by hand, and a line that says a new session is needed | 0. 1 on a wrong form or a settings file it cannot write | confirmed: skills/kiss-doctor/scripts/doctor.py:1786-1794 |
+| `doctor.py setup [AGENT ...]` | The numbered plan, with a plan id; installs nothing | 0 when the plan has no failure. 1 otherwise | confirmed: skills/kiss-doctor/scripts/doctor.py:9-10, skills/kiss-doctor/scripts/doctor.py:1796-1801 |
+| `doctor.py setup [AGENT ...] --apply <answer> --plan <id>` | Runs the chosen items one at a time and stops at the first failure; then the checks again and the steps by hand | 0 when all ran. 1 on a failure, a changed plan or an agent not on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:11-14, skills/kiss-doctor/scripts/doctor.py:803-813, skills/kiss-doctor/scripts/doctor.py:1801 |
 
 ### kiss-docs and kiss-code-clean
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `cite.py REPO PAGE ...` | One line per bad citation, then `citations <n>, bad <n>` | 0 all good. 1 a bad citation or a page with citations and no `Commit:` line. 2 a page that does not exist or a repo that is not a git repo | confirmed: skills/kiss-docs/scripts/cite.py:5, 9-15, skills/kiss-docs/scripts/cite.py:139-161, skills/kiss-docs/scripts/cite.py:231-238 |
-| `cite.py --move OLD NEW REPO PAGE ...` | Writes into each page the line numbers at commit NEW of each citation whose lines have the same text at OLD and NEW. Prints one line per citation that it left, with the reason, then `moved <n>, left <n>`. It never changes the `Commit:` line. Run it once: a second run moves the numbers again | 0 every citation has its line. 1 some were left. 2 as above, or on a commit that the repo does not have; then nothing is written | confirmed: skills/kiss-docs/scripts/cite.py:6, 17-21, skills/kiss-docs/scripts/cite.py:100-136 |
+| `cite.py REPO PAGE ...` | One line per bad citation, then `citations <n>, bad <n>` | 0 all good. 1 a bad citation or a page with citations and no `Commit:` line. 2 a page that does not exist or a repo that is not a git repo | confirmed: skills/kiss-docs/scripts/cite.py:5, 9-15, skills/kiss-docs/scripts/cite.py:140-162, skills/kiss-docs/scripts/cite.py:232-239 |
+| `cite.py --move OLD NEW REPO PAGE ...` | Writes into each page the line numbers at commit NEW of each citation whose lines have the same text at OLD and NEW. Prints one line per citation that it left, with the reason, then `moved <n>, left <n>`. It never changes the `Commit:` line. Run it once: a second run moves the numbers again | 0 every citation has its line. 1 some were left. 2 as above, or on a commit that the repo does not have; then nothing is written | confirmed: skills/kiss-docs/scripts/cite.py:6, 17-21, skills/kiss-docs/scripts/cite.py:101-137 |
 | `rank.py ROWS.json OUT.md` | The ranked table (also written to OUT.md) | 0. 2 on an unknown kind or strength, or when OUT.md exists. 1 on a wrong call | confirmed: skills/kiss-code-clean/scripts/rank.py:4-10, skills/kiss-code-clean/scripts/rank.py:20-23, skills/kiss-code-clean/scripts/rank.py:66-79 |
 
 ### kiss-dream (skills/kiss-dream/scripts/)
@@ -171,7 +171,7 @@ Before a write or a move, the guard checks the lock and that MEMDIR still equals
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `rules/feedback.py STEP SKILL` | The skill's feedback step when `KISS_FEEDBACK` is `1`; nothing for any other value | 0. 1 on a wrong call | confirmed: rules/feedback.py:4-5, rules/feedback.py:20-28, rules/feedback.py:53-59 |
+| `rules/feedback.py STEP SKILL` | The skill's feedback step when `KISS_FEEDBACK` is `1`; nothing for any other value | 0. 1 on a wrong call | confirmed: rules/feedback.py:4-5, rules/feedback.py:20-28, rules/feedback.py:54-60 |
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | One line per source: a finding, or "same" | 0 no change. 1 on any change. 2 when gh, npm or claude fails | confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:4-5, .claude/skills/kiss-check-update/scripts/check_update.py:32-35, .claude/skills/kiss-check-update/scripts/check_update.py:247-251 |
 | `check_update.py --update NAME ...` | `updated: <names>`; writes the current upstream into the record | 0. 1 with no name (the usage line) | confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:6-7, .claude/skills/kiss-check-update/scripts/check_update.py:261-267 |
 | `tools/leak_scan.py [repo [range]]` (default: this folder and `origin/main..HEAD`) | One line per finding with the commit and the place, or how many commits it read and `nothing found` | 0 nothing found. 1 found. 2 refused, with the reason: no word list, a bad pattern, an unknown range, no repository | confirmed: tools/leak_scan.py:4-9, 110-124 |
@@ -183,32 +183,32 @@ The check_update script lives in the owner's own skill folder of this repo (conf
 
 ## 4. MCP tools of the kiss-mini mod
 
-The mod registers its tools in the `kiss` MCP namespace, so their full names start with `mcp__kiss__` (confirmed: mods/kiss-mini/register.tsx:1130, mods/kiss-mini/register.tsx:1157). The mod runs on Claude Code only (inferred: only .claude-plugin/plugin.json:19-22 lists its hooks file). Every session gets `handoff`. Only the host session gets `progress` (confirmed: mods/kiss-mini/register.tsx:1042-1070). The host is the session whose `KISS_MINI_HOST` is `1` (confirmed: mods/kiss-mini/register.tsx:34).
+The mod registers its tools in the `kiss` MCP namespace, so their full names start with `mcp__kiss__` (confirmed: mods/kiss-mini/register.tsx:1126, mods/kiss-mini/register.tsx:1153). The mod runs on Claude Code only (inferred: only .claude-plugin/plugin.json:19-22 lists its hooks file). Every session gets `handoff`. Only the host session gets `progress` (confirmed: mods/kiss-mini/register.tsx:1038-1066). The host is the session whose `KISS_MINI_HOST` is `1` (confirmed: mods/kiss-mini/register.tsx:34).
 
 ### handoff
 
-Hand a side task to a background worker. It records the task and wakes the host, as `/kiss-mini` does (confirmed: mods/kiss-mini/register.tsx:1129-1130).
+Hand a side task to a background worker. It records the task and wakes the host, as `/kiss-mini` does (confirmed: mods/kiss-mini/register.tsx:1125-1126).
 
 | Parameter | Type | Meaning | Mark |
 |---|---|---|---|
-| `kind` | `code`, `bug`, `question` or `watch`. Required | The kind of task | confirmed: mods/kiss-mini/register.tsx:1053, mods/kiss-mini/register.tsx:1060 |
-| `title` | string. Required | The task's title | confirmed: mods/kiss-mini/register.tsx:1055, mods/kiss-mini/register.tsx:1060 |
-| `brief` | string, at most 1500 characters. Required by the schema | The lines from `Summary:` on; the mod writes the task id, Kind, Checkout, Task folder, Return and Rules lines itself | confirmed: mods/kiss-mini/register.tsx:88, mods/kiss-mini/register.tsx:1047, mods/kiss-mini/register.tsx:1056 |
-| `target` | string | Watch only: `pr <n>`, `run <id>` or a test command | confirmed: mods/kiss-mini/register.tsx:1054 |
-| `base` | string | The branch a code or bug task starts from. Default: the current branch of the session's folder | confirmed: mods/kiss-mini/register.tsx:1147 |
-| `return` | boolean | `true` sends the task's report back to the calling session as one message | confirmed: mods/kiss-mini/register.tsx:1049, mods/kiss-mini/register.tsx:1145 |
+| `kind` | `code`, `bug`, `question` or `watch`. Required | The kind of task | confirmed: mods/kiss-mini/register.tsx:1049, mods/kiss-mini/register.tsx:1056 |
+| `title` | string. Required | The task's title | confirmed: mods/kiss-mini/register.tsx:1051, mods/kiss-mini/register.tsx:1056 |
+| `brief` | string, at most 1500 characters. Required by the schema | The lines from `Summary:` on; the mod writes the task id, Kind, Checkout, Task folder, Return and Rules lines itself | confirmed: mods/kiss-mini/register.tsx:88, mods/kiss-mini/register.tsx:1043, mods/kiss-mini/register.tsx:1052 |
+| `target` | string | Watch only: `pr <n>`, `run <id>` or a test command | confirmed: mods/kiss-mini/register.tsx:1050 |
+| `base` | string | The branch a code or bug task starts from. Default: the current branch of the session's folder | confirmed: mods/kiss-mini/register.tsx:1143 |
+| `return` | boolean | `true` sends the task's report back to the calling session as one message | confirmed: mods/kiss-mini/register.tsx:1045, mods/kiss-mini/register.tsx:1141 |
 
-A watch ignores `brief` (inferred: the watch branch at mods/kiss-mini/register.tsx:1132-1140 never reads it).
+A watch ignores `brief` (inferred: the watch branch at mods/kiss-mini/register.tsx:1128-1136 never reads it).
 
 | Answer | When | Mark |
 |---|---|---|
-| `kiss-mini task <id> (<kind>) started (<how>).` and, when `return` is true, `Its report comes back to this session as one message.` | A code, bug or question task started. `<how>` is `sent` or `started a new host` | confirmed: mods/kiss-mini/register.tsx:1153, mods/kiss-mini/register.tsx:864, mods/kiss-mini/register.tsx:873 |
-| `kiss-mini task <id> (watch) started (<how>).` and, when `return` is true, `Its end comes back to this session as one message.` | A watch started | confirmed: mods/kiss-mini/register.tsx:1139 |
-| `failed: could not start a host: <reason> (kiss-mini task <id>)` | No host takes the task. The task ends `failed` | confirmed: mods/kiss-mini/register.tsx:89, mods/kiss-mini/register.tsx:877-890 |
-| `kiss-mini: a watch needs a target: pr <n>, run <id>, or a test command.` | A watch with no target | confirmed: mods/kiss-mini/register.tsx:1134 |
-| `kiss-mini: kind (code, bug, question or watch), title and brief are needed.` | A wrong kind, or no title or brief | confirmed: mods/kiss-mini/register.tsx:1141 |
-| `kiss-mini: the brief has <n> characters; at most 1500.` | A brief that is too long | confirmed: mods/kiss-mini/register.tsx:1142 |
-| `kiss-mini: <cwd> is on no branch: give a base.` | A code or bug task in a folder with no branch and no `base` | confirmed: mods/kiss-mini/register.tsx:1148 |
+| `kiss-mini task <id> (<kind>) started (<how>).` and, when `return` is true, `Its report comes back to this session as one message.` | A code, bug or question task started. `<how>` is `sent` or `started a new host` | confirmed: mods/kiss-mini/register.tsx:1149, mods/kiss-mini/register.tsx:860, mods/kiss-mini/register.tsx:869 |
+| `kiss-mini task <id> (watch) started (<how>).` and, when `return` is true, `Its end comes back to this session as one message.` | A watch started | confirmed: mods/kiss-mini/register.tsx:1135 |
+| `failed: could not start a host: <reason> (kiss-mini task <id>)` | No host takes the task. The task ends `failed` | confirmed: mods/kiss-mini/register.tsx:89, mods/kiss-mini/register.tsx:873-886 |
+| `kiss-mini: a watch needs a target: pr <n>, run <id>, or a test command.` | A watch with no target | confirmed: mods/kiss-mini/register.tsx:1130 |
+| `kiss-mini: kind (code, bug, question or watch), title and brief are needed.` | A wrong kind, or no title or brief | confirmed: mods/kiss-mini/register.tsx:1137 |
+| `kiss-mini: the brief has <n> characters; at most 1500.` | A brief that is too long | confirmed: mods/kiss-mini/register.tsx:1138 |
+| `kiss-mini: <cwd> is on no branch: give a base.` | A code or bug task in a folder with no branch and no `base` | confirmed: mods/kiss-mini/register.tsx:1144 |
 
 ### progress
 
@@ -216,48 +216,48 @@ A worker reports its plan's step as it starts it. Only the host registers it.
 
 | Parameter | Type | Meaning | Mark |
 |---|---|---|---|
-| `step` | number. Required | The step, counted from 1 | confirmed: mods/kiss-mini/register.tsx:1067-1068 |
-| `total` | number. Required | The number of steps | confirmed: mods/kiss-mini/register.tsx:1067-1068 |
+| `step` | number. Required | The step, counted from 1 | confirmed: mods/kiss-mini/register.tsx:1063-1064 |
+| `total` | number. Required | The number of steps | confirmed: mods/kiss-mini/register.tsx:1063-1064 |
 
-The mod finds the task by the calling worker's agent id. It answers `step <n> of <m> noted`, or `kiss-mini: no task runs in this loop.` when no task has that agent id (confirmed: mods/kiss-mini/register.tsx:1157-1162).
+The mod finds the task by the calling worker's agent id. It answers `step <n> of <m> noted`, or `kiss-mini: no task runs in this loop.` when no task has that agent id (confirmed: mods/kiss-mini/register.tsx:1153-1158).
 
 ## 5. Messages between sessions
 
-The sessions of the mod talk through `session.send`. The text of a task message starts with `KISS-MINI`. The host reads such a message in code, so its own model makes no turn for it (confirmed: mods/kiss-mini/register.tsx:1211-1214, mods/kiss-mini/register.tsx:1230). The host's model stays idle and drops each prompt that is not the person's own (confirmed: mods/kiss-mini/register.tsx:1289-1292).
+The sessions of the mod talk through `session.send`. The text of a task message starts with `KISS-MINI`. The host reads such a message in code, so its own model makes no turn for it (confirmed: mods/kiss-mini/register.tsx:1207-1210, mods/kiss-mini/register.tsx:1226). The host's model stays idle and drops each prompt that is not the person's own (confirmed: mods/kiss-mini/register.tsx:1285-1288).
 
-A sender wakes the host with one message. When the stored host has no beat in the last 3 minutes, or does not take the message, the mod starts a new host with `claude --bg --name kiss-mini --model haiku` and the environment `KISS_MINI_HOST=1` (confirmed: mods/kiss-mini/register.tsx:860-873, mods/kiss-mini/register.tsx:90).
+A sender wakes the host with one message. When the stored host has no beat in the last 3 minutes, or does not take the message, the mod starts a new host with `claude --bg --name kiss-mini --model haiku` and the environment `KISS_MINI_HOST=1` (confirmed: mods/kiss-mini/register.tsx:856-869, mods/kiss-mini/register.tsx:90).
 
 ### To the host
 
 | Text | Sent when | What the host does | Mark |
 |---|---|---|---|
-| `KISS-MINI task <id>` | A task is recorded | Starts the task | confirmed: mods/kiss-mini/register.tsx:884, mods/kiss-mini/register.tsx:1218-1221 |
-| `KISS-MINI stop <id> <key>` | `/kiss-mini stop <id>` | Stops the task, when the key is the task's own | confirmed: mods/kiss-mini/register.tsx:1106, mods/kiss-mini/register.tsx:1222 |
-| `KISS-MINI answer <id> <key>`, then the answer on the next lines | The owner sends an answer in the pane | Sends the answer to the waiting worker. A permission wait takes no answer here | confirmed: mods/kiss-mini/register.tsx:1327, mods/kiss-mini/register.tsx:1223-1229 |
+| `KISS-MINI task <id>` | A task is recorded | Starts the task | confirmed: mods/kiss-mini/register.tsx:880, mods/kiss-mini/register.tsx:1214-1217 |
+| `KISS-MINI stop <id> <key>` | `/kiss-mini stop <id>` | Stops the task, when the key is the task's own | confirmed: mods/kiss-mini/register.tsx:1102, mods/kiss-mini/register.tsx:1218 |
+| `KISS-MINI answer <id> <key>`, then the answer on the next lines | The owner sends an answer in the pane | Sends the answer to the waiting worker. A permission wait takes no answer here | confirmed: mods/kiss-mini/register.tsx:1323, mods/kiss-mini/register.tsx:1219-1225 |
 
-The key is a random value that only the mod reads from its ledger, so no model can write a valid stop or answer (confirmed: mods/kiss-mini/register.tsx:1216-1217).
+The key is a random value that only the mod reads from its ledger, so no model can write a valid stop or answer (confirmed: mods/kiss-mini/register.tsx:1212-1213).
 
 ### To a worker
 
 | Text | Sent when | Mark |
 |---|---|---|
-| `The owner answers your question: <text>` | The host gets an answer | confirmed: mods/kiss-mini/register.tsx:1227 |
-| `Your report says <state>, but:`, the missing items, then `Commit every change on your branch, run each check and write it with its result in the Tests line, then send the whole report again.` | A code report says ready or done, but checks are not shown or changes are not committed. Sent once per task | confirmed: mods/kiss-mini/register.tsx:643-648 |
+| `The owner answers your question: <text>` | The host gets an answer | confirmed: mods/kiss-mini/register.tsx:1223 |
+| `Your report says <state>, but:`, the missing items, then `Commit every change on your branch, run each check and write it with its result in the Tests line, then send the whole report again.` | A code report says ready or done, but checks are not shown or changes are not committed. Sent once per task | confirmed: mods/kiss-mini/register.tsx:639-644 |
 
 ### To the session that sent the task
 
-These messages go out only when the task has `return: true` (confirmed: mods/kiss-mini/register.tsx:654, mods/kiss-mini/register.tsx:561).
+These messages go out only when the task has `return: true` (confirmed: mods/kiss-mini/register.tsx:650, mods/kiss-mini/register.tsx:557).
 
 | Message | Sent when | Mark |
 |---|---|---|
-| The report message (lines below) | A worker's report ends the task | confirmed: mods/kiss-mini/register.tsx:654 |
-| The report message with `State: waiting for you` and an `Answer:` line | A worker asks for a permission, or waits for the owner | confirmed: mods/kiss-mini/register.tsx:591, mods/kiss-mini/register.tsx:445 |
-| The report message after a stop, with `Last stage:`, `Branch:`, `Uncommitted:` and `Worktree:` lines | The task is stopped | confirmed: mods/kiss-mini/register.tsx:558-562, mods/kiss-mini/register.tsx:541-548 |
-| `late report, after its stop: <summary>`, then the report message | A worker reports after its stop | confirmed: mods/kiss-mini/register.tsx:568-576 |
-| The report message with the watch's last status as the summary | A watch ends | confirmed: mods/kiss-mini/register.tsx:744-746 |
-| `kiss-mini <id>: merged into <base>; branch <branch> at <sha>` (a longer text when the branch is deleted, or when the worktree is removed or kept, with the reason and the folder) | The host sees that a ready branch is in its base | confirmed: mods/kiss-mini/register.tsx:713-718 |
+| The report message (lines below) | A worker's report ends the task | confirmed: mods/kiss-mini/register.tsx:650 |
+| The report message with `State: waiting for you` and an `Answer:` line | A worker asks for a permission, or waits for the owner | confirmed: mods/kiss-mini/register.tsx:587, mods/kiss-mini/register.tsx:441 |
+| The report message after a stop, with `Last stage:`, `Branch:`, `Uncommitted:` and `Worktree:` lines | The task is stopped | confirmed: mods/kiss-mini/register.tsx:554-558, mods/kiss-mini/register.tsx:537-544 |
+| `late report, after its stop: <summary>`, then the report message | A worker reports after its stop | confirmed: mods/kiss-mini/register.tsx:564-572 |
+| The report message with the watch's last status as the summary | A watch ends | confirmed: mods/kiss-mini/register.tsx:740-742 |
+| `kiss-mini <id>: merged into <base>; branch <branch> at <sha>` (a longer text when the branch is deleted, or when the worktree is removed or kept, with the reason and the folder) | The host sees that a ready branch is in its base | confirmed: mods/kiss-mini/register.tsx:709-714 |
 
-The report message has these lines, in this order (confirmed: mods/kiss-mini/register.tsx:439-452).
+The report message has these lines, in this order (confirmed: mods/kiss-mini/register.tsx:435-448).
 
 | Line | Content |
 |---|---|
@@ -269,4 +269,4 @@ The report message has these lines, in this order (confirmed: mods/kiss-mini/reg
 | `Tests:` | The report's Tests items, or `not reported` |
 | `Full log:` | The path of `report.md` in the task folder |
 
-The States a report may carry are `ready`, `done`, `failed` and `waiting for you`. A report with no State line is `failed`, except a question, which is `done` (confirmed: mods/kiss-mini/register.tsx:78, mods/kiss-mini/register.tsx:85). A code report that says `done` with commits on its branch becomes `ready` (confirmed: mods/kiss-mini/register.tsx:625-627).
+The States a report may carry are `ready`, `done`, `failed` and `waiting for you`. A report with no State line is `failed`, except a question, which is `done` (confirmed: mods/kiss-mini/register.tsx:78, mods/kiss-mini/register.tsx:85). A code report that says `done` with commits on its branch becomes `ready` (confirmed: mods/kiss-mini/register.tsx:621-623).

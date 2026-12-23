@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 6deb737443d7.
+Commit: 0bbeb674e45d.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -14,7 +14,7 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 |---|---|---|---|
 | `KISS_FEEDBACK` | off; only the value `1` turns it on, any other value or none is off | `rules/feedback.py` prints a skill's feedback step only when it is `1`. `kiss-doctor feedback on` or `off` writes `env.KISS_FEEDBACK` in the Claude Code user settings. | (confirmed: rules/feedback.py:21), (confirmed: rules/feedback.md:3-4), (confirmed: skills/kiss-doctor/scripts/doctor.py:480) |
 | `KISS_BIN` | `~/.local/bin` | `kiss-doctor` copies `cgcallers` into this folder. You put the folder on your PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:827), (confirmed: skills/kiss-doctor/scripts/doctor.py:569) |
-| `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:867) |
+| `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:863) |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:435), (confirmed: skills/kiss-harness/scripts/metrics.py:74) |
 | `KISS_LAB` | `kiss-lab` in the temp folder | The folder that the agents of the benchmark work in. A run refuses one inside a git repo. Only `bench/bench.py` and `bench/judge.py` use it. | (confirmed: bench/bench.py:23) |
 | `KISS_BENCH_RESULTS` | `bench/results/` | Where the benchmark's raw results go. | (confirmed: bench/bench.py:22) |
@@ -79,16 +79,16 @@ Each limit is a constant. To change one, edit the file.
 | `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |
 | Least CodeGraph version | 1.6.4; `kiss-doctor` warns about an older one | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:342) |
 | Least Python version | 3.9 | the check in `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:361) |
-| Mini: code workers at once | 3 from the harness, 1 from the owner's own task | `SLOTS` | (confirmed: mods/kiss-mini/register.tsx:26), (confirmed: mods/kiss-mini/register.tsx:793) |
-| Mini: code task time | 90 minutes, then it stops | `CODE_MAX` | (confirmed: mods/kiss-mini/register.tsx:23), (confirmed: mods/kiss-mini/register.tsx:723) |
-| Mini: brief length | 1500 characters | `BRIEF_MAX` | (confirmed: mods/kiss-mini/register.tsx:88), (confirmed: mods/kiss-mini/register.tsx:1142) |
+| Mini: code workers at once | 3 from the harness, 1 from the owner's own task | `SLOTS` | (confirmed: mods/kiss-mini/register.tsx:26), (confirmed: mods/kiss-mini/register.tsx:789) |
+| Mini: code task time | 90 minutes, then it stops | `CODE_MAX` | (confirmed: mods/kiss-mini/register.tsx:23), (confirmed: mods/kiss-mini/register.tsx:719) |
+| Mini: brief length | 1500 characters | `BRIEF_MAX` | (confirmed: mods/kiss-mini/register.tsx:88), (confirmed: mods/kiss-mini/register.tsx:1138) |
 | Mini: summary length | 600 characters | `SUMMARY_MAX` | (confirmed: mods/kiss-mini/register.tsx:17) |
-| Mini: watch check gap | 60 seconds at first and while a CI run is busy; no change doubles it, up to 10 minutes | `WATCH_FIRST`, `WATCH_IDLE` | (confirmed: mods/kiss-mini/register.tsx:20-21), (confirmed: mods/kiss-mini/register.tsx:736-737) |
-| Mini: watch life | 24 hours, then it ends as expired | `WATCH_MAX` | (confirmed: mods/kiss-mini/register.tsx:22), (confirmed: mods/kiss-mini/register.tsx:725-727) |
-| Mini: keep an ended task | 7 days, then the prune removes it | `KEEP_MS` | (confirmed: mods/kiss-mini/register.tsx:19), (confirmed: mods/kiss-mini/register.tsx:490) |
-| Mini: host counted gone | 3 minutes without a beat | `HOST_GONE` | (confirmed: mods/kiss-mini/register.tsx:90), (confirmed: mods/kiss-mini/register.tsx:863) |
-| Mini: status refresh | every 30 seconds | `STATUS_EVERY` | (confirmed: mods/kiss-mini/register.tsx:24), (confirmed: mods/kiss-mini/register.tsx:1202) |
-| Mini: ended tasks shown | 10, and each one that holds a worktree | `SHOW_ENDED` | (confirmed: mods/kiss-mini/register.tsx:29), (confirmed: mods/kiss-mini/register.tsx:1303) |
+| Mini: watch check gap | 60 seconds at first and while a CI run is busy; no change doubles it, up to 10 minutes | `WATCH_FIRST`, `WATCH_IDLE` | (confirmed: mods/kiss-mini/register.tsx:20-21), (confirmed: mods/kiss-mini/register.tsx:732-733) |
+| Mini: watch life | 24 hours, then it ends as expired | `WATCH_MAX` | (confirmed: mods/kiss-mini/register.tsx:22), (confirmed: mods/kiss-mini/register.tsx:721-723) |
+| Mini: keep an ended task | 7 days, then the prune removes it | `KEEP_MS` | (confirmed: mods/kiss-mini/register.tsx:19), (confirmed: mods/kiss-mini/register.tsx:486) |
+| Mini: host counted gone | 3 minutes without a beat | `HOST_GONE` | (confirmed: mods/kiss-mini/register.tsx:90), (confirmed: mods/kiss-mini/register.tsx:859) |
+| Mini: status refresh | every 30 seconds | `STATUS_EVERY` | (confirmed: mods/kiss-mini/register.tsx:24), (confirmed: mods/kiss-mini/register.tsx:1198) |
+| Mini: ended tasks shown | 10, and each one that holds a worktree | `SHOW_ENDED` | (confirmed: mods/kiss-mini/register.tsx:29), (confirmed: mods/kiss-mini/register.tsx:1299) |
 | Agent file size (docs gate warning) | 32768 bytes, or `agent_lines` lines | in `check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:233-237) |
 
 ## The docs gate, `CONFIG`

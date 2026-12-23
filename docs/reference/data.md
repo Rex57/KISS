@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 6deb737443d7.
+Commit: 0bbeb674e45d.
 
 Every file and store that KISS reads or writes: its form, who writes it, who reads it, and what you may delete. KISS has
 no database of its own: it keeps files in your repo's `.kiss/` folder, keys in Claude Code's plugin store (the mod only) and a
@@ -21,13 +21,13 @@ In this page, `R` is a run folder, `W` a run's worktree, `SCR` a run's scratch f
 | `<repo>/.kiss/runs/<YYYY-MM-DD>-<name>/` | One harness run: spec, decisions, tickets, reviews | After its close. First answer its `## Look back: open` lines: the next run reads them there | (inferred: skills/kiss-harness/SKILL.md:55, 59-61, no KISS step deletes a run folder) |
 | `<repo>/.kiss/runs/metrics.md` | One metrics line per run | Yes: the next record makes a new file, the old lines are lost | (confirmed: skills/kiss-harness/scripts/metrics.py:721-730) |
 | `<repo>/.kiss/worktrees/<run>/` | The run's git worktree | The close removes it, never by force | (confirmed: skills/kiss-harness/references/close.md:54-66) |
-| `<repo>/.kiss/worktrees/mini-<id>/` | A mini code task's git worktree | Use Discard in the pane: it also removes the branch | (confirmed: mods/kiss-mini/register.tsx:989-1009) |
+| `<repo>/.kiss/worktrees/mini-<id>/` | A mini code task's git worktree | Use Discard in the pane: it also removes the branch | (confirmed: mods/kiss-mini/register.tsx:985-1005) |
 | `<repo>/.kiss/scratch/<run>/` | Test logs and copies of the code | After the close: the close removes only the copies that a dead agent left | (inferred: skills/kiss-harness/references/close.md:69-73, no step removes the folder) |
-| `<repo>/.kiss/mini/<id>/` | One mini task's brief and report | The mod removes it 7 days after the task ends | (confirmed: mods/kiss-mini/register.tsx:471-492) |
+| `<repo>/.kiss/mini/<id>/` | One mini task's brief and report | The mod removes it 7 days after the task ends | (confirmed: mods/kiss-mini/register.tsx:467-488) |
 | `<repo>/.kiss/design/<name>/` | The working files of a system design | Only when no run can reopen the design: the loop back reads its map | (confirmed: skills/kiss-system-design/SKILL.md:14-19, 74-76) |
 | `<repo>/.kiss/clean/<date>.md` | A ranked clean-up list | Yes: no KISS step reads it later | (inferred: skills/kiss-code-clean/SKILL.md:66-73) |
 | `<repo>/.kiss/docs-build/<name>/` | The build files of a PDF | Yes, when the PDF is in `docs/pdf/` | (inferred: skills/kiss-docs/references/pdf.md:20-22, 42-43) |
-| The mod's store keys | The mini tasks and the host's beat | Not by hand: the mod removes them | (confirmed: mods/kiss-mini/register.tsx:486-492, 758-762) |
+| The mod's store keys | The mini tasks and the host's beat | Not by hand: the mod removes them | (confirmed: mods/kiss-mini/register.tsx:482-488, 754-758) |
 | `~/.cache/kiss-dream/<project>@<time>/` | One memory tidy-up's copies and drafts | The run moves it to the Trash at its end | (confirmed: skills/kiss-dream/SKILL.md:105-107) |
 | `<file>.kiss-backup-<time>` | The file as it was before `kiss-doctor` changed it | Yes, when you do not need the old text | (inferred: skills/kiss-doctor/scripts/doctor.py:496-506, no code removes a backup) |
 
@@ -136,18 +136,18 @@ moves transcripts: a run with a `run.json`, no `calls.jsonl` and no line here st
 ## A mini task's folder
 
 `T` = `<main checkout>/.kiss/mini/<id>/`. In no repository it is `$TMPDIR/kiss-mini/<id>/`, or `/tmp/kiss-mini/<id>/` with no
-`TMPDIR` (confirmed: mods/kiss-mini/register.tsx:42-46, 812-814). The id is the date and time, `MMDD-HHMMSS`; the mod takes UTC and adds `-2` when the id is taken
-(confirmed: mods/kiss-mini/register.tsx:1032-1038, skills/kiss-mini/SKILL.md:48).
+`TMPDIR` (confirmed: mods/kiss-mini/register.tsx:42-46, 808-810). The id is the date and time, `MMDD-HHMMSS`; the mod takes UTC and adds `-2` when the id is taken
+(confirmed: mods/kiss-mini/register.tsx:1028-1034, skills/kiss-mini/SKILL.md:48).
 
 | File | Holds | Written by | Evidence |
 |---|---|---|---|
 | `brief.md` | The worker's brief, at most 1,500 characters | The session, only without the mod | (confirmed: skills/kiss-mini/SKILL.md:56-57) |
-| `task.md` | The task's whole text, only when the mod cut the brief | The mod | (confirmed: mods/kiss-mini/register.tsx:376-390, 830) |
-| `report.md` | The worker's whole last message | The mod; without it, the session | (confirmed: mods/kiss-mini/register.tsx:571-572, 609-610, skills/kiss-mini/SKILL.md:66) |
-| `scratch/` | The worker's scratch files and copies of the code, and each file it makes for a git-ignored folder of the main checkout | The worker | (confirmed: skills/kiss-mini/references/handoff.md:95-97, 100-102) |
+| `task.md` | The task's whole text, only when the mod cut the brief | The mod | (confirmed: mods/kiss-mini/register.tsx:376-390, 826) |
+| `report.md` | The worker's whole last message | The mod; without it, the session | (confirmed: mods/kiss-mini/register.tsx:567-568, 605-606, skills/kiss-mini/SKILL.md:66) |
+| `scratch/` | The worker's scratch files and copies of the code, and each file it makes for a git-ignored folder of the main checkout | The worker | (confirmed: skills/kiss-mini/references/handoff.md:94-96, 99-101) |
 
 The mod keeps the folder, and the task's key, while the task still holds a worktree or an undelivered branch, and for 7 days after it
-ended or was delivered (confirmed: mods/kiss-mini/register.tsx:19, 486-492, 894-895). Without the mod, a merge or a discard removes only `scratch/` (confirmed: skills/kiss-mini/SKILL.md:86).
+ended or was delivered (confirmed: mods/kiss-mini/register.tsx:19, 482-488, 890-891). Without the mod, a merge or a discard removes only `scratch/` (confirmed: skills/kiss-mini/SKILL.md:86).
 
 ## The design, clean-up and PDF folders
 
@@ -162,51 +162,51 @@ ended or was delivered (confirmed: mods/kiss-mini/register.tsx:19, 486-492, 894-
 ## The mod's store
 
 The Claude Code mod keeps its tasks in the plugin store (`$.store`), which all sessions of the machine share
-(confirmed: mods/kiss-mini/register.tsx:1-2). KISS installed and KISS loaded with `--plugin-dir` each have their own store (confirmed: mods/kiss-mini/register.tsx:843-846). Times are in
-milliseconds (confirmed: mods/kiss-mini/register.tsx:19-24). The band and the pane draw from a copy of the tasks that each session refreshes (confirmed: mods/kiss-mini/register.tsx:31-32, 454-457).
+(confirmed: mods/kiss-mini/register.tsx:1-2). KISS installed and KISS loaded with `--plugin-dir` each have their own store (confirmed: mods/kiss-mini/register.tsx:839-842). Times are in
+milliseconds (confirmed: mods/kiss-mini/register.tsx:19-24). The band and the pane draw from a copy of the tasks that each session refreshes (confirmed: mods/kiss-mini/register.tsx:31-32, 450-453).
 
 | Key | Value | Removed | Evidence |
 |---|---|---|---|
-| `kiss-mini/task/<id>` | One `Task` (below) | With the task's folder, after 7 days | (confirmed: mods/kiss-mini/register.tsx:10, 35, 486-492) |
-| `kiss-mini/host` | `{sessionId, beat}`: the background host that new tasks go to, and its last beat (one per minute) | By a host whose own folder is gone | (confirmed: mods/kiss-mini/register.tsx:11, 860-864, 1017-1030, 1074-1078) |
-| `kiss-mini/beat/<sessionId>` | `{sessionId, beat}`: one per host | When the beat is 3 minutes old, or its host's folder is gone | (confirmed: mods/kiss-mini/register.tsx:12-13, 90, 758-762, 1021-1028) |
+| `kiss-mini/task/<id>` | One `Task` (below) | With the task's folder, after 7 days | (confirmed: mods/kiss-mini/register.tsx:10, 35, 482-488) |
+| `kiss-mini/host` | `{sessionId, beat}`: the background host that new tasks go to, and its last beat (one per minute) | By a host whose own folder is gone | (confirmed: mods/kiss-mini/register.tsx:11, 856-860, 1013-1026, 1070-1074) |
+| `kiss-mini/beat/<sessionId>` | `{sessionId, beat}`: one per host | When the beat is 3 minutes old, or its host's folder is gone | (confirmed: mods/kiss-mini/register.tsx:12-13, 90, 754-758, 1017-1024) |
 
 ### The fields of a Task
 
 | Field | Form | Meaning | Evidence |
 |---|---|---|---|
-| `id` | text | The task's id | (confirmed: mods/kiss-mini/types.d.ts:7, mods/kiss-mini/register.tsx:1032-1038) |
+| `id` | text | The task's id | (confirmed: mods/kiss-mini/types.d.ts:7, mods/kiss-mini/register.tsx:1028-1034) |
 | `kind` | `question`, `code`, `bug`, `watch` | The kind of task | (confirmed: mods/kiss-mini/types.d.ts:8) |
-| `title` | text | The task's words, or the title of a hand-off | (confirmed: mods/kiss-mini/types.d.ts:44, mods/kiss-mini/register.tsx:1102, 1145) |
+| `title` | text | The task's words, or the title of a hand-off | (confirmed: mods/kiss-mini/types.d.ts:44, mods/kiss-mini/register.tsx:1098, 1141) |
 | `brief` | text | A hand-off's own brief; absent for your `/kiss-mini` | (confirmed: mods/kiss-mini/types.d.ts:38-39) |
 | `now` | true | `--now`: the worker skips its three checks | (confirmed: mods/kiss-mini/types.d.ts:40-41) |
 | `return` | true or false | The report goes back to the sender as one message | (confirmed: mods/kiss-mini/types.d.ts:42-43) |
-| `sender`, `cwd` | session id, path | The session that asked, and its folder | (confirmed: mods/kiss-mini/types.d.ts:45-46, mods/kiss-mini/register.tsx:1101-1102) |
-| `key` | random UUID | An answer or a stop must carry it | (confirmed: mods/kiss-mini/types.d.ts:22-23, mods/kiss-mini/register.tsx:1102, 1216-1223) |
+| `sender`, `cwd` | session id, path | The session that asked, and its folder | (confirmed: mods/kiss-mini/types.d.ts:45-46, mods/kiss-mini/register.tsx:1097-1098) |
+| `key` | random UUID | An answer or a stop must carry it | (confirmed: mods/kiss-mini/types.d.ts:22-23, mods/kiss-mini/register.tsx:1098, 1212-1219) |
 | `state` | `working`, `waiting for you`, `ready`, `watching`, `done`, `failed` | Where the task is | (confirmed: mods/kiss-mini/types.d.ts:3, 47) |
 | `wait` | `permission` | It waits for a permission in the host session, not for an answer | (confirmed: mods/kiss-mini/types.d.ts:34-35) |
-| `started`, `finished` | time | When you asked; when the report or the stop came | (confirmed: mods/kiss-mini/types.d.ts:48-49, mods/kiss-mini/register.tsx:554, 613) |
-| `claimed` | time | The start of the worker's 90 minutes; it starts again after a wait | (confirmed: mods/kiss-mini/types.d.ts:24-25, mods/kiss-mini/register.tsx:599, 723, 826-829) |
-| `host`, `agentId` | ids | The host session and the worker | (confirmed: mods/kiss-mini/types.d.ts:52-53, mods/kiss-mini/register.tsx:796, 838-840) |
+| `started`, `finished` | time | When you asked; when the report or the stop came | (confirmed: mods/kiss-mini/types.d.ts:48-49, mods/kiss-mini/register.tsx:550, 609) |
+| `claimed` | time | The start of the worker's 90 minutes; it starts again after a wait | (confirmed: mods/kiss-mini/types.d.ts:24-25, mods/kiss-mini/register.tsx:595, 719, 826-829) |
+| `host`, `agentId` | ids | The host session and the worker | (confirmed: mods/kiss-mini/types.d.ts:52-53, mods/kiss-mini/register.tsx:792, 834-836) |
 | `made` | true | Its worktree is made | (confirmed: mods/kiss-mini/types.d.ts:32-33) |
-| `step`, `total` | numbers | The worker's progress, step n of m | (confirmed: mods/kiss-mini/types.d.ts:16-18, mods/kiss-mini/register.tsx:1156-1162) |
-| `lastTool`, `calls` | text, list of 5 | The worker's last tool calls, 100 characters each | (confirmed: mods/kiss-mini/types.d.ts:19-20, mods/kiss-mini/register.tsx:1196-1203) |
-| `status` | text | A worker's one-line status, or a watch's last result | (confirmed: mods/kiss-mini/types.d.ts:12, mods/kiss-mini/register.tsx:781, 743) |
-| `statusAt` | time | When a new status line was last asked for | (confirmed: mods/kiss-mini/types.d.ts:21, mods/kiss-mini/register.tsx:1201-1206) |
-| `watch`, `target` | `pr`, `run` or `test`; text | What a watch checks: a number, an id or a command | (confirmed: mods/kiss-mini/types.d.ts:9-11, mods/kiss-mini/register.tsx:494-498) |
-| `next`, `every` | time, milliseconds | The next check, and the gap between checks | (confirmed: mods/kiss-mini/types.d.ts:13-14, mods/kiss-mini/register.tsx:731-743) |
-| `changes`, `seen` | numbers | The changes a watch saw, and those the sender was told of | (confirmed: mods/kiss-mini/types.d.ts:15, 36-37, mods/kiss-mini/register.tsx:461-464) |
+| `step`, `total` | numbers | The worker's progress, step n of m | (confirmed: mods/kiss-mini/types.d.ts:16-18, mods/kiss-mini/register.tsx:1152-1158) |
+| `lastTool`, `calls` | text, list of 5 | The worker's last tool calls, 100 characters each | (confirmed: mods/kiss-mini/types.d.ts:19-20, mods/kiss-mini/register.tsx:1192-1199) |
+| `status` | text | A worker's one-line status, or a watch's last result | (confirmed: mods/kiss-mini/types.d.ts:12, mods/kiss-mini/register.tsx:777, 739) |
+| `statusAt` | time | When a new status line was last asked for | (confirmed: mods/kiss-mini/types.d.ts:21, mods/kiss-mini/register.tsx:1197-1202) |
+| `watch`, `target` | `pr`, `run` or `test`; text | What a watch checks: a number, an id or a command | (confirmed: mods/kiss-mini/types.d.ts:9-11, mods/kiss-mini/register.tsx:490-494) |
+| `next`, `every` | time, milliseconds | The next check, and the gap between checks | (confirmed: mods/kiss-mini/types.d.ts:13-14, mods/kiss-mini/register.tsx:727-739) |
+| `changes`, `seen` | numbers | The changes a watch saw, and those the sender was told of | (confirmed: mods/kiss-mini/types.d.ts:15, 36-37, mods/kiss-mini/register.tsx:457-460) |
 | `stopped` | true | Stopped by you, the time limit or a failed start | (confirmed: mods/kiss-mini/types.d.ts:26-27) |
 | `sentBack` | true | The report went back to the worker once | (confirmed: mods/kiss-mini/types.d.ts:28-29) |
 | `late` | true | The report that came after a stop is saved | (confirmed: mods/kiss-mini/types.d.ts:30-31) |
-| `report` | text | The summary (600 characters), or the reason of the stop | (confirmed: mods/kiss-mini/types.d.ts:54, mods/kiss-mini/register.tsx:85, 554, 613) |
-| `folder`, `log` | paths | `T`, and its `report.md` | (confirmed: mods/kiss-mini/types.d.ts:55-57, mods/kiss-mini/register.tsx:609-613) |
-| `notified`, `rmToasted` | true | Its end, or a failed folder removal, was shown once | (confirmed: mods/kiss-mini/types.d.ts:58-60, mods/kiss-mini/register.tsx:465-466, 479-482) |
-| `repo`, `base`, `branch`, `worktree` | paths, names | A code task's main checkout, base branch, `mini/<id>` branch and worktree | (confirmed: mods/kiss-mini/types.d.ts:61-64, 75-77, mods/kiss-mini/register.tsx:58-63, 1117) |
-| `diff`, `ahead`, `head` | text, number, sha | At the report: the change's size, its commits, its last commit | (confirmed: mods/kiss-mini/types.d.ts:65-69, mods/kiss-mini/register.tsx:618-622) |
-| `tests`, `pr` | text | The report's `Tests:` line, and its pull request body | (confirmed: mods/kiss-mini/types.d.ts:70-71, mods/kiss-mini/register.tsx:623-624) |
-| `busy` | `merge`, `push`, `pr`, `discard` | A delivery under way | (confirmed: mods/kiss-mini/types.d.ts:1, 73-74, mods/kiss-mini/register.tsx:935) |
-| `delivered`, `deliveredAt` | the same words; time | How and when it was delivered. A press then drops `pr`, `diff` and `tests` | (confirmed: mods/kiss-mini/types.d.ts:50-51, 72, mods/kiss-mini/register.tsx:1009-1010) |
+| `report` | text | The summary (600 characters), or the reason of the stop | (confirmed: mods/kiss-mini/types.d.ts:54, mods/kiss-mini/register.tsx:85, 550, 609) |
+| `folder`, `log` | paths | `T`, and its `report.md` | (confirmed: mods/kiss-mini/types.d.ts:55-57, mods/kiss-mini/register.tsx:605-609) |
+| `notified`, `rmToasted` | true | Its end, or a failed folder removal, was shown once | (confirmed: mods/kiss-mini/types.d.ts:58-60, mods/kiss-mini/register.tsx:461-462, 475-478) |
+| `repo`, `base`, `branch`, `worktree` | paths, names | A code task's main checkout, base branch, `mini/<id>` branch and worktree | (confirmed: mods/kiss-mini/types.d.ts:61-64, 75-77, mods/kiss-mini/register.tsx:58-63, 1113) |
+| `diff`, `ahead`, `head` | text, number, sha | At the report: the change's size, its commits, its last commit | (confirmed: mods/kiss-mini/types.d.ts:65-69, mods/kiss-mini/register.tsx:614-618) |
+| `tests`, `pr` | text | The report's `Tests:` line, and its pull request body | (confirmed: mods/kiss-mini/types.d.ts:70-71, mods/kiss-mini/register.tsx:619-620) |
+| `busy` | `merge`, `push`, `pr`, `discard` | A delivery under way | (confirmed: mods/kiss-mini/types.d.ts:1, 73-74, mods/kiss-mini/register.tsx:931) |
+| `delivered`, `deliveredAt` | the same words; time | How and when it was delivered. A press then drops `pr`, `diff` and `tests` | (confirmed: mods/kiss-mini/types.d.ts:50-51, 72, mods/kiss-mini/register.tsx:1005-1006) |
 
 ## kiss-dream's private folder
 
@@ -277,15 +277,15 @@ named sources (confirmed: .claude/skills/kiss-check-update/scripts/check_update.
 
 KISS asks for no password and stores none on purpose (not confirmed: no line of the code states it for every store). What is known:
 
-- A hand-off brief and a feedback block must hold no secret (confirmed: skills/kiss-mini/references/handoff.md:48, rules/feedback.md:20-22).
+- A hand-off brief and a feedback block must hold no secret (confirmed: skills/kiss-mini/references/handoff.md:47, rules/feedback.md:21-23).
 - A reviewer writes a test token to a file in `SCR` and prints only its path, so `.kiss/scratch/` can hold test tokens
   (confirmed: skills/kiss-harness/templates/reviewer.md:3). The facts file names the test accounts and how to sign in (confirmed: skills/kiss-harness/templates/project.md:42-46).
 - `calls.jsonl` keeps each Bash command whole, and the mod's store keeps the start of a worker's last 5 calls, so a secret typed
-  into a command is saved there (inferred: skills/kiss-harness/scripts/metrics.py:61, 476-477, mods/kiss-mini/register.tsx:1196-1203).
+  into a command is saved there (inferred: skills/kiss-harness/scripts/metrics.py:61, 476-477, mods/kiss-mini/register.tsx:1192-1199).
 - A backup of `settings.json` holds every value of that file, also a secret in its `env` (inferred: skills/kiss-doctor/scripts/doctor.py:496-506).
 - kiss-dream's folder holds the old notes, secrets too, until the Trash; the memory gate fails a new note with a secret
   (confirmed: skills/kiss-dream/SKILL.md:106-107, skills/kiss-dream/scripts/check_memory.py:20-22, 60-62).
-- A task's `key` is a random value for the mod's own messages, not a login (confirmed: mods/kiss-mini/register.tsx:1216-1217).
+- A task's `key` is a random value for the mod's own messages, not a login (confirmed: mods/kiss-mini/register.tsx:1212-1213).
 - `proof.py` records only the host, owner and name of the repo, because its address can hold a token (confirmed: skills/kiss-harness/scripts/proof.py:113-120, 275-276).
 
 ## Open questions
@@ -294,4 +294,4 @@ KISS asks for no password and stores none on purpose (not confirmed: no line of 
 - Should a step remove `.kiss/scratch/<run>/` after the close? None does (inferred: skills/kiss-harness/references/close.md:69-73).
 - The `status` word without the mod lists only folders with a `brief.md`, and the mod writes none: must it also list
   the tasks of the mod?
-  (confirmed: skills/kiss-mini/SKILL.md:78-79, mods/kiss-mini/register.tsx:824-836)
+  (confirmed: skills/kiss-mini/SKILL.md:78-79, mods/kiss-mini/register.tsx:820-832)
