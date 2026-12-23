@@ -142,8 +142,9 @@ your yes stay. A second agent compared each old text with the new one, and the r
 
 ### The scripts: speed, wait and answers
 
-The agent runs a script and reads only its answer, so the length of a script costs no context. Three things count: how fast it
-is, who waits for it, and whether its answer is right. Both versions ran with the same command on the same input:
+**KISS has 16 scripts**, all in Python with the standard library only. KISS 3 had 16 too: `briefs.py` is gone and `heavy.py` is
+new. The agent runs a script and reads only its answer, so the length of a script costs no context. Three things count: how
+fast it is, who waits for it, and whether its answer is right. Both versions ran with the same command on the same input:
 
 | Script | What it does | KISS 3 | KISS 4 | Who waits for it | The answers of both versions |
 |---|---|---|---|---|---|
@@ -154,15 +155,23 @@ is, who waits for it, and whether its answer is right. Both versions ran with th
 | `metrics.py --context` | Shows which agent is near its context limit | 2.7 s | 1.0 s, **63% less** | One agent, before each new message to it | The same for 4 past runs |
 | `heavy.py` | The queue for heavy tests | not there | under 0.1 s for each test | Only a test that has no room; its agent can go on with other work | New: 12 copies of its own test at the same time, three times, no failure |
 | `proof.py` | Runs the tests on your CI service | your CI's time | your CI's time | Nobody: it runs beside the work, until the close | Its own test |
-| `tickets.py`, `prompt.py`, `feedback.py` | Check and plan the tickets, fill the prompts, print the feedback rule | under 0.1 s | under 0.1 s | No wait that you notice | Their own tests |
+| `tickets.py` | Checks the tickets, plans one or two implementers, and gives each one its next tickets | under 0.1 s | under 0.1 s | No wait that you notice | Its own test |
+| `prompt.py` | Fills the prompt of each agent and keeps the clock of the run | under 0.1 s | under 0.1 s | No wait that you notice | Its own test |
+| `feedback.py` | Prints the feedback step when the feedback mode is on | under 0.1 s | under 0.1 s | No wait that you notice | Its own test |
 | `doctor.py` | Checks a device for a run | 3.9 s | 3.9 s | You: only you start it | Its own test |
-| `inventory.py`, `move_docs.py`, `check_docs.py`, `rank.py`, `check_memory.py`, `guard.py` | List and move docs pages, the docs gate, sort the clean-up list, check and protect the memory notes | 0.5 s or less | 0.5 s or less | No wait that you notice | The code did not change |
+| `inventory.py` | Lists every docs page with its links | 0.5 s | 0.5 s | No wait that you notice | The code did not change |
+| `move_docs.py` | Moves docs pages and repairs the links to them | 0.2 s | 0.2 s | No wait that you notice | The code did not change |
+| `check_docs.py` | The docs gate: finds broken links, old names and pages that no page links | 0.1 s | 0.1 s | No wait that you notice | The code did not change |
+| `rank.py` | Sorts the list of code to clean up | 0.1 s | 0.1 s | No wait that you notice | The code did not change |
+| `check_memory.py` | Checks the memory notes and their index | under 0.1 s | under 0.1 s | No wait that you notice | The code did not change |
+| `guard.py` | Protects the memory notes when another program writes them at the same time | under 0.1 s | under 0.1 s | No wait that you notice | The code did not change |
 | `briefs.py` | Collected code for each ticket | 1.6 s | removed | Nobody | Agents with it read no less code |
 
 `callcheck.py` and `cgcallers.py` gain only on JavaScript and TypeScript names; with Python names they took 2 to 3 seconds
 before too, and they still do. The two, and `cite.py`, were timed on this repo; `metrics.py` and the docs scripts on a
 project with 259 indexed code files and 1.3 GB of session logs. Each script has its own test, and all of them run before a
-release.
+release. The other scripts of this repo (its tests, the leak scan, the benchmark, the update check) are for people who work
+on KISS; a run never uses them.
 
 ## The workflow, from left to right
 
