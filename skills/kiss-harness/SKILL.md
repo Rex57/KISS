@@ -145,7 +145,8 @@ the "Without it" column says.
 
 6. **A risky ticket** is reviewed alone as soon as the implementer names it: step 7 on its commits, with `t<the ticket's
    number>` in place of n in each file name and as `ROUND` in each `prompt.py` step (T-3: `review-t3.md`, `sort-t3.json`,
-   `fix-t3.md`, `answer-t3.md`; its second round `t3-2`). At once send the implementer `tickets.py continue R --review <ID>`:
+   `fix-t3.md`, `answer-t3.md`; its second round `t3-2`). At once send the implementer `tickets.py continue R --review <ID>` (with two implementers
+   `tickets.py continue R --lane N --review <ID>`):
    the open tickets that do not depend on the risky one. When it prints nothing, each open ticket waits: send no message.
    The solo review's fix round goes to the implementer at its next stop.
 

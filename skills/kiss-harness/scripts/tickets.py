@@ -671,6 +671,12 @@ def selftest():
         git(w2, "merge", "-q", "one")
         assert say("continue", run, "--lane", "2")[0].startswith("continue: open tickets T-3 (t-3), T-4 (t-4).")
         assert say("continue", run, "--lane", "1")[0].startswith("continue: open tickets T-2 (t-2), T-5 (t-5).")
+        for argv in (["continue", run], ["continue", run, "--review", "T-3"]):   # two lanes: whose message?
+            try:
+                say(*argv)
+                raise AssertionError(f"must stop: {argv}")
+            except SystemExit as x:
+                assert x.code == f"continue: with two implementers, name one: continue {run} --lane 1 or 2", x.code
         os.remove(os.path.join(run, "marks.json"))                      # unknown is not merged, and says so
         out, err = say("continue", run, "--lane", "2")
         assert "T-3" not in out and "cannot tell whether T-1 is merged" in err, (out, err)
@@ -886,6 +892,8 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         lane, there = None, lambda tid: False
         if flags["--lane"]:
             lane, there = lane_of_run(run, flags["--lane"][0])
+        elif len(lanes_of(run) or []) > 1:
+            sys.exit(f"continue: with two implementers, name one: continue {run} --lane 1 or 2")
         # D14: ELAPSED= and BUDGET= read as prompt.py reads its values; a bare number or another word is refused
         words = argv[3:]
         if any("=" not in a for a in words):
