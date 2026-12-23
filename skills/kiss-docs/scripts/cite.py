@@ -49,8 +49,9 @@ def citations(text):
     return out
 
 
+@functools.lru_cache(None)
 def lines_at(repo, sha, path):
-    """The lines of path at sha, or None when it is not there."""
+    """The lines of path at sha, or None when it is not there. Read once: a page cites one file many times."""
     r = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (sha, path)], capture_output=True)
     return r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else None
 
