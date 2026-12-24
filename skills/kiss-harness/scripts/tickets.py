@@ -9,7 +9,8 @@
   python3 -I tickets.py open RUN         the open tickets, one per line
   python3 -I tickets.py plan RUN [--one] one or two implementers ("lanes"), from depends_on and files: two only when the
                                          second saves at least 20% of the build weight (--one: the owner wants one).
-                                         Writes RUN/lanes.json and prints the plan
+                                         Writes RUN/lanes.json and prints the plan, a WARN for each line that the facts
+                                         file lacks, and the offer of a remote proof: all of it is for the tickets gate
   python3 -I tickets.py merge RUN N      take the other implementer's finished commits into implementer N's worktree
                                          (run.json's W, BR, W2, BR2), only while N is stopped. Exit 3 on a conflict, with the
                                          text for implementer N; a conflict, a refusal and a stop in the middle leave the
@@ -211,10 +212,15 @@ CI_FILES = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.y
 LONG_CHECK = 10   # minutes: a longer full check is worth a run on CI
 
 
+def facts_of(run):
+    """(the repo, its facts file) of a run folder, <repo>/.kiss/runs/<run>."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(run))))
+    return repo, (prompt.read_run(run) or {}).get("PROJECT") or os.path.join(repo, ".kiss", "project.md")
+
+
 def offer(run):
     """What the tickets gate says about a remote proof, or "": nothing once the facts file answers it."""
-    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(run))))       # <repo>/.kiss/runs/<run>
-    facts = (prompt.read_run(run) or {}).get("PROJECT") or os.path.join(repo, ".kiss", "project.md")
+    repo, facts = facts_of(run)
     try:
         with open(facts) as f:
             text = f.read()
@@ -759,6 +765,9 @@ def selftest():
         with contextlib.redirect_stdout(out):
             main(["tickets.py", "plan", run])
         assert out.getvalue().startswith("plan: 2 implementers") and "\nremote proof, ask the owner once" in out.getvalue()
+        for line in ("Flake check:", "Heavy tests:"):                    # the gate shows what a missing facts line means
+            assert f"\nWARN: the facts file has no `{line}` line: {prompt.FACTS[line]}\n" in out.getvalue(), out.getvalue()
+        assert "no `Full check time:`" not in out.getvalue(), "a line that is there gives no WARN"
     os.environ.pop("KISS_HEAVY_FREE_GB")
     os.environ.update({k: v for k, v in kept.items() if v is not None})
     # a dry run of two lanes in a scratch repo, with no model
@@ -906,7 +915,7 @@ def main(argv, lookup=cgcallers.call, now=time.time):
         one = argv[3:] == ["--one"]
         p = plan(rows, one)
         replace(os.path.join(run, "lanes.json"), p)
-        print("\n".join(x for x in (plan_text(rows, p, one), offer(run)) if x))
+        print("\n".join(x for x in (plan_text(rows, p, one), *prompt.unset(facts_of(run)[1]), offer(run)) if x))
     elif cmd == "pass":
         if len(argv) not in (4, 5):
             sys.exit(__doc__)
