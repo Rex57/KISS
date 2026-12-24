@@ -1088,7 +1088,7 @@ def selftest():
         fails, once = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
         unran = once.replace("not run", "not run again")                        # two in a row: no more proofs
         local = f"Full check at {head}: pass\n"                                 # F3: a local pass clears a failure that no proof can run again
-        for text, why in ((fails + local, "fix the failed test"), (fails + unran + local, ""), (fails + once + once.replace(old, "c" * 40) + local, ""),
+        for text, why in ((fails + local, "fix the failed test"), (unran + fails + local, ""), (fails + unran + local, ""), (fails + once + once.replace(old, "c" * 40) + local, ""),
                           (once + fails + local, "fix the failed test"), (fails + once + local, "fix the failed test"),
                           (unran + local + fails, "fix the failed test"), (unran + fails + f"Full check at {head}: pass (remote proof)\n", "Remote proof at"),
                           (unran + fails + f"Full check at {old}: pass\n", "HEAD")):

@@ -59,13 +59,14 @@ def lines(R):
 
 
 def spent(results):
-    """Why no more proofs run in this run, or "": the last two results are "could not run" (one commit twice: AGAIN), or what
-    a command pushed is not known (a new proof of that commit would read a wrong push as one from before). An open one is no result."""
+    """Why no more proofs run in this run, or "": two results in a row are "could not run" (one commit twice: AGAIN), or what a
+    command pushed is not known (a new proof of that commit would read a wrong push as one from before). An open one is no
+    result. A later result changes nothing: metrics.py reads the same answer at the close."""
     done = [r for r in results if not r.startswith("open")]
     if any(r.startswith(UNRUN) and NOT_LISTED in r for r in done):
         return f"what an earlier proof pushed is not known ({NOT_LISTED})"
-    if done and (done[-1].startswith(AGAIN) or len(done) > 1 and all(r.startswith(UNRUN) for r in done[-2:])):
-        return "the last two proofs of this run could not run"
+    if any(b.startswith(AGAIN) or a.startswith(UNRUN) and b.startswith(UNRUN) for a, b in zip([""] + done, done)):
+        return "two proofs in a row could not run"
     return ""
 
 
@@ -549,12 +550,16 @@ def selftest(part=""):
             ruled(noted % 2)
             assert cli(b)[0] == cli(a)[0] == 3 and lines(R) == [(b, "could not run: exit 2"), (a, "could not run: exit 2")], lines(R)
             os.remove(ran)
-            refused("the last two proofs of this run could not run: no more proofs, the close needs the local full check")
+            refused("two proofs in a row could not run: no more proofs, the close needs the local full check")
             ruled(noted % 2)
             assert cli(a)[0] == 3 and cli(a) == (3, f"Remote proof at {a}: could not run again: exit 2\n"), lines(R)
             os.remove(ran)
             for sha in (a, b):
-                refused("the last two proofs of this run could not run", sha)
+                refused("two proofs in a row could not run", sha)
+            for record in (unran % b + unran % c, (unran % b).replace("not run", "not run again")):        # also with a later result
+                ruled(noted % 0)
+                write(book, record + f"Remote proof at {'d' * 40}: fail\n")
+                refused("two proofs in a row could not run")
             # ... and one is enough when what its command pushed is not known: a new proof would read that push as an old one
             for why in ("origin did not list its branches after the command, whose own result was: pass",
                         "stopped before its result; origin did not list its branches, so what it pushed is not known"):
