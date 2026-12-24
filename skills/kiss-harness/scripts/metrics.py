@@ -668,8 +668,8 @@ def refusal(R):
     if re.match(r"pass(ed)? \(remote proof\)", result, re.I) and (head, "pass") not in proof.LINE.findall(text):
         return f"the last full check in {R}/decisions.md names a remote proof, and it has no `Remote proof at {head}: pass` line"
     proofs = list(proof.LINE.finditer(text))
-    # after a "could not run" no proof runs again, so a local pass written below a failure at HEAD clears it
-    unran = any(p.group(2).startswith("could not run") for p in proofs)
+    # once no proof can run again, a local pass written below a failure at HEAD clears it
+    unran = proof.spent([p.group(2) for p in proofs])
     for p in proofs:                              # a failure at an older commit does not hold the close; an open proof does
         at, result = p.groups()
         line = f"`Remote proof at {at}: {result}` in {R}/decisions.md"
@@ -1075,9 +1075,11 @@ def selftest():
                           (f"Remote proof at {head}: could not run: exit 2\nFull check at {head}: pass (local: the remote proof could not run)\n", "")):
             run_folder(d, text)
             assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
-        fails, unran = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
+        fails, once = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
+        unran = once.replace("not run", "not run again")                        # two in a row: no more proofs
         local = f"Full check at {head}: pass\n"                                 # F3: a local pass clears a failure that no proof can run again
-        for text, why in ((fails + local, "fix the failed test"), (unran + fails + local, ""), (fails + unran + local, ""),
+        for text, why in ((fails + local, "fix the failed test"), (fails + unran + local, ""), (fails + once + once.replace(old, "c" * 40) + local, ""),
+                          (once + fails + local, "fix the failed test"), (fails + once + local, "fix the failed test"),
                           (unran + local + fails, "fix the failed test"), (unran + fails + f"Full check at {head}: pass (remote proof)\n", "Remote proof at"),
                           (unran + fails + f"Full check at {old}: pass\n", "HEAD")):
             run_folder(d, text)

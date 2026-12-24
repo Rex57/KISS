@@ -52,18 +52,21 @@ needs the owner's yes to its push at its tickets gate.
      before. Tell the owner at once, with the name. The owner decides how to undo it; you remove nothing on origin. Start no
      other proof until the project's command is corrected. A new proof of that commit gives this failure again while the commit is
      still there; once the owner has taken it off, the command's own result counts.
-   - `could not run`: tell the owner in one line. It is no pass and no skip: the script starts no more proofs in this run, and
-     the close runs the local full check.
+   - `could not run`: tell the owner in one line. It is no pass and no skip. When the project's command is at fault, its
+     correction is a fix-now line. Start the next proof as usual, or one of the same commit when the cause is gone (CI had no
+     free computer). After two in a row, or when origin did not list its branches after the command, the script starts no more
+     proofs in this run, and the close runs the local full check. Never run the project's command by hand in its place: nothing
+     then checks what it pushed.
    - No line, and the script says "refused" (exit 2): no proof ran (also when origin does not list its branches before the command). Tell the owner the reason in one line. When no yes of the
      owner lifts it, the close runs the local full check.
    - `open` with no proof that runs (it was stopped): run the same command again; the new result replaces the line. The open line
      says what was there before the stopped command, so a wrong push of that command makes the new result `fail`: keep the line as it is.
 4. **No recheck result, full check or merge gate passes** while a proof is open, or failed at W's HEAD: wait for it, or fix the
-   failed test, and the new commit gets its own proof or full check. `metrics.py --record` refuses then too. Only when a
-   proof of the run could not run, so that none can run again, does a local `Full check at <sha>: pass` written below the
-   failed line at the same commit clear it.
-5. **The full check of the close** (10.2) is a proof at W's HEAD only when the owner gave the yes, the script does not refuse,
-   and no proof of the run says `could not run`; else it is the local full check. Start a proof when HEAD has none (it may run
+   failed test, and the new commit gets its own proof or full check. `metrics.py --record` refuses then too. Only when the
+   script starts no more proofs does a local `Full check at <sha>: pass` written below the failed line at the same commit
+   clear it.
+5. **The full check of the close** (10.2) is a proof at W's HEAD only when the owner gave the yes and the script does
+   not refuse; else it is the local full check. Start a proof when HEAD has none (it may run
    beside a review), and wait for its `pass`. Compare the number of tests in the command's output with the last local full
    check: fewer tests are named to the owner before the pass is written. Then write `Full check at <sha>: pass (remote
    proof)`: `metrics.py --record` accepts that line only with the `Remote proof at <sha>: pass` line.
