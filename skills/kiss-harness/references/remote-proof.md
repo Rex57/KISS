@@ -57,7 +57,7 @@ needs the owner's yes to its push at its tickets gate.
      correction is a fix-now line. Start the next proof as usual, or one of the same commit when the cause is gone (CI had no
      free computer). After two in a row (or two of one commit), or when origin did not list its branches after the command, the script
      starts no more proofs in this run, and the close runs the local full check. Never run the project's command by hand in its place: nothing
-     then checks what it pushed.
+     then checks what it pushed. A new proof of that commit reads from the line what held the commit before: keep the line as it is.
    - No line, and the script says "refused" (exit 2): no proof ran (also when origin does not list its branches before the command). Tell the owner the reason in one line. When no yes of the
      owner lifts it, the close runs the local full check.
    - `open` with no proof that runs (it was stopped): run the same command again; the new result replaces the line. The open line
