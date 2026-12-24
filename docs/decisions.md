@@ -15,6 +15,13 @@ evidence is marked inferred.
 - The rules that follow from these choices are in [SPEC.md](../SPEC.md). How the parts fit is in
   [ARCHITECTURE.md](../ARCHITECTURE.md). The words are in the [glossary](reference/glossary.md).
 
+## DEC-51 (2026-12-24): Two remote proofs in a row that could not run end the proofs of a run
+
+- **Decided:** After one "could not run", the next proof still runs. After two in a row, no more proofs run, and the close uses the local full check. One is enough when origin did not list its branches after the command. This changes DEC-30.
+- **Why:** In the first real run of version 4, CI had no free computer once. Every later proof was then refused, so the controller started the project's command by hand, and nothing checked what it pushed.
+- **Rejected:** No limit: each proof can take 60 minutes, and the close waits for it. A new proof also when origin did not list its branches: it would read a wrong push of the earlier command as one that was there before.
+- **Evidence:** the owner's yes of 2026-12-24, release v4.0.1.
+
 ## DEC-50 (2026-12-23): With two implementers, the strongest model reviews the whole
 
 - **Decided:** The work of each implementer gets a review of its own, by the next model below the strongest. After both are merged, the strongest model reads the whole change. In the product it checks what both touched, the lines that need both, each fix of the first two reviews, and again each line that only a reviewer can check. With a risky ticket it checks every line again. A `Models:` line of the facts file wins.
