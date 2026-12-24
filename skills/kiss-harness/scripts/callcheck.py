@@ -13,7 +13,7 @@ it prints the word hits cgcallers' search finds in the tracked files of that lan
 defined in another file of the diff prints one `moved: NAME OLD -> NEW` line and the word hits that still reach it
 through OLD, in place of its cgcallers block. A re-signed function defined in a test file shows its `[grep only]` lines in
 other files as one count line (namesakes of a test helper; `cgcallers NAME` lists them), and one that is removed, renamed or
-moved does so past 20 such lines (`git grep -nw NAME` lists them). The count line counts the names checked and the caller lines to read. After it, a diff
+moved does so past 20 such lines (`git grep -nw NAME` lists them), but not a function in Python or JS/TS. The count line counts the names checked and the caller lines to read. After it, a diff
 with any other code file prints a "language not covered" line that names those files. Each name gets 120 s; past it,
 it prints `callcheck: <name>: stopped after 120 s, not compared: run cgcallers by hand` and goes on with the next name.
 """
@@ -176,7 +176,10 @@ FEW = 20   # a removed or moved test helper: up to this many lines in other file
 
 def fold(text, name, path, gone=False):
     """D13: a re-signed test helper's `[grep only]` lines in other files are its namesakes' callers: one count line. Those of a
-    removed or moved one (gone) are its own callers or namesakes: one count line past FEW."""
+    removed or moved one (gone) are its own callers or namesakes: one count line past FEW, but not for a Python or JS function,
+    whose lines come only from files that import its module."""
+    if gone and path.endswith(PY + JS) and "." not in name:
+        return text
     keep, folded = [], 0
     for line in text.splitlines():
         m = re.match(r"\[grep only\] (.+?):\d+  ", line)
@@ -188,7 +191,7 @@ def fold(text, name, path, gone=False):
         return text
     if folded:
         keep.append("[grep only] %d more lines in other files " % folded + (
-            "(a test helper that is gone; most are namesakes): `git grep -nw %s` lists them" % name.rsplit(".", 1)[-1] if gone
+            "(a test helper that is gone: its own callers or namesakes): `git grep -nw %s` lists them" % name.rsplit(".", 1)[-1] if gone
             else "(namesakes of a test helper): run `cgcallers %s` for the full list" % name))
     return "\n".join(keep)
 
@@ -616,14 +619,16 @@ def selftest_languages():
         out = resigned(path, after=after) if after else resigned(path)                                 # a removed helper too
         assert all(f in out for f in ("tests/test_b.py:3", "tests/test_c.py:3", "e2e/d_test.py:3")) and "namesakes" not in out, out
         assert count(out) == 5, out
-    # ... but a removed test helper with a common name folds too, once more than FEW lines are left in other files
+    # ... but a removed test helper with a common name folds too, once more than FEW lines are left in other files. Not in Python
+    # and JS: their lines come only from files that import the helper's module, so they are its callers
     for more, folds in ((FEW - 3, False), (FEW - 2, True)):
         many = "".join("[grep only] e2e/f%d_test.py:3  test_x  helper(a)\n" % n for n in range(more))
-        out = resigned("tests/test_a.py", many, "x = 1\n")
-        said = "[grep only] %d more lines in other files (a test helper that is gone; most are namesakes): `git grep -nw helper` lists them" % (more + 3)
+        out = resigned("tests/a.rb", many, "x = 1\n")
+        said = "[grep only] %d more lines in other files (a test helper that is gone: its own callers or namesakes): `git grep -nw helper` lists them" % (more + 3)
         assert (said in out, "tests/test_b.py:3" in out, count(out)) == ((True, False, 3) if folds else (False, True, more + 5)), out
-        assert "[both     ] tests/test_a.py:9" in out and "[grep only] tests/test_a.py:12" in out, out       # its own file stays
-        assert "namesakes" not in resigned("src/a.py", many, "x = 1\n"), "a removed function of the product shows every line"
+        assert "[both     ] tests/a.rb:9" in out and "[grep only] tests/a.rb:12" in out, out                 # its own file stays
+        for path in ("src/a.rb", "tests/test_a.py"):                                                         # the product; an import tells
+            assert "namesakes" not in resigned(path, many, "x = 1\n"), path
     # ... and a moved one, whose word hits callcheck finds itself (a Rust file: no import tells a namesake)
     lines = {"tests/u%d.rs" % n: "fn t() { start(%d); }\n" % n for n in range(FEW + 1)}
     for old, folds in (("tests/a.rs", True), ("src/a.rs", False)):

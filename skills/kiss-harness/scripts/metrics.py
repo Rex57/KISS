@@ -938,12 +938,16 @@ def selftest():
             assert context(R).splitlines()[-1] == f"reviewer a6: context {n}; near or past 350k: start a new one at this boundary", context(R)
         # two implementers: each is named by its number, and the tokens count both
         two, S9 = "/x/runs/r9", os.path.join(C, "projects", "-x", "s9")
-        put(S9 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py start {two} W=/w'), agent, agent])])
+        put(S9 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py start {two} W=/w'), agent, agent, agent])])
         for n in (1, 2):
             put(os.path.join(S9, "subagents", f"agent-b{n}.jsonl"), [
                 user(f"You are the implementer of x. R = {two}. You are implementer {n} of 2: your tickets are T-{n}."),
                 said(f"w{n}", 2000 * n, 1, 0, 9)], "kiss:kiss-implementer", f"k-{n}")
         assert context(two).splitlines() == ["implementer 1 b1: context 10", "implementer 2 b2: context 10"], context(two)
+        newer = os.path.join(S9, "subagents", "agent-b0.jsonl")                # lane 2's next one: the newest by time, not by name
+        put(newer, [user(f"You are the implementer of x. R = {two}. You are implementer 2 of 2: go on.", "2026-01-01T09:30:00.000Z"),
+                    said("w0", 0, 1, 0, 9)], "kiss:kiss-implementer", "k-3")
+        assert context(two).splitlines() == ["implementer 2 b0: context 10", "implementer 1 b1: context 10", "implementer 2 b2: context 10; replaced"], context(two)
         assert "(implementer 6k," in tokens(two, index=FAKE), tokens(two, index=FAKE)
         global BOUND
         BOUND, keep = 3_000, BOUND                                          # the mark's number is the bound's
