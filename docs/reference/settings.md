@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 48cfcfa0d87d.
+Commit: 07de6df506d6.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -81,7 +81,7 @@ Each limit is a constant. To change one, edit the file.
 | A held place in the test queue | 1800 seconds, then it ends by itself | `HOLD_S`, `heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:28), (confirmed: skills/kiss-harness/scripts/heavy.py:246-251) |
 | A full check that is worth an offer of CI | more than 10 minutes | `LONG_CHECK`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:212), (confirmed: skills/kiss-harness/scripts/tickets.py:242) |
 | Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:32), (confirmed: skills/kiss-harness/scripts/proof.py:241) |
-| Remote proofs that could not run | 2 in a row, 2 of one commit, or 1 after which origin did not list its branches; then no more proofs in that run | `spent()`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:62-67) |
+| Remote proofs that could not run | 2 in a row, 2 of one commit with no stopped proof between, or 1 after which origin did not list its branches; then no more proofs in that run | `spent()`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:62-67) |
 | One test of `run_tests.py` | 600 seconds; past it the test is ended and counts as failed | `LIMIT`, `run_tests.py` | (confirmed: tools/run_tests.py:13) |
 | One run of the benchmark | 45 minutes and 12 dollars; four runs at the same time | `LIMIT`, `BUDGET`, `POOL`, `bench.py` | (confirmed: bench/bench.py:27) |
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:64) |

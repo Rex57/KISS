@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 48cfcfa0d87d.
+Commit: 07de6df506d6.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 

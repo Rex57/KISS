@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 48cfcfa0d87d.
+Commit: 07de6df506d6.
 
 Every file and store that KISS reads or writes: its form, who writes it, who reads it, and what you may delete. KISS has
 no database of its own: it keeps files in your repo's `.kiss/` folder, keys in Claude Code's plugin store (the mod only) and a
