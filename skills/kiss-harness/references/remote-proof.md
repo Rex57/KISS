@@ -11,7 +11,7 @@ Run lines; with no `Remote proof:` line, nothing on this page holds.
   <host>/<owner/name> <branch pattern>` (for example `github.com/me/app kiss-ci/*`; `local` is the host of a path): no ask while
   origin is that repo; a repo that moved to another host, owner or name asks again, and so does one on github.com while `gh`
   gives no answer (GitHub sends a push on to a new owner). An ssh alias counts as its real host (`ssh -G`): name that one. The main branch, a tag
-  and a release always ask, whatever this line says.
+  and a release always ask, whatever this line says. A note goes after the value, in parentheses.
 
 ## The offer (once for each project)
 

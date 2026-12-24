@@ -202,7 +202,7 @@ def no_permission(R, W, facts):
     rule = value(facts, "Remote pushes:") or "ask"
     why = f"`Remote pushes: {rule}` gives no yes for {repo}"
     said = (YES + repo + YES_END).lower() in read(os.path.join(R, "decisions.md")).lower().split("\n")
-    standing = re.fullmatch(r"standing yes for (\S+/\S+) (\S+)", rule)
+    standing = re.fullmatch(r"standing yes for (\S+/\S+) ([^\s(]\S*)(?: \(.*)?", rule)   # a note may follow it
     if standing:
         default = default_branch(W)
         if any(b and fnmatch.fnmatchcase(b, standing.group(2)) for b in ("main", "master", default)):
@@ -598,6 +598,18 @@ def selftest(part=""):
                 refused("no yes for host.example/own/thing: ask the owner")
                 assert cli("--yes")[0] == 0 and "Remote push yes for host.example/own/thing: this run (owner)\n" in open(book).read()
                 assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], pushes       # the run's yes lets it run
+            # a note in parentheses after a standing yes is no part of it, with the backticks or without; any other word may be a condition
+            yes = "standing yes for host.example/own/thing kiss-ci/*"
+            for line, holds in ((yes, True), (yes + ' (owner, 2026-12-24: "yes", `main` still asks)', True), (f"`{yes}` (owner)", True),
+                                (f"`{yes} (owner)`", True), (yes + " until Friday", False), (yes + " and main", False), (yes.replace(" kiss-ci/*", "") + " (owner)", False),
+                                (yes.replace("own/thing", "own/other") + " (owner)", False), (yes.replace(" kiss-ci/*", "") + " (the owner)", False)):
+                ruled(noted % 0, None)
+                with open(facts, "a") as f:
+                    f.write(f"- Remote pushes: {line}\n")
+                if holds:
+                    assert cli(a)[0] == 0 and lines(R) == [(a, "pass")], line
+                else:
+                    refused("no yes for host.example/own/thing: ask the owner")
             for said in ("no (owner)", "", "this run (owner)? not yet", "this run"):   # only the line that --yes writes is a yes
                 ruled(noted % 0, "ask")
                 write(book, f"Remote push yes for host.example/own/thing: {said}\n")
