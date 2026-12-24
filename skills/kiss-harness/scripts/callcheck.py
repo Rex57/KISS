@@ -12,7 +12,8 @@ from one cgcallers pass in this process for the whole diff; for a name no defini
 it prints the word hits cgcallers' search finds in the tracked files of that language. A name removed from one file and
 defined in another file of the diff prints one `moved: NAME OLD -> NEW` line and the word hits that still reach it
 through OLD, in place of its cgcallers block. A re-signed function defined in a test file shows its `[grep only]` lines in
-other files as one count line (namesakes of a test helper; `cgcallers NAME` lists them). The count line counts the names checked and the caller lines to read. After it, a diff
+other files as one count line (namesakes of a test helper; `cgcallers NAME` lists them), and one that is removed, renamed or
+moved does so past 20 such lines (`git grep -nw NAME` lists them). The count line counts the names checked and the caller lines to read. After it, a diff
 with any other code file prints a "language not covered" line that names those files. Each name gets 120 s; past it,
 it prints `callcheck: <name>: stopped after 120 s, not compared: run cgcallers by hand` and goes on with the next name.
 """
@@ -170,8 +171,12 @@ def is_test(path):
         re.fullmatch(r"test_.*\.py|.+_test\.[^.]+|.+\.(?:test|spec)\.[^.]+", parts[-1]))
 
 
-def fold(text, name, path):
-    """D13: a re-signed test helper's `[grep only]` lines in other files are its namesakes' callers: one count line."""
+FEW = 20   # a removed or moved test helper: up to this many lines in other files are all printed, because one can be a real caller
+
+
+def fold(text, name, path, gone=False):
+    """D13: a re-signed test helper's `[grep only]` lines in other files are its namesakes' callers: one count line. Those of a
+    removed or moved one (gone) are its own callers or namesakes: one count line past FEW."""
     keep, folded = [], 0
     for line in text.splitlines():
         m = re.match(r"\[grep only\] (.+?):\d+  ", line)
@@ -179,9 +184,12 @@ def fold(text, name, path):
             folded += 1
         else:
             keep.append(line)
+    if gone and folded <= FEW:
+        return text
     if folded:
-        keep.append("[grep only] %d more lines in other files (namesakes of a test helper): run `cgcallers %s` for the full list"
-                    % (folded, name))
+        keep.append("[grep only] %d more lines in other files " % folded + (
+            "(a test helper that is gone; most are namesakes): `git grep -nw %s` lists them" % name.rsplit(".", 1)[-1] if gone
+            else "(namesakes of a test helper): run `cgcallers %s` for the full list" % name))
     return "\n".join(keep)
 
 
@@ -197,14 +205,16 @@ def check(W, spec, callers=None, clock=time.monotonic, limit=LIMIT):
     lines = [said] if said else []
     for kind, name, path, note in found:
         if kind == "moved":
-            lines.append("\n".join(["\nmoved: %s %s -> %s" % (name, path, note)] + hits(name, path)))
+            left = "\n".join(hits(name, path))
+            left = fold(left, name, path, gone=True) if is_test(path) else left
+            lines.append("\nmoved: %s %s -> %s" % (name, path, note) + ("\n" + left if left else ""))
             continue
         lines.append("\n== %s: %s (%s)%s" % (kind, name, path, " " + note if note else ""))
         text = next(texts)
-        if kind == "signature" and is_test(path):
-            text = fold(text, name, path)
         if kind != "signature" and ("no definition named" in text or "matches file" in text):   # none left in this file
             text = text.rstrip() + "\n" + "\n".join(["word search (no definition holds %s any more):" % name] + hits(name, path))
+        if is_test(path):
+            text = fold(text, name, path, gone=kind != "signature")
         lines.append(text.rstrip())
     lines += notes
     to_read = sum(l.startswith("[") or l.endswith("run cgcallers by hand") for t in lines for l in t.splitlines())   # a stop line is read too
@@ -606,6 +616,24 @@ def selftest_languages():
         out = resigned(path, after=after) if after else resigned(path)                                 # a removed helper too
         assert all(f in out for f in ("tests/test_b.py:3", "tests/test_c.py:3", "e2e/d_test.py:3")) and "namesakes" not in out, out
         assert count(out) == 5, out
+    # ... but a removed test helper with a common name folds too, once more than FEW lines are left in other files
+    for more, folds in ((FEW - 3, False), (FEW - 2, True)):
+        many = "".join("[grep only] e2e/f%d_test.py:3  test_x  helper(a)\n" % n for n in range(more))
+        out = resigned("tests/test_a.py", many, "x = 1\n")
+        said = "[grep only] %d more lines in other files (a test helper that is gone; most are namesakes): `git grep -nw helper` lists them" % (more + 3)
+        assert (said in out, "tests/test_b.py:3" in out, count(out)) == ((True, False, 3) if folds else (False, True, more + 5)), out
+        assert "[both     ] tests/test_a.py:9" in out and "[grep only] tests/test_a.py:12" in out, out       # its own file stays
+        assert "namesakes" not in resigned("src/a.py", many, "x = 1\n"), "a removed function of the product shows every line"
+    # ... and a moved one, whose word hits callcheck finds itself (a Rust file: no import tells a namesake)
+    lines = {"tests/u%d.rs" % n: "fn t() { start(%d); }\n" % n for n in range(FEW + 1)}
+    for old, folds in (("tests/a.rs", True), ("src/a.rs", False)):
+        W = repo(dict(lines, **{old: "fn start(n: u8) {}\n"}), {old: "fn other() {}\n", "tests/common.rs": "fn start(n: u8) {}\n"})
+        try:
+            out = check(W, "--cached", per_name(lambda W_, n, p: "no block for a moved name"))
+        finally:
+            subprocess.run(["rm", "-rf", W], check=True)
+        assert "\nmoved: start %s -> tests/common.rs\n" % old in out and count(out) == (1 if folds else FEW + 1), out
+        assert ("`git grep -nw start` lists them" in out) == folds, out
     for path, test in (("tests/a.py", True), ("test/a.py", True), ("web/__tests__/a.ts", True), ("spec/a.rb", True),
                        ("test_a.py", True), ("a_test.go", True), ("a.test.ts", True), ("a.spec.js", True), ("conftest.py", False),
                        ("tests/conftest.py", False), ("src/a.py", False), ("testing/a.py", False), ("latest.py", False),
