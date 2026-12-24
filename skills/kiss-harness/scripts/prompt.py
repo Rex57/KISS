@@ -471,6 +471,8 @@ def prompt(step, R, call, now=time.time):
 def main(argv, root=ROOT, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     if len(argv) < 3 or argv[1] not in ("start", "wait", "budget", "handoff") + STEPS or "=" in argv[2]:
         sys.exit(__doc__)
     if argv[1] == "wait":
@@ -732,6 +734,9 @@ def selftest():
     six = {"Full check time:": "- Full check time: 2 minutes",
            "Merge:": "- Merge: ask", "After merge:": "- After merge: ask", "Flake check:": "- Flake check: `make test` x 5",
            "Shared test resources:": "- Shared test resources: none", "Heavy tests:": "- Heavy tests: none"}
+    for script in glob.glob(os.path.join(HB, "scripts", "*.py")):                  # --help is no wrong call
+        p = subprocess.run([sys.executable, "-I", script, "--help"], capture_output=True, text=True)
+        assert (p.returncode, p.stderr) == (0, "") and os.path.basename(script) in p.stdout, (script, p.returncode, p.stderr)
     template = open(os.path.join(T, "project.md")).read()
     assert all(re.search(r"^\W*" + re.escape(line), template, re.M) for line in FACTS), "each line start checks is in the facts template"
     with tempfile.TemporaryDirectory() as cache:                          # a scratch plugin cache: <cache>/<version>/

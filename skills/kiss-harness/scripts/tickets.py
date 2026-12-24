@@ -889,6 +889,8 @@ def selftest():
 def main(argv, lookup=cgcallers.call, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     if len(argv) < 3 or argv[1] not in ("check", "freeze", "open", "plan", "pass", "merge", "continue"):
         sys.exit(__doc__)
     cmd, run = argv[1], argv[2]

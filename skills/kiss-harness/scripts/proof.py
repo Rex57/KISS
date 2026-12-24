@@ -264,6 +264,8 @@ def refuse(why):
 def main(argv, limit=LIMIT):
     if argv[1:2] == ["--selftest"] and argv[2:] in ([], *([p] for p in PARTS)):
         return selftest(*argv[2:])
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     if len(argv) != 3:
         sys.exit(__doc__)
     try:

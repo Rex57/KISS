@@ -41,7 +41,7 @@ NOT_NAMES = {"if", "for", "while", "switch", "catch", "function", "return", "con
 # a statement's keyword in this file type, which cannot be a function's name there; elsewhere the same word can
 NOT_NAMES_IN = {".cs": {"lock", "fixed", "using", "foreach"}, ".java": {"synchronized", "try"}}
 # shortcut: a generic pattern, not a parser: of two overloads only the first is compared, a parenthesis nested two deep ends
-# the match, a function a macro makes is not seen, a return type's change is not compared, a Swift `init`'s callers write the
+# the match, a function a macro makes is not seen, a return type's change is compared only in Python (the compiler of a typed language names each caller it breaks), a Swift `init`'s callers write the
 # type's name, so its word search finds none, and a prose line or a C++ or Java local variable (`Widget w(parent);`) that
 # reads like a declaration can give a false name (also JS `with (x) {`, C# `unsafe fixed (...) {`; a TS `catch(fn) {` method gives no name); use a language's parser when a project's stops miss real names.
 PARAMS = r"\s*\(((?:[^()]|\([^()]*\))*)\)"
@@ -87,7 +87,7 @@ def defs(src, path):
                 if isinstance(n, ast.ClassDef):
                     walk(n, prefix + n.name + ".")
                 elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    out[prefix + n.name] = "(%s)" % ast.unparse(n.args)
+                    out[prefix + n.name] = "(%s)" % ast.unparse(n.args) + (" -> " + ast.unparse(n.returns) if n.returns else "")
                     walk(n, prefix + n.name + ".")
         walk(tree, "")
         return out
@@ -639,6 +639,8 @@ def selftest_languages():
                        ("tests/conftest.py", False), ("src/a.py", False), ("testing/a.py", False), ("latest.py", False),
                        ("contest_a.py", False), ("a_tests.py", False), ("spec.py", False)):
         assert is_test(path) == test, path
+    # a changed return annotation re-signs a Python function
+    assert defs("def f(a) -> int:\n    return a\n", "a.py") == {"f": "(a) -> int"} and defs("def f(a):\n    return a\n", "a.py") == {"f": "(a)"}
     # F24: words before Ruby's def; F25: a closure's `use` is no name, and a Ruby body or a comment is no signature
     rb = "private def helper(a)\nend\nmodule_function def mf(a)\nend\npublic_class_method def self.pcm(b)\nend\n# def not_real(a)\n"
     assert defs(rb, "a.rb") == {"helper": "(a)", "mf": "(a)", "pcm": "(b)"}, defs(rb, "a.rb")
@@ -730,6 +732,8 @@ def selftest_languages():
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     args = argv[1:]
     W = args[args.index("-p") + 1] if "-p" in args else git(os.getcwd(), "rev-parse", "--show-toplevel").strip()
     spec = [a for i, a in enumerate(args) if a != "-p" and (i == 0 or args[i - 1] != "-p")]
