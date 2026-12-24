@@ -6,13 +6,13 @@
                                   already on <names>" when a branch or tag that no yes covers held the sha before), then
                                   "pass" (exit 0), "fail" (exit 1) or "could not run: <why>" (any other exit, a command
                                   that does not start, no answer in 60 minutes). A second proof of a sha replaces its line
-                                  ("could not run again: <why>" when neither of the two could run).
+                                  ("could not run again: <why>": the second in a row, or at one sha).
                                   It lists origin's branches and tags before and after the command, whatever its result: one
                                   that points to the sha only after it and that no yes covers (a main branch, a tag, a branch
                                   outside the standing yes's pattern) makes the result "fail: <why>"; with no list after it,
                                   "could not run: <why>". It sees such a push, and does not stop it.
-                                  A sha whose line is still open (its proof was stopped) keeps that line's names as the list
-                                  before the command, so a push of the stopped command counts as new. The names of a line
+                                  A sha whose line is still open (its proof was stopped) or says "could not run" keeps that
+                                  line's names as the list before the command, so a late push of that command counts as new. The names of a line
                                   "fail: the command pushed this commit to <names>, ..." never count as held before: run
                                   again, it is that failure until the owner has taken the commit off them
                                   Exit 0: pass, 1: fail, 3: could not run, 2: refused, the command did not run
@@ -38,6 +38,7 @@ YES, YES_END = "Remote push yes for ", ": this run (owner)"   # the line --yes w
 NO_ANSWER = "GitHub did not say who owns it now (`gh repo view` gave no answer)"
 PUSHED, NO_YES = "fail: the command pushed this commit to ", ", which no yes covers"
 UNRUN, AGAIN, NOT_LISTED = "could not run", "could not run again", "origin did not list its branches"
+HELD = "; already on "   # then the names that held the commit before the command, in an open line and in one that could not run
 NO_ORIGIN = "the owner and name of W's origin cannot be read from its push address"
 
 
@@ -59,15 +60,11 @@ def lines(R):
 
 
 def spent(results):
-    """Why no more proofs run in this run, or "": two results in a row are "could not run" (one commit twice: AGAIN), or what a
-    command pushed is not known (a new proof of that commit would read a wrong push as one from before). An open one is no
-    result. A later result changes nothing: metrics.py reads the same answer at the close."""
-    done = [r for r in results if not r.startswith("open")]
-    if any(r.startswith(UNRUN) and NOT_LISTED in r for r in done):
+    """Why no more proofs run in this run, or "": one could not run again (`prove` says when), or what a command pushed is not
+    known. No later result takes that back: metrics.py reads the same answer at the close."""
+    if any(r.startswith(UNRUN) and NOT_LISTED in r for r in results):
         return f"what an earlier proof pushed is not known ({NOT_LISTED})"
-    if any(b.startswith(AGAIN) or a.startswith(UNRUN) and b.startswith(UNRUN) for a, b in zip([""] + done, done)):
-        return "two proofs in a row could not run"
-    return ""
+    return "two proofs in a row could not run" if any(r.startswith(AGAIN) for r in results) else ""
 
 
 def put(R, start, end):
@@ -176,8 +173,8 @@ def held(W, sha):
 
 
 def on_line(result):
-    """The refs that an open line names (what held the commit before the command), or a failure of `wrong_push`."""
-    names = re.findall(r"\b(branch|tag) (\S+)", result[:-len(NO_YES)] if result.endswith(NO_YES) else result)
+    """The refs that a line names after HELD, or a failure of `wrong_push`."""
+    names = re.findall(r"\b(branch|tag) (\S+)", result[:-len(NO_YES)] if result.endswith(NO_YES) else result.partition(HELD)[2])
     return {f"refs/{'tags' if kind == 'tag' else 'heads'}/{name}" for kind, name in names}
 
 
@@ -203,7 +200,7 @@ def no_permission(R, W, facts):
     rule = value(facts, "Remote pushes:") or "ask"
     why = f"`Remote pushes: {rule}` gives no yes for {repo}"
     said = (YES + repo + YES_END).lower() in read(os.path.join(R, "decisions.md")).lower().split("\n")
-    standing = re.fullmatch(r"standing yes for (\S+/\S+) ([^\s(]\S*)(?: \(.*)?", rule)   # a note may follow it
+    standing = re.fullmatch(r"standing yes for (\S+/\S+) ([^\s(]\S*)(?: \([^()]*\))?", rule)   # a note may follow it
     if standing:
         default = default_branch(W)
         if any(b and fnmatch.fnmatchcase(b, standing.group(2)) for b in ("main", "master", default)):
@@ -296,7 +293,7 @@ def prove(R, arg, limit):
     if not sha:
         return refuse(f"{arg} is no commit in {W}")
     start, old = f"Remote proof at {sha}:", dict(lines(R))
-    stopped = old.get(sha, "").startswith("open")
+    stopped, unrun = (old.get(sha, "").startswith(x) for x in ("open", UNRUN))
     over = spent(list(old.values()))
     if over:
         said = ""
@@ -319,13 +316,15 @@ def prove(R, arg, limit):
     if before is None:
         return refuse(f"{NOT_LISTED} (`git ls-remote`), so what the command pushes cannot be checked")
     main_ones = {"main", "master", before[1], default_branch(W)}
-    if stopped:                                           # its command may have pushed: only its line says what was there before
+    if stopped or unrun:            # its command may have pushed, also after its end: only its line says what was there before
         before = on_line(old[sha])
     else:
         # a wrong push that the last proof named is not "held before" while it is still there
         before = before[0] - (on_line(old[sha]) if old.get(sha, "").startswith(PUSHED) else set())
-        there = not_covered(before, main_ones, pattern)
-        put(R, start, " open" + (f"; already on {' and '.join(there)}" if there else ""))
+    there = not_covered(before, main_ones, pattern)
+    there = HELD + " and ".join(there) if there else ""
+    if not stopped:
+        put(R, start, " open" + there)
     for s in (signal.SIGTERM, signal.SIGHUP):    # a stopped background task, a closed terminal: `answer` still ends the command
         if signal.getsignal(s) != signal.SIG_IGN:                                        # nohup asks to go on
             signal.signal(s, lambda n, _: sys.exit(128 + n))
@@ -335,8 +334,14 @@ def prove(R, arg, limit):
         result = f"{UNRUN}: {NOT_LISTED} after the command, whose own result was: {result}"
     else:
         result = wrong_push(before, after, main_ones, pattern) or result
-    if result.startswith(UNRUN) and old.get(sha, "").startswith(UNRUN):       # its one line cannot show two results
-        result = AGAIN + result[len(UNRUN):]
+    if result.startswith(UNRUN):
+        try:
+            others = [r for s, r in lines(R) if s != sha and not r.startswith("open")]
+        except OSError:                                   # `put` below says why
+            others = []
+        if unrun or others and others[-1].startswith(UNRUN):       # the second in a row, or at this commit
+            result = AGAIN + result[len(UNRUN):]
+        result += there
     print(f"{start} {result}")
     try:
         put(R, start, " " + result)
@@ -548,17 +553,23 @@ def selftest(part=""):
                 assert cli(a)[0] == 0 and (a, "pass") in lines(R), (record, lines(R))
             # ... after two in a row none does: two commits, or one commit twice (its line says "again")
             ruled(noted % 2)
-            assert cli(b)[0] == cli(a)[0] == 3 and lines(R) == [(b, "could not run: exit 2"), (a, "could not run: exit 2")], lines(R)
+            assert cli(b)[0] == cli(a)[0] == 3 and lines(R) == [(b, "could not run: exit 2"), (a, "could not run again: exit 2")], lines(R)
             os.remove(ran)
             refused("two proofs in a row could not run: no more proofs, the close needs the local full check")
+            for record, result in ((unran % b + f"Remote proof at {c}: open\n", "could not run again: exit 2"),      # an open one is no result
+                                   (f"Remote proof at {a}: fail\nRemote proof at {b}: pass\n" + unran % c, "could not run again: exit 2"),
+                                   (unran % c + f"Remote proof at {b}: pass\n", "could not run: exit 2")):
+                ruled(noted % 2)
+                write(book, record)
+                assert cli(a)[0] == 3 and dict(lines(R))[a] == result, (record, lines(R))
             ruled(noted % 2)
             assert cli(a)[0] == 3 and cli(a) == (3, f"Remote proof at {a}: could not run again: exit 2\n"), lines(R)
             os.remove(ran)
             for sha in (a, b):
                 refused("two proofs in a row could not run", sha)
-            for record in (unran % b + unran % c, (unran % b).replace("not run", "not run again")):        # also with a later result
+            for later in ("pass", "fail", "open"):                                 # ... whatever another proof says later
                 ruled(noted % 0)
-                write(book, record + f"Remote proof at {'d' * 40}: fail\n")
+                write(book, unran % b + f"Remote proof at {'d' * 40}: {later}\n" + (unran % c).replace("not run", "not run again"))
                 refused("two proofs in a row could not run")
             # ... and one is enough when what its command pushed is not known: a new proof would read that push as an old one
             for why in ("origin did not list its branches after the command, whose own result was: pass",
@@ -568,10 +579,10 @@ def selftest(part=""):
                 refused("what an earlier proof pushed is not known")
             # a stopped proof does not hold the close when no more proofs run
             ruled(noted % 0)
-            write(book, f"Remote proof at {a}: open\n" + unran % b + unran % c)
+            write(book, f"Remote proof at {a}: open\n" + unran % b + (unran % c).replace("not run", "not run again"))
             code, said = cli(a)
             assert code == 2 and "local full check" in said and not os.path.exists(ran), said
-            assert lines(R) == [(a, "could not run: stopped before its result"), (b, "could not run: exit 2"), (c, "could not run: exit 2")], lines(R)
+            assert lines(R) == [(a, "could not run: stopped before its result"), (b, "could not run: exit 2"), (c, "could not run again: exit 2")], lines(R)
 
             # a decisions.md that cannot be read is never replaced: the owner's rulings stand
             for bad in (None, b"- D1. a rule: yes \xff\n"):                       # a folder in its place; no UTF-8
@@ -608,7 +619,8 @@ def selftest(part=""):
             # a note in parentheses after a standing yes is no part of it, with the backticks or without; any other word may be a condition
             yes = "standing yes for host.example/own/thing kiss-ci/*"
             for line, holds in ((yes, True), (yes + ' (owner, 2026-12-24: "yes", `main` still asks)', True), (f"`{yes}` (owner)", True),
-                                (f"`{yes} (owner)`", True), (yes + " until Friday", False), (yes + " and main", False), (yes.replace(" kiss-ci/*", "") + " (owner)", False),
+                                (f"`{yes} (owner)`", True), (yes + " until Friday", False), (yes + " and main", False), (yes + " (owner) until Friday", False),
+                                (yes + " (owner), not for a release", False), (yes + " (until Friday", False), (yes.replace(" kiss-ci/*", "") + " (owner)", False),
                                 (yes.replace("own/thing", "own/other") + " (owner)", False), (yes.replace(" kiss-ci/*", "") + " (the owner)", False)):
                 ruled(noted % 0, None)
                 with open(facts, "a") as f:
@@ -764,6 +776,12 @@ def selftest(part=""):
                 g("push", "-q", "-f", "origin", *(f"{b}:refs/{ref}" for ref in (["tags/v1"] if "tag" in names else []) + [
                     "heads/" + ("odd,x" if "odd" in names else "main")]))
                 assert again()[:2] == (0, "pass"), lines(R)
+            # a push that lands after a proof that could not run is new for the next one; what was there before the first is not
+            for held_first, want in (((), (1, no % "branch main")), (("main",), (0, "pass"))):
+                origin_is(holds=held_first)
+                assert proves("exit 2", standing) == (3, "could not run: exit 2" + ("; already on branch main" if held_first else "")), lines(R)
+                g("push", "-q", "-f", "origin", a + ":refs/heads/main")
+                assert again()[:2] == want, lines(R)
             origin_is()                                                           # the open line of the second proof does not name it as held before
             assert proves(push + "main", standing)[0] == 1
             kept = open(book).read()
