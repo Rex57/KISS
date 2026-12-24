@@ -39,8 +39,9 @@ needs the owner's yes to its push at its tickets gate.
    run's commits to a test branch of <host>/<owner/name>: yes?" On a yes, run `python3 -I "$HB/scripts/proof.py" R --yes`. On a no,
    start no proof in this run.
 2. **When:** one proof at each stop of the implementer and one after each fix round, at W's HEAD: `python3 -I
-   "$HB/scripts/proof.py" R <the full sha of HEAD>`, in the background, outside a sandbox that blocks the network. Send the
-   next tickets at once. You start it; the implementer never pushes.
+   "$HB/scripts/proof.py" R <the full sha of HEAD>`, in the background, outside a sandbox that blocks the network
+   (Claude Code with a shell that has no `run_in_background`: a short timeout on the call moves it to the background).
+   Send the next tickets at once. You start it; the implementer never pushes.
 3. **The result** is one line in `R/decisions.md`, which only the script writes: `Remote proof at <sha>: open` (`open; already on <names>`
    when a branch or tag that no yes covers held the commit before the command), then `pass`,
    `fail` or `could not run: <why>`. The script lists origin's branches and tags before and after the command, also when the

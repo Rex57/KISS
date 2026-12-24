@@ -202,8 +202,9 @@ the "Without it" column says.
      decision, `prompt.py recheck R ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer, or both. Its findings
      become `R/review-<n+1>.md` (with two reviewers also `R/review-<n+1>b.md`, each saved also with no findings) and go
      through the sort. When an earlier round of the same review had no recheck, FIX_BASE is the head that review read.
-   - A recheck finding that arrives while the next fix round runs joins that round: add it to its fix list under "Added
-     from the recheck", send the implementer the same lines, and count no new round. A fault you find yourself goes into
+   - A recheck finding that arrives while the next fix round runs joins that round, also when it is a round of another
+     review: add it to its fix list under "Added from the recheck", send the implementer the same lines, and count no new
+     round. One that arrives while the implementer builds tickets waits for its next stop. A fault you find yourself goes into
      the next `R/review-<n>.md`, marked "not a review", and through the sort like a finding.
    - **The caps:** at most 2 fix rounds per review and 3 per run, then a gate. The findings of a recheck count toward the
      review it rechecks. A risky ticket's solo review and an owner's ask at the merge gate have their own 2, outside the
