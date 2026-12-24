@@ -90,7 +90,8 @@ the "Without it" column says.
      A `remote proof, ask the owner once:` part that `plan` prints goes to the gate as it is; you write the answer into
      the facts file ("The offer" in [references/remote-proof.md](references/remote-proof.md)).
    - **The tickets gate** shows the breakdown with each ticket's weight, the `(reviewer) ` lines, the defaults you took,
-     the plan as `tickets.py plan` printed it, the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or
+     the plan and each WARN as `tickets.py plan` printed them (a WARN says what a missing facts line means; the file needs
+     an edit only when the owner wants another behaviour), the prior-art line when step 1 asked it (`Prior art: R/prior-art.md` or
      `Prior art: no (owner)`), and, when the run adds or changes a module's interface or a seam, whether
      `codebase-design` ran, with its result. It also asks the run's one yes when the facts file has a `Remote proof:`
      line whose pushes ask. Change the tickets until the owner says yes.
@@ -105,8 +106,7 @@ the "Without it" column says.
    APP="<how to start the product, and its test data>"` (R/run.json; add `BUDGET=<s>` when the owner set the run's budget).
    Write R's path in full in each `prompt.py` and `metrics.py` command, not a variable: `metrics.py` finds the run by it.
    `R` and `PROJECT` are in the main checkout: a new worktree does not hold a git-ignored file (a run that changes the
-   facts file passes W's copy: the first lines of [references/close.md](references/close.md)). Show the owner each WARN
-   it prints before the build: the facts file needs no edit unless the owner wants another behaviour. Then
+   facts file passes W's copy: the first lines of [references/close.md](references/close.md)). Then
    `prompt.py implementer R` → start ONE subagent with that text, on the model and effort of the Models rule
    (`references/agents.md`), in the background. It builds a few tickets per turn, then stops.
    **Two implementers** (`R/lanes.json` has two lanes): give `prompt.py start` also `W2=<W2> BR2=<its branch>`, and
@@ -202,8 +202,9 @@ the "Without it" column says.
      decision, `prompt.py recheck R ROUND=<n> FIX_BASE=<sha> FIX_HEAD=<sha>` → the SAME reviewer, or both. Its findings
      become `R/review-<n+1>.md` (with two reviewers also `R/review-<n+1>b.md`, each saved also with no findings) and go
      through the sort. When an earlier round of the same review had no recheck, FIX_BASE is the head that review read.
-   - A recheck finding that arrives while the next fix round runs joins that round: add it to its fix list under "Added
-     from the recheck", send the implementer the same lines, and count no new round. A fault you find yourself goes into
+   - A recheck finding that arrives while the next fix round runs joins that round, also when it is a round of another
+     review: add it to its fix list under "Added from the recheck", send the implementer the same lines, and count no new
+     round. One that arrives while the implementer builds tickets waits for its next stop. A fault you find yourself goes into
      the next `R/review-<n>.md`, marked "not a review", and through the sort like a finding.
    - **The caps:** at most 2 fix rounds per review and 3 per run, then a gate. The findings of a recheck count toward the
      review it rechecks. A risky ticket's solo review and an owner's ask at the merge gate have their own 2, outside the

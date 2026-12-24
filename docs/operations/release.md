@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 8d8638fbdc5d.
+Commit: 07de6df506d6.
 
 For the owner, and for an agent that works for the owner. A step with no mark is the owner's rule: no file of the
 repo states it. Each push, tag and release needs the owner's yes. (confirmed: .claude/skills/kiss-check-update/SKILL.md:41-42)
@@ -77,7 +77,7 @@ short lines, with no Markdown.
 
 Users update with `claude plugin marketplace update kiss` and `claude plugin update kiss@kiss`, and start a new
 session. Then they run `kiss-doctor setup`, because a new version can call a new tool.
-(confirmed: README.md:338-341)
+(confirmed: README.md:50-53)
 
 To keep KISS in step with the projects it uses, run the repo's own skill `kiss-check-update`.
 (confirmed: .claude/skills/kiss-check-update/SKILL.md:10, 15)

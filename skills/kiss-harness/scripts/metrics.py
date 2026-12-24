@@ -5,7 +5,7 @@
                                        CodeGraph share (v2) from R/calls.jsonl; with neither, a refusal that names R
   python3 -I metrics.py R --context    one line per subagent: its role, its id and its context now (the last
                                        request's input, cache-write and cache-read tokens), marked from 90% of
-                                       the bound
+                                       the bound; an implementer that a newer one replaced says so in place of the mark
   python3 -I metrics.py R --record "<the controller's Metrics line>"   print the full line (the controller's part,
                                        then the token part) and write it as `- <run>: <line>` into metrics.md in
                                        the folder that holds R (a second record of a run replaces its line);
@@ -626,10 +626,19 @@ def lane(path):
     return " " + found.group(1) if found else ""
 
 
+def started(path):
+    """The first time that a transcript names, or ""."""
+    with open(path, errors="replace") as fh:
+        return next((t.group(1) for t in (re.search(r'"timestamp": ?"([^"]+)"', line) for line in fh) if t), "")
+
+
 def context(R):
+    """One line per subagent. Only the newest implementer of a lane still works: the others are "replaced", with no mark.
+    shortcut: a replaced reviewer keeps its mark, because one run has several at work; upgrade when the record names each one's round."""
     subs = subagents(os.path.abspath(R))
     if not subs:
         return NA
+    newest = {lane(f): f for _, f in sorted((started(f), f) for f, r in subs if r == "implementer")}
     lines = []
     for f, r in sorted(subs):
         u = {}
@@ -637,8 +646,9 @@ def context(R):
             u = m.get("usage") or {}
         n = u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0)
         agent = os.path.basename(f)[len("agent-"):-len(".jsonl")]
-        lines.append(f"{r.rstrip('s')}{lane(f) if r == 'implementer' else ''} {agent}: context {n}" + (f"; near or past {BOUND // 1000}k: start a new one at this boundary"
-                                                                    if n * 10 >= BOUND * 9 else ""))
+        lines.append(f"{r.rstrip('s')}{lane(f) if r == 'implementer' else ''} {agent}: context {n}" + (
+            "; replaced" if r == "implementer" and newest[lane(f)] != f
+            else f"; near or past {BOUND // 1000}k: start a new one at this boundary" if n * 10 >= BOUND * 9 else ""))
     return "\n".join(lines)
 
 
@@ -668,8 +678,8 @@ def refusal(R):
     if re.match(r"pass(ed)? \(remote proof\)", result, re.I) and (head, "pass") not in proof.LINE.findall(text):
         return f"the last full check in {R}/decisions.md names a remote proof, and it has no `Remote proof at {head}: pass` line"
     proofs = list(proof.LINE.finditer(text))
-    # after a "could not run" no proof runs again, so a local pass written below a failure at HEAD clears it
-    unran = any(p.group(2).startswith("could not run") for p in proofs)
+    # once no proof can run again, a local pass written below a failure at HEAD clears it
+    unran = proof.spent([p.group(2) for p in proofs])
     for p in proofs:                              # a failure at an older commit does not hold the close; an open proof does
         at, result = p.groups()
         line = f"`Remote proof at {at}: {result}` in {R}/decisions.md"
@@ -911,7 +921,7 @@ def selftest():
         assert tokens("/x/runs/none") == NA
         assert context("/x/runs/none") == NA
         put(os.path.join(S, "subagents", "agent-a5.jsonl"), [
-            user(f"You are the implementer. R = {R}"), said("m6", 1, 1, 0, 399_999), said("m7", 1, 1, 1000, 349_999)],
+            user(f"You are the implementer. R = {R}", "2026-01-01T09:30:00.000Z"), said("m6", 1, 1, 0, 399_999), said("m7", 1, 1, 1000, 349_999)],
             "kiss:kiss-implementer", "c-3")
         put(os.path.join(S, "subagents", "agent-a6.jsonl"), [
             user(f"You are the reviewer of {R}"), said("m8", 1, 1, 0, 500_000), said("m9", 1, 2, 998, 313_999)],
@@ -919,7 +929,7 @@ def selftest():
         # a1's last request 5 + 0 + 3000; a2's 100 + 1000 + 2000; a5's 351,000 is past the bound; a6's 314,999 is
         # under 90% of it (D17), though its earlier request was larger
         assert context(R).splitlines() == [
-            "implementer a1: context 3005", "reviewer a2: context 3100",
+            "implementer a1: context 3005; replaced", "reviewer a2: context 3100",
             "implementer a5: context 351000; near or past 350k: start a new one at this boundary",
             "reviewer a6: context 314999"], context(R)
         for n in (315_000, 349_784):                                        # D17: marked from 90% of the bound
@@ -928,12 +938,16 @@ def selftest():
             assert context(R).splitlines()[-1] == f"reviewer a6: context {n}; near or past 350k: start a new one at this boundary", context(R)
         # two implementers: each is named by its number, and the tokens count both
         two, S9 = "/x/runs/r9", os.path.join(C, "projects", "-x", "s9")
-        put(S9 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py start {two} W=/w'), agent, agent])])
+        put(S9 + ".jsonl", [said("k", 0, 0, 0, 0, tools=[("Bash", f'python3 -I /h/prompt.py start {two} W=/w'), agent, agent, agent])])
         for n in (1, 2):
             put(os.path.join(S9, "subagents", f"agent-b{n}.jsonl"), [
                 user(f"You are the implementer of x. R = {two}. You are implementer {n} of 2: your tickets are T-{n}."),
                 said(f"w{n}", 2000 * n, 1, 0, 9)], "kiss:kiss-implementer", f"k-{n}")
         assert context(two).splitlines() == ["implementer 1 b1: context 10", "implementer 2 b2: context 10"], context(two)
+        newer = os.path.join(S9, "subagents", "agent-b0.jsonl")                # lane 2's next one: the newest by time, not by name
+        put(newer, [user(f"You are the implementer of x. R = {two}. You are implementer 2 of 2: go on.", "2026-01-01T09:30:00.000Z"),
+                    said("w0", 0, 1, 0, 9)], "kiss:kiss-implementer", "k-3")
+        assert context(two).splitlines() == ["implementer 2 b0: context 10", "implementer 1 b1: context 10", "implementer 2 b2: context 10; replaced"], context(two)
         assert "(implementer 6k," in tokens(two, index=FAKE), tokens(two, index=FAKE)
         global BOUND
         BOUND, keep = 3_000, BOUND                                          # the mark's number is the bound's
@@ -1075,9 +1089,11 @@ def selftest():
                           (f"Remote proof at {head}: could not run: exit 2\nFull check at {head}: pass (local: the remote proof could not run)\n", "")):
             run_folder(d, text)
             assert why in refusal(d) and bool(why) == bool(refusal(d)), (text, refusal(d))
-        fails, unran = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
+        fails, once = f"Remote proof at {head}: fail\n", f"Remote proof at {old}: could not run: exit 2\n"
+        unran = once.replace("not run", "not run again")                        # two in a row: no more proofs
         local = f"Full check at {head}: pass\n"                                 # F3: a local pass clears a failure that no proof can run again
         for text, why in ((fails + local, "fix the failed test"), (unran + fails + local, ""), (fails + unran + local, ""),
+                          (once + fails + local, "fix the failed test"), (fails + once + local, "fix the failed test"),
                           (unran + local + fails, "fix the failed test"), (unran + fails + f"Full check at {head}: pass (remote proof)\n", "Remote proof at"),
                           (unran + fails + f"Full check at {old}: pass\n", "HEAD")):
             run_folder(d, text)
@@ -1377,6 +1393,8 @@ def selftest():
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     if len(argv) == 3 and argv[1] == "--last":
         return print(last(argv[2]))
     if len(argv) == 3 and argv[2] == "--context":

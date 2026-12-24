@@ -48,7 +48,7 @@ MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "gemini-
 FACTS = {"Full check time:": "the budget adds no time for the full check",
          "Merge:": "the merge gate asks", "After merge:": "a later commit asks", "Flake check:": "the close starts no flake check",
          "Shared test resources:": "this project's heavy tests may run beside each other",
-         "Heavy tests:": "only the checks of a resource that is \"one at a time\" wait in the queue"}   # each line start warns on, and what no line means (D8)
+         "Heavy tests:": "only the checks of a resource that is \"one at a time\" wait in the queue"}   # each line `unset` warns on, and what no line means (D8)
 T = os.path.join(HB, "templates")
 PER_TICKET_S, REVIEW_S = 600, 7200
 STEPS = ("implementer", "reviewer", "severity", "fix", "recheck")
@@ -232,15 +232,18 @@ def start(R, values, root=ROOT, now=time.time):
     # a second start (new values) keeps the run's start time, its waits and the owner's budget: the clock goes on
     kept = {k: old[k] for k in ("BUDGET", "PRE_WAITS") if k in old}
     save(R, dict(kept, **values, VERSION=v, START=old.get("START", now()), WAITS=old.get("WAITS", [])))
-    out = [f"wrote {os.path.join(R, 'run.json')}: {', '.join(sorted(values))}, VERSION {v}"]
+    return "\n".join([f"wrote {os.path.join(R, 'run.json')}: {', '.join(sorted(values))}, VERSION {v}"] + unset(values.get("PROJECT", "")))
+
+
+def unset(project):
+    """A WARN for each line of FACTS that the facts file lacks, with what no line means (also in `tickets.py plan`)."""
     try:
-        with open(values.get("PROJECT", "")) as p:
+        with open(project) as p:
             text = p.read()
-        out += [f"WARN: the facts file has no `{line}` line: {meaning}" for line, meaning in FACTS.items()
-                if not re.search(r"^\W*" + re.escape(line), text, re.M)]
-    except OSError:
-        out.append(f"WARN: no facts file at {values.get('PROJECT', '(no PROJECT)')}")
-    return "\n".join(out)
+    except (OSError, ValueError):
+        return [f"WARN: no facts file at {project or '(no PROJECT)'}"]
+    return [f"WARN: the facts file has no `{line}` line: {meaning}" for line, meaning in FACTS.items()
+            if not re.search(r"^\W*" + re.escape(line), text, re.M)]
 
 
 def wait(R, args):
@@ -468,6 +471,8 @@ def prompt(step, R, call, now=time.time):
 def main(argv, root=ROOT, now=time.time):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     if len(argv) < 3 or argv[1] not in ("start", "wait", "budget", "handoff") + STEPS or "=" in argv[2]:
         sys.exit(__doc__)
     if argv[1] == "wait":
@@ -729,6 +734,9 @@ def selftest():
     six = {"Full check time:": "- Full check time: 2 minutes",
            "Merge:": "- Merge: ask", "After merge:": "- After merge: ask", "Flake check:": "- Flake check: `make test` x 5",
            "Shared test resources:": "- Shared test resources: none", "Heavy tests:": "- Heavy tests: none"}
+    for script in glob.glob(os.path.join(HB, "scripts", "*.py")):                  # --help is no wrong call
+        p = subprocess.run([sys.executable, "-I", script, "--help"], capture_output=True, text=True)
+        assert (p.returncode, p.stderr) == (0, "") and os.path.basename(script) in p.stdout, (script, p.returncode, p.stderr)
     template = open(os.path.join(T, "project.md")).read()
     assert all(re.search(r"^\W*" + re.escape(line), template, re.M) for line in FACTS), "each line start checks is in the facts template"
     with tempfile.TemporaryDirectory() as cache:                          # a scratch plugin cache: <cache>/<version>/

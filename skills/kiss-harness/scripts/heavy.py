@@ -563,6 +563,8 @@ def selftest():
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if argv[1:] in (["--help"], ["-h"]):
+        return print(__doc__)
     args, facts = argv[2:], None
     if args[:1] == ["--facts"] and len(args) > 1:
         facts, args = args[1], args[2:]
