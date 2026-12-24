@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: f802053a05e3.
+Commit: 48cfcfa0d87d.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -34,7 +34,7 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 
 The harness controller drafts it from a template before the first run, and the owner fills the gaps (confirmed: skills/kiss-harness/templates/project.md:3-5). It lives in the project, not in KISS. [data.md](data.md) has its place among the files KISS writes.
 
-A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:99), (confirmed: skills/kiss-harness/scripts/prompt.py:100). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:97-101). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:43).
+A script reads a line by its first words. The match allows a list mark or bold before the words (confirmed: skills/kiss-harness/scripts/proof.py:96), (confirmed: skills/kiss-harness/scripts/prompt.py:100). A value of `none` or a `<placeholder>` counts as no line for the scripts that use `value()` (confirmed: skills/kiss-harness/scripts/proof.py:94-98). A command line the controller could not run yet ends with `(draft)` (confirmed: skills/kiss-harness/SKILL.md:43).
 
 `tickets.py plan` warns about each of six lines that is missing, for the tickets gate, and `prompt.py start` warns again (confirmed: skills/kiss-harness/scripts/prompt.py:48-51, 235, 238-246), (confirmed: skills/kiss-harness/scripts/tickets.py:920). The third column says what no line means.
 
@@ -52,8 +52,8 @@ These lines are read too, and no warning follows when they are missing.
 | Line | Values | No line means | Read by | Mark |
 |---|---|---|---|---|
 | `Review copy:` | `worktree`, or `clone (<why>)` | `worktree`: a review copy is a detached git worktree | `prompt.py` | (confirmed: skills/kiss-harness/scripts/prompt.py:134-141), (confirmed: skills/kiss-harness/templates/project.md:28-30) |
-| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check. `tickets.py plan` offers it at the tickets gate, until this line holds your answer | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:284-286), (confirmed: skills/kiss-harness/scripts/tickets.py:221-257) |
-| `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>`; a note after it stands in parentheses | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:203-221) |
+| `Remote proof:` | a command in backticks, or `none (owner declined)` | nothing runs on CI; the close uses the local full check. `tickets.py plan` offers it at the tickets gate, until this line holds your answer | `proof.py`; the command's exit codes are in [remote-proof.md](../../skills/kiss-harness/references/remote-proof.md) | (confirmed: skills/kiss-harness/scripts/proof.py:281-283), (confirmed: skills/kiss-harness/scripts/tickets.py:221-257) |
+| `Remote pushes:` | `ask`, or `standing yes for <host>/<owner/name> <branch pattern>`; a note after it stands in parentheses | `ask`: one yes per run | `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:200-218) |
 | `Models:` | a model for each role, and an effort | the reviewer gets the strongest model; the implementer gets the next one below it, or the strongest when a ticket is `risky`; with two implementers, the review of each one's work gets the next one below the strongest, and the final review gets the strongest; medium effort | the controller | (confirmed: skills/kiss-harness/references/agents.md:33-40) |
 | `Docs gate:` | a command, or `none (owner declined)` | the close asks the owner once | the close | (confirmed: skills/kiss-harness/references/close.md:5-8) |
 | `Domain docs` section | `on` or `off` | the harness does not use `domain-modeling` | the controller | (confirmed: skills/kiss-harness/SKILL.md:23), (confirmed: skills/kiss-harness/SKILL.md:46) |
@@ -80,12 +80,12 @@ Each limit is a constant. To change one, edit the file.
 | Load for a second heavy test | below the number of cores | `refusal()`, `heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:150-157) |
 | A held place in the test queue | 1800 seconds, then it ends by itself | `HOLD_S`, `heavy.py` | (confirmed: skills/kiss-harness/scripts/heavy.py:28), (confirmed: skills/kiss-harness/scripts/heavy.py:246-251) |
 | A full check that is worth an offer of CI | more than 10 minutes | `LONG_CHECK`, `tickets.py` | (confirmed: skills/kiss-harness/scripts/tickets.py:212), (confirmed: skills/kiss-harness/scripts/tickets.py:242) |
-| Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:32), (confirmed: skills/kiss-harness/scripts/proof.py:244) |
-| Remote proofs that could not run | 2 in a row, 2 of one commit, or 1 after which origin did not list its branches; then no more proofs in that run | `spent()`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:61-70) |
+| Remote proof time | 3600 seconds; past it the result is "could not run" | `LIMIT`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:32), (confirmed: skills/kiss-harness/scripts/proof.py:241) |
+| Remote proofs that could not run | 2 in a row, 2 of one commit, or 1 after which origin did not list its branches; then no more proofs in that run | `spent()`, `proof.py` | (confirmed: skills/kiss-harness/scripts/proof.py:62-67) |
 | One test of `run_tests.py` | 600 seconds; past it the test is ended and counts as failed | `LIMIT`, `run_tests.py` | (confirmed: tools/run_tests.py:13) |
 | One run of the benchmark | 45 minutes and 12 dollars; four runs at the same time | `LIMIT`, `BUDGET`, `POOL`, `bench.py` | (confirmed: bench/bench.py:27) |
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:64) |
-| Caller lines of a test helper that is gone | 20 in other files; past it, one line with their number | `FEW`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:174-193) |
+| Caller lines of a test helper that is gone | 20 in other files; past it, one line with their number. Not for a function in Python or JS/TS | `FEW`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:174-196) |
 | Language-server pass | 120 seconds | `LSP_LIMIT`, `cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:48) |
 | `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |
 | Least CodeGraph version | 1.6.4; `kiss-doctor` warns about an older one | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:342) |
