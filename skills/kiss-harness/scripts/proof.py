@@ -324,7 +324,7 @@ def prove(R, arg, limit):
     there = not_covered(before, main_ones, pattern)
     there = HELD + " and ".join(there) if there else ""
     if not stopped:
-        put(R, start, " open" + there)
+        put(R, start, " open" + there)    # shortcut: a stopped proof hides the "could not run" before it, count it when that costs a run a second hour
     for s in (signal.SIGTERM, signal.SIGHUP):    # a stopped background task, a closed terminal: `answer` still ends the command
         if signal.getsignal(s) != signal.SIG_IGN:                                        # nohup asks to go on
             signal.signal(s, lambda n, _: sys.exit(128 + n))

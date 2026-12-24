@@ -42,8 +42,8 @@ needs the owner's yes to its push at its tickets gate.
    "$HB/scripts/proof.py" R <the full sha of HEAD>`, in the background, outside a sandbox that blocks the network
    (Claude Code with a shell that has no `run_in_background`: a short timeout on the call moves it to the background).
    Send the next tickets at once. You start it; the implementer never pushes.
-3. **The result** is one line in `R/decisions.md`, which only the script writes: `Remote proof at <sha>: open` (`open; already on <names>`
-   when a branch or tag that no yes covers held the commit before the command), then `pass`,
+3. **The result** is one line in `R/decisions.md`, which only the script writes: `Remote proof at <sha>: open` (`; already on <names>`
+   after it, and after a `could not run`, when a branch or tag that no yes covers held the commit before the command), then `pass`,
    `fail` or `could not run: <why>`. The script lists origin's branches and tags before and after the command, also when the
    command failed or ran out of time. It sees a wrong push at the end; it does not stop it, and it does not see a push that the
    command took back.
@@ -52,10 +52,11 @@ needs the owner's yes to its push at its tickets gate.
      on a branch outside the standing yes's pattern (a yes for the run covers any branch but the main ones), and was not there
      before. Tell the owner at once, with the name. The owner decides how to undo it; you remove nothing on origin. Start no
      other proof until the project's command is corrected. A new proof of that commit gives this failure again while the commit is
-     still there; once the owner has taken it off, the command's own result counts.
+     still there; once the owner has taken it off, the command's own result counts. The script cannot see who pushed: after a
+     `could not run` or a stopped proof of this commit, another person's push, or one that an older yes covered, gives the same line. Ask the owner first then.
    - `could not run`: tell the owner in one line. It is no pass and no skip. When the project's command is at fault, its
      correction is a fix-now line. Start the next proof as usual, or one of the same commit when the cause is gone (CI had no
-     free computer). After two in a row (or two of one commit), or when origin did not list its branches after the command, the script
+     free computer). After two in a row (or two of one commit with no stopped proof between), or when origin did not list its branches after the command, the script
      starts no more proofs in this run, and the close runs the local full check. Never run the project's command by hand in its place: nothing
      then checks what it pushed. A new proof of that commit reads from the line what held the commit before: keep the line as it is.
    - No line, and the script says "refused" (exit 2): no proof ran (also when origin does not list its branches before the command). Tell the owner the reason in one line. When no yes of the
