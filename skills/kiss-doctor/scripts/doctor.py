@@ -119,12 +119,16 @@ def agent_setup(agent):
         files = [os.path.join(gemini, "GEMINI.md")]
         roots = [(os.path.basename(e), e) for e in sorted(glob.glob(os.path.join(gemini, "extensions", "*", "")))]
         return with_imports(files[0], 0), files, roots + [("~/.gemini/skills", os.path.join(gemini, "skills"))] + shared, ""
-    files = [os.path.join(gemini, "GEMINI.md"), os.path.join(gemini, "AGENTS.md")] + sorted(
-        glob.glob(os.path.join(gemini, "config", "rules", "*.md")))
-    roots = [("~/.gemini/config/skills", os.path.join(gemini, "config", "skills")),
-             ("~/.gemini/antigravity-cli/skills", os.path.join(gemini, "antigravity-cli", "skills"))] + shared
-    note = "; plugin folders are not known to this script: check your skill list"
-    return "\n".join(with_imports(f, 0) for f in files), files, roots, note
+    cfg = os.path.join(gemini, "config")
+    files = [os.path.join(gemini, "GEMINI.md"), os.path.join(gemini, "AGENTS.md"),
+             os.path.join(cfg, "GEMINI.md"), os.path.join(cfg, "AGENTS.md")] + sorted(
+        glob.glob(os.path.join(glob.escape(cfg), "rules", "*.md")))
+    plugins = [(os.path.basename(p.rstrip(os.sep)), p)
+               for p in sorted(glob.glob(os.path.join(glob.escape(cfg), "plugins", "*", "")))]
+    roots = plugins + [("~/.gemini/config/skills", os.path.join(cfg, "skills")),
+                       ("~/.gemini/antigravity-cli/skills", os.path.join(gemini, "antigravity-cli", "skills")),
+                       ("~/.gemini/skills", os.path.join(gemini, "skills"))] + shared
+    return "\n".join(with_imports(f, 0) for f in files), files, roots, ""
 
 
 def unfenced(text):
@@ -400,7 +404,20 @@ def check_servers(repo):
 def mcp_state(agent):
     """(server set up?, its tools allowed?) for CodeGraph's MCP server, from the agent's own `mcp list`; None: unknown."""
     if agent == "antigravity":
-        return None, None
+        path = os.path.join(HOME, ".gemini", "config", "mcp_config.json")
+        if not os.path.isfile(path):
+            return False, True
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+            if not isinstance(data, dict):
+                return None, None
+            servers = data.get("mcpServers", {})
+            if not isinstance(servers, dict):
+                return None, None
+            entry = servers.get("codegraph")
+            return isinstance(entry, dict) and not entry.get("disabled"), True
+        except (OSError, ValueError):
+            return None, None
     if agent == "gemini":                       # its `mcp list` hides user servers in an untrusted folder: read the file
         try:
             server = "codegraph" in json.load(open(os.path.join(HOME, ".gemini", "settings.json"))).get("mcpServers", {})
@@ -595,16 +612,16 @@ INSTALL = [
      "changes": "adds the MCP server codegraph (codegraph serve --mcp) to {agent}'s user settings",
      "agents": {"claude": ["claude mcp add --scope user codegraph -- codegraph serve --mcp", "allow mcp__codegraph__* in {settings}"],
                 "codex": ["codex mcp add codegraph -- codegraph serve --mcp"],
-                "gemini": ["gemini mcp add --scope user codegraph codegraph serve --mcp"]},
-     "hand": {"antigravity": "in Antigravity's MCP settings, add a server named codegraph that runs: codegraph serve --mcp"}},
+                "gemini": ["gemini mcp add --scope user codegraph codegraph serve --mcp"],
+                "antigravity": ["agy mcp add codegraph -- codegraph serve --mcp"]}},
     {"key": "mcp-allow", "what": "CodeGraph's MCP tools allowed (Claude Code)", "source": "https://github.com/colbymchenry/codegraph",
      "changes": "adds mcp__codegraph__* to permissions.allow in {settings}, after a backup beside it",
      "agents": {"claude": ["allow mcp__codegraph__* in {settings}"]}},
     {"key": "Install KISS", "what": "KISS", "source": "https://github.com/Rex57/KISS", "changes": "adds the KISS plugin to {agent}",
      "agents": {"claude": ["claude plugin marketplace add Rex57/KISS", "claude plugin install kiss@kiss"],
                 "codex": ["codex plugin marketplace add Rex57/KISS", "codex plugin add kiss@kiss"],
-                "gemini": ["gemini extensions install https://github.com/Rex57/KISS --consent"]},
-     "hand": {"antigravity": "git clone https://github.com/Rex57/KISS.git, then agy plugin install ./KISS"}},
+                "gemini": ["gemini extensions install https://github.com/Rex57/KISS --consent"],
+                "antigravity": ["agy plugin install https://github.com/Rex57/KISS"]}},
     {"key": "Install ponytail", "what": "ponytail", "source": "https://github.com/DietrichGebert/ponytail",
      "changes": "adds the ponytail plugin to {agent}",
      "agents": {"claude": ["claude plugin marketplace add DietrichGebert/ponytail", "claude plugin install ponytail@ponytail"],
@@ -872,7 +889,9 @@ def gaps(system):
             if level == "FAIL" and fix.startswith("Install "):
                 out[(agent, fix)] = {}
         server, allowed = mcp_state(agent)
-        if not server:
+        if server is None:
+            out[(agent, "mcp")] = {"hand": "cannot read the MCP settings file: check CodeGraph's MCP server (codegraph serve --mcp) yourself"}
+        elif not server:
             out[(agent, "mcp")] = {"settings": settings_path()}
         elif allowed is False:                  # the server is there, its tools are not allowed (Claude Code)
             out[(agent, "mcp-allow")] = {"settings": settings_path()}
@@ -1192,7 +1211,7 @@ def selftest():
                                                              ("antigravity", "Install KISS"): {}})
     assert show(shared) == [
         ("the CodeGraph rule", "gemini", ["cat /k/rules/codegraph.md >> /h/.gemini/GEMINI.md"], ""),   # one file, appended once
-        ("KISS", "antigravity", [], "by hand: git clone https://github.com/Rex57/KISS.git, then agy plugin install ./KISS"),
+        ("KISS", "antigravity", ["agy plugin install https://github.com/Rex57/KISS"], ""),
         ("ponytail", "gemini", ["gemini extensions install https://github.com/DietrichGebert/ponytail --consent"], ""),
         ("ponytail", "antigravity", [], "by hand: follow https://github.com/DietrichGebert/ponytail/blob/main/INSTALL.md"),
     ], show(shared)
@@ -1330,9 +1349,8 @@ def selftest():
                                               "allow mcp__codegraph__* in /h/.claude/settings.json"], ""),
         ("CodeGraph's MCP server", "codex", ["codex mcp add codegraph -- codegraph serve --mcp"], ""),
         ("CodeGraph's MCP server", "gemini", ["gemini mcp add --scope user codegraph codegraph serve --mcp"], ""),
-        ("CodeGraph's MCP server", "antigravity", [], "by hand: in Antigravity's MCP settings, add a server named codegraph"
-                                                      " that runs: codegraph serve --mcp")], got
-    mcp_items = [i for i in plan(four, {(a, "mcp"): {"settings": "/s"} for a in ("claude", "codex", "gemini")})]
+        ("CodeGraph's MCP server", "antigravity", ["agy mcp add codegraph -- codegraph serve --mcp"], "")], got
+    mcp_items = [i for i in plan(four, {(a, "mcp"): {"settings": "/s"} for a in ("claude", "codex", "gemini", "antigravity")})]
     assert not any("Claude Code" in i["changes"] or "mcp__" in i["changes"] for i in mcp_items if i["agent"] != "claude"), mcp_items  # R9
     assert not any("codegraph install" in c for r in INSTALL for c in r.get("run", []) + [
         x for cs in r.get("agents", {}).values() for x in cs]), "never codegraph install (D10)"
@@ -1401,7 +1419,41 @@ def selftest():
                 ("CodeGraph's MCP tools allowed (Claude Code)", "claude", ["allow mcp__codegraph__* in " + settings_path()], "")]
             execute(["allow", "mcp__codegraph__*", "in", settings_path()])
             assert ("claude", "mcp-allow") not in gaps(dict(got, agents=["claude"])) and check_mcp("claude")[0][0] == "OK"
-            assert check_mcp("antigravity")[0][0] == "INFO"
+            # Antigravity: plugins under ~/.gemini/config/plugins/, config rules, and ~/.gemini/config/mcp_config.json
+            home_was = HOME
+            ag_home = os.path.join(fx, "ag [x]")
+            globals()["HOME"] = ag_home
+            try:
+                mcp_cfg = os.path.join(ag_home, ".gemini", "config", "mcp_config.json")
+                assert check_mcp("antigravity")[0][0] == "INFO" and "not set up" in check_mcp("antigravity")[0][2]
+                assert ("antigravity", "mcp") in gaps(dict(got, agents=["antigravity"]))
+                os.makedirs(os.path.dirname(mcp_cfg), exist_ok=True)
+                with open(mcp_cfg, "w") as f:
+                    json.dump({"mcpServers": {"codegraph": {"command": "codegraph", "args": ["serve", "--mcp"]}}}, f)
+                assert check_mcp("antigravity")[0][0] == "OK" and ("antigravity", "mcp") not in gaps(dict(got, agents=["antigravity"]))
+                with open(mcp_cfg, "w") as f:
+                    json.dump({"mcpServers": {"codegraph": {"command": "codegraph", "disabled": True}}}, f)
+                assert check_mcp("antigravity")[0][0] == "INFO" and "not set up" in check_mcp("antigravity")[0][2]
+                assert ("antigravity", "mcp") in gaps(dict(got, agents=["antigravity"]))
+                with open(mcp_cfg, "w") as f:
+                    f.write("{ not json")
+                assert check_mcp("antigravity")[0][0] == "INFO" and "by hand" in check_mcp("antigravity")[0][2]
+                ag_mcp = [i for i in plan(dict(got, agents=["antigravity"]), gaps(dict(got, agents=["antigravity"]))) if i["what"] == "CodeGraph's MCP server"]
+                assert len(ag_mcp) == 1 and ag_mcp[0]["n"] is None and ag_mcp[0]["run"] == [] and "by hand:" in ag_mcp[0]["hand"], ag_mcp
+                # Plugin folder discovery (including paths with [ ]) and config AGENTS.md
+                p_skill = os.path.join(ag_home, ".gemini", "config", "plugins", "kiss", "skills", "kiss-harness", "SKILL.md")
+                os.makedirs(os.path.dirname(p_skill), exist_ok=True)
+                with open(p_skill, "w") as f:
+                    f.write("---\nname: kiss-harness\n---\n")
+                cfg_agents = os.path.join(ag_home, ".gemini", "config", "AGENTS.md")
+                with open(cfg_agents, "w") as f:
+                    f.write(read(os.path.join(KISS, "rules", "codegraph.md")))
+                ag_text, ag_files, ag_roots, ag_note = agent_setup("antigravity")
+                assert ag_note == "" and cfg_agents in ag_files and any(lbl == "kiss" for lbl, _ in ag_roots), (ag_roots, ag_note)
+                assert check_rule("antigravity", ag_text, ag_files, markers(), read(os.path.join(KISS, "rules", "codegraph.md")))[0][0] == "OK"
+                assert check_skills("antigravity", ag_roots, {"kiss-harness": "Install KISS"})[0][:2] == ("OK", "antigravity")
+            finally:
+                globals()["HOME"] = home_was
             # D6: CodeGraph older than 1.6.4, and a repo index that `status -j` marks for a rebuild (a fake codegraph)
             def fake_cg(version, status):
                 with open(os.path.join(fx, "path", "codegraph"), "w") as f:

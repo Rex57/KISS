@@ -39,9 +39,8 @@ on when this run began.
    agents to check fewer (`claude`, `codex`, `gemini`, `antigravity`).
 2. **Compare with your own skill list.** The script reads the disk; your skill list is what this session loaded.
    A skill on disk but not in your list needs a reload (`/reload-plugins` in Claude Code, a new session elsewhere),
-   unless its line says `user-only`. The script cannot see Antigravity's plugin folders, so there your list decides. A
-   KISS skill in your list that the script calls "not installed" (a session loaded from a plugin folder, or a KISS repo
-   newer than the install) is INFO with that reason, never FAIL.
+   unless its line says `user-only`. A KISS skill in your list that the script calls "not installed" (a session loaded
+   from a plugin folder, or a KISS repo newer than the install) is INFO with that reason, never FAIL.
 3. **Report** every INFO line with its reason (the feedback mode is one), and every WARN and FAIL line with its fix: the
    line's own words, and the README section in its `[fix: ...]` (`$KD/../../README.md`). End the report with one line per
    agent checked: "Ready for a KISS run on <agent>" when that agent has no FAIL line, else that agent's FAIL lines to fix
