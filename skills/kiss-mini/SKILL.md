@@ -38,8 +38,8 @@ skipped, and the worker does what the "Without it" column says.
 - `watch <pull request | CI run | test command>`: a watch task.
 - `status`: the task list.
 - `stop <id>`: stop that task's worker with your agent's own stop (Claude Code: `TaskStop`, or `claude stop` for a
-  `--bg` worker), then write `State: failed` and `Summary: stopped by the owner` into `T/report.md`. Its worktree
-  stays for the owner's discard.
+  `--bg` worker; Antigravity: `manage_subagents` with `Action: "kill"`), then write `State: failed` and
+  `Summary: stopped by the owner` into `T/report.md`. Its worktree stays for the owner's discard.
 - `--now` before any of them: the owner orders the task outright, so its brief says `Checks: skip (owner)`; without
   it, `Checks: run`.
 
