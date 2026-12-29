@@ -3,7 +3,7 @@
   "name": "kiss",
   "displayName": "KISS",
   "version": "4.0.1",
-  "description": "Keep It Simple Stupid Workflow harness: one or two implementers, a reviewer that uses the running product, and tickets with acceptance tests. Also kiss-system-design (from a product idea to a run plan), kiss-docs (a brief, an FSD and a design doc in your docs, a PDF on request), kiss-code-clean (a ranked clean-up list of a code base), kiss-housekeeping (docs clean-up and a docs gate), kiss-mini, kiss-doctor and kiss-dream (\"tidy up memory\").",
+  "description": "Keep It Simple Stupid workflow harness: spec-and-tickets build with live-product review, system design, docs, code cleanup, setup doctor, and memory tidy.",
   "author": {
     "name": "Nanami (Rex57)",
     "url": "https://github.com/Rex57"
@@ -21,6 +21,7 @@
   "logo": "assets/kiss-icon.svg",
   "suggestedPrompts": [
     "Build this feature with the KISS harness",
+    "Check my setup with kiss-doctor",
     "Tidy up memory"
   ]
 }
