@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 378e3c779d46.
+Commit: 6543a6bfa384.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -12,7 +12,7 @@ KISS has no CI service. The `.github/` folder holds only an issue template (conf
 
 | Need | For | Mark |
 |---|---|---|
-| Python 3.9 or later | every script and selftest (the scripts use the standard library only) | (confirmed: skills/kiss-doctor/scripts/doctor.py:365) |
+| Python 3.9 or later | every script and selftest (the scripts use the standard library only) | (confirmed: skills/kiss-doctor/scripts/doctor.py:372) |
 | `claude` CLI | `claude plugin validate .` and `claude plugin test .` | (confirmed: tools/run_tests.py:34-35) |
 | TypeScript (`tsc`) and the types that Claude Code writes in `.claude-plugin/types` | the type check of the mod | (confirmed: mods/kiss-mini/tsconfig.json:9), (confirmed: .gitignore:11-12) |
 | `git` | the docs gate and several selftests, which build scratch repos | (inferred: the selftests of check_docs.py and proof.py run git in scratch folders) |
@@ -47,7 +47,7 @@ The 17 scripts that take `--selftest`:
 |---|---|
 | `skills/kiss-code-clean/scripts/rank.py` | (confirmed: skills/kiss-code-clean/scripts/rank.py:67) |
 | `skills/kiss-docs/scripts/cite.py` | (confirmed: skills/kiss-docs/scripts/cite.py:246) |
-| `skills/kiss-doctor/scripts/doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:1836) |
+| `skills/kiss-doctor/scripts/doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:1854) |
 | `skills/kiss-dream/scripts/check_memory.py` | (confirmed: skills/kiss-dream/scripts/check_memory.py:143) |
 | `skills/kiss-dream/scripts/guard.py` | (confirmed: skills/kiss-dream/scripts/guard.py:313) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:738) |
@@ -60,7 +60,7 @@ The 17 scripts that take `--selftest`:
 | `skills/kiss-housekeeping/scripts/check_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/check_docs.py:365) |
 | `skills/kiss-housekeeping/scripts/inventory.py` | (confirmed: skills/kiss-housekeeping/scripts/inventory.py:115) |
 | `skills/kiss-housekeeping/scripts/move_docs.py` | (confirmed: skills/kiss-housekeeping/scripts/move_docs.py:217) |
-| `rules/feedback.py` | (confirmed: rules/feedback.py:55) |
+| `rules/feedback.py` | (confirmed: rules/feedback.py:57) |
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:255) |
 
 The one command also runs the selftests of `bench/bench.py`, `tools/check_docs.py` and `tools/leak_scan.py`: 20 selftests, and with the mod tests, the plugin check and the docs gate 23 tests (inferred: one run on 2026-12-23, 23 seconds). It finds them by the globs of its `SCRIPTS` line (confirmed: tools/run_tests.py:12), so a new script with a `--selftest` in one of these folders needs no other change. `proof.py --selftest` runs its parts at the same time, and `--selftest <part>` runs one of them (confirmed: skills/kiss-harness/scripts/proof.py:263-264, 356-367).

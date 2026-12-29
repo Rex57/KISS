@@ -480,7 +480,8 @@ of `callers`, and how to brief a subagent. Each agent you use needs it once per 
 |---|---|---|
 | Claude Code | its own file, `~/.claude/rules/kiss.md` (`CLAUDE_CONFIG_DIR` moves it) | `mkdir -p ~/.claude/rules && cp rules/codegraph.md ~/.claude/rules/kiss.md` |
 | Codex | `~/.codex/AGENTS.md` | `cat rules/codegraph.md >> ~/.codex/AGENTS.md` |
-| Gemini CLI and Antigravity | `~/.gemini/GEMINI.md` (both read it) | `cat rules/codegraph.md >> ~/.gemini/GEMINI.md` |
+| Gemini CLI | `~/.gemini/GEMINI.md` | `cat rules/codegraph.md >> ~/.gemini/GEMINI.md` |
+| Antigravity | loaded automatically from the installed KISS plugin (`rules/codegraph.md`), or `~/.gemini/GEMINI.md` | installed with KISS (or `cat rules/codegraph.md >> ~/.gemini/GEMINI.md`) |
 
 `kiss-doctor setup` does this for you, on your answer. For Claude Code it writes the copy and leaves your `CLAUDE.md`
 alone. A later update changes only that file: an older or edited copy is replaced, after a backup whose name does not end in `.md`, so

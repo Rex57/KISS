@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 378e3c779d46.
+Commit: 6543a6bfa384.
 
 This page says how the parts of KISS fit, and it holds the one [code map](#the-code-map). Other facts have other homes:
 [what KISS does for a user](docs/reference/kiss-fsd.md), [every command](docs/reference/commands.md),
@@ -19,7 +19,7 @@ says why nothing shows it.
 | Manifests | One small file per agent. It tells that agent that the folder is a plugin. | (confirmed: .claude-plugin/plugin.json:1-32, .codex-plugin/plugin.json:1-40, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-27) |
 | Skills | Eight folders under `skills/`. The `SKILL.md` of each one is the text that the agent follows. | (confirmed: skills/kiss-harness/SKILL.md:7-16, skills/kiss-doctor/scripts/doctor.py:36-41) |
 | Scripts | Python files that the skill text tells the agent to run with `python3 -I`. They do the parts that need an exact result. | (confirmed: skills/kiss-harness/SKILL.md:14, skills/kiss-doctor/SKILL.md:38, skills/kiss-housekeeping/SKILL.md:24) |
-| Shared rules | The CodeGraph rule, the feedback rule, and the script that prints the feedback rule. | (confirmed: rules/codegraph.md:1, rules/feedback.md:1-4, rules/feedback.py:1-10) |
+| Shared rules | The CodeGraph rule, the feedback rule, and the script that prints the feedback rule. | (confirmed: rules/codegraph.md:5, rules/feedback.md:5-8, rules/feedback.py:1-10) |
 | Named subagents | Three agent files for Claude Code: implementer, reviewer, worker. | (confirmed: .claude-plugin/plugin.json:23-27) |
 | The kiss-mini mod | A module that runs inside Claude Code and takes side tasks. | (confirmed: .claude-plugin/plugin.json:19-22, mods/kiss-mini/hooks.json:1-4) |
 | The owner's tool | `kiss-check-update`, for this repo only. It compares Matt Pocock's skills, ponytail, CodeGraph and the mods API with their newest versions. | (confirmed: .claude/skills/kiss-check-update/SKILL.md:1-13) |
@@ -33,15 +33,15 @@ The steps are text, because the agent does the work. A check that must give the 
 | Agent | It reads | It loads | Evidence |
 |---|---|---|---|
 | Claude Code | `.claude-plugin/plugin.json`; `marketplace.json` beside it for the install | The three subagents and the mod. It names ponytail and Matt Pocock's skills as optional plugins. | (confirmed: .claude-plugin/plugin.json:19-31, .claude-plugin/marketplace.json:7-17) |
-| Claude Code | The same manifest, which names no skills path | The skills, as `kiss:<skill>` | (confirmed: mods/kiss-mini/register.tsx:1085-1086, skills/kiss-doctor/scripts/doctor.py:101-106) |
+| Claude Code | The same manifest, which names no skills path | The skills, as `kiss:<skill>` | (confirmed: mods/kiss-mini/register.tsx:1085-1086, skills/kiss-doctor/scripts/doctor.py:105-110) |
 | Codex | `.codex-plugin/plugin.json`; `.agents/plugins/marketplace.json` for the install | The skills, from `./skills/` | (confirmed: .codex-plugin/plugin.json:19, .agents/plugins/marketplace.json:3-9) |
-| Gemini CLI | `gemini-extension.json`, which names no skills path | The skills in the extension's folder | (inferred: skills/kiss-doctor/scripts/doctor.py:118-121 looks for skills in each extension folder) |
-| Antigravity | `.antigravity-plugin/plugin.json`, which names no skills path | The skills in `./skills/` under `~/.gemini/config/plugins/` | (inferred: skills/kiss-doctor/scripts/doctor.py:122-131 looks for skills in each installed plugin folder) |
+| Gemini CLI | `gemini-extension.json`, which names no skills path | The skills in the extension's folder | (inferred: skills/kiss-doctor/scripts/doctor.py:122-125 looks for skills in each extension folder) |
+| Antigravity | `.antigravity-plugin/plugin.json`, which names no skills path | The skills in `./skills/` under `~/.gemini/config/plugins/` | (inferred: skills/kiss-doctor/scripts/doctor.py:126-138 looks for skills in each installed plugin folder) |
 
 - Only the Claude Code manifest names the subagents and the mod (confirmed: .claude-plugin/plugin.json:19-27, .codex-plugin/plugin.json:19, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-27).
 - The other agents start a subagent with their own tool and the same prompt text (confirmed: skills/kiss-harness/references/agents.md:7-12).
 - All four manifests carry the same version, and `prompt.py` reads it from the first one it finds (confirmed: skills/kiss-harness/scripts/prompt.py:47, 182-190).
-- No manifest loads the CodeGraph rule. The user's own global instructions hold it, and `kiss-doctor setup` puts it there (confirmed: skills/kiss-harness/SKILL.md:52-53, skills/kiss-doctor/scripts/doctor.py:596-600).
+- No manifest loads the CodeGraph rule. The user's own global instructions hold it, and `kiss-doctor setup` puts it there (confirmed: skills/kiss-harness/SKILL.md:52-53, skills/kiss-doctor/scripts/doctor.py:603-607).
 
 One `skills/` folder serves all four agents, so a rule changes in one place (inferred: no second copy of a skill is
 in the repo).
@@ -145,7 +145,7 @@ The scripts import only Python's standard library and each other (inferred: the 
 | `metrics.py` | `cgcallers.py`, `prompt.py`, `proof.py` | The index lookup, 8 names at a time; the clock and the budget; the proof lines | (confirmed: skills/kiss-harness/scripts/metrics.py:44-46, 426-432, 445-446, 678-680, 710) |
 | `metrics.py` | `rules/feedback.py`, by its path | The feedback step, printed after a record | (confirmed: skills/kiss-harness/scripts/metrics.py:765, 769-775) |
 | `proof.py` | none; `metrics.py` only in its selftest | It stands alone. | (confirmed: skills/kiss-harness/scripts/proof.py:30, 356-371) |
-| `rules/feedback.py` | `prompt.py`, by its path | The KISS version | (confirmed: rules/feedback.py:15-17, 24) |
+| `rules/feedback.py` | `prompt.py`, by its path | The KISS version | (confirmed: rules/feedback.py:15-17, 25) |
 | `inventory.py` | `check_docs.py` | The shared page reader | (confirmed: skills/kiss-housekeeping/scripts/inventory.py:15, 21-29) |
 | `move_docs.py` | `check_docs.py`, `inventory.py` | The shared page reader; the list of text files | (confirmed: skills/kiss-housekeeping/scripts/move_docs.py:22-23) |
 | `doctor.py` | none. It reads the skill tables and `rules/codegraph.md` as text. | The list of skills and rules to check | (confirmed: skills/kiss-doctor/scripts/doctor.py:23, 36-49) |
@@ -201,12 +201,12 @@ The host is a session of its own, so a task outlives the folder of the session t
 |---|---|---|---|
 | CodeGraph | `cgcallers.py`, `metrics.py` | The callers, the lookup of a name in the index, the CodeGraph share | (confirmed: skills/kiss-harness/scripts/cgcallers.py:368-371, 422-431, 465, skills/kiss-harness/scripts/metrics.py:426) |
 | CodeGraph | The mod | The index of a worker's worktree | (confirmed: mods/kiss-mini/register.tsx:392-408) |
-| CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:19-25, skills/kiss-harness/scripts/prompt.py:116-127) |
+| CodeGraph | The implementer, by the CodeGraph rule its agent loads; the reviewer, by its prompt | To read code before an edit and to check callers | (confirmed: rules/codegraph.md:23-29, skills/kiss-harness/scripts/prompt.py:116-127) |
 | git | The controller, by the skill text | The worktree, the checks at each stop, the merge | (confirmed: skills/kiss-harness/SKILL.md:98, 116-117, skills/kiss-harness/references/close.md:44-54) |
 | git | `callcheck.py`, `proof.py`, `cite.py`, `check_docs.py`, the mod | Diffs, commits, file lists, worktrees | (confirmed: skills/kiss-harness/scripts/callcheck.py:67-72, skills/kiss-harness/scripts/proof.py:134-136, skills/kiss-docs/scripts/cite.py:53-57, skills/kiss-housekeeping/scripts/check_docs.py:50-55, mods/kiss-mini/register.tsx:812) |
 | gh | `proof.py`, the mod, `check_update.py` | The real owner of a repo; a watch and a draft pull request; the newest releases | (confirmed: skills/kiss-harness/scripts/proof.py:124-128, mods/kiss-mini/register.tsx:504-506, 981-983, .claude/skills/kiss-check-update/scripts/check_update.py:56-65) |
 | The project's own CI command | `proof.py` | The full test of one commit. The command pushes; KISS writes no CI workflow. | (confirmed: skills/kiss-harness/scripts/proof.py:221-254, skills/kiss-harness/references/remote-proof.md:6-9) |
-| `claude` | The mod, `doctor.py`, `check_update.py` | To start the host; to list the plugins; to validate and test the plugin | (confirmed: mods/kiss-mini/register.tsx:847, 868, skills/kiss-doctor/scripts/doctor.py:103, .claude/skills/kiss-check-update/scripts/check_update.py:74-81) |
+| `claude` | The mod, `doctor.py`, `check_update.py` | To start the host; to list the plugins; to validate and test the plugin | (confirmed: mods/kiss-mini/register.tsx:847, 868, skills/kiss-doctor/scripts/doctor.py:107, .claude/skills/kiss-check-update/scripts/check_update.py:74-81) |
 | Language servers | `cgcallers.py`, when one is on the `PATH` | References that CodeGraph did not list | (confirmed: skills/kiss-harness/scripts/cgcallers.py:18-21, 46-48) |
 | ponytail | The ticket cut, the implementer, the reviewer and the close of a run | The smallest change, the risk review, the list of shortcuts | (confirmed: skills/kiss-harness/SKILL.md:28-30) |
 | ponytail | kiss-code-clean, kiss-system-design, a code worker of kiss-mini | The audit and the debt list; the cut of a design; the smallest change | (confirmed: skills/kiss-code-clean/SKILL.md:23-24, skills/kiss-system-design/SKILL.md:59-61, skills/kiss-mini/SKILL.md:24) |
@@ -233,7 +233,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `gemini-extension.json` | The Gemini CLI manifest | (confirmed: gemini-extension.json:1-5) |
 | `assets/` | The two SVG icons that the Codex and Antigravity manifests name | (confirmed: .codex-plugin/plugin.json:36-37, .antigravity-plugin/plugin.json:21) |
 | `claude-agents/` | The three named subagents | (confirmed: .claude-plugin/plugin.json:23-27) |
-| `rules/` | `codegraph.md`, the CodeGraph rule; `feedback.md`, the feedback rule | (confirmed: rules/codegraph.md:1, rules/feedback.md:1-4) |
+| `rules/` | `codegraph.md`, the CodeGraph rule; `feedback.md`, the feedback rule | (confirmed: rules/codegraph.md:5, rules/feedback.md:5-8) |
 | `rules/feedback.py` | Prints a skill's feedback step, only when the mode is on | (confirmed: rules/feedback.py:1-10) |
 | `mods/kiss-mini/` | The mod's `hooks.json`, its types, its TypeScript config, its four test files and their shared helpers | (confirmed: mods/kiss-mini/hooks.json:1-4, mods/kiss-mini/types.d.ts:5-6, mods/kiss-mini/world.tsx:1-3) |
 | `mods/kiss-mini/register.tsx` | The whole mod: ledger, host, workers, guards, pane and band | (confirmed: mods/kiss-mini/register.tsx:1-2, 1036) |
@@ -262,7 +262,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `skills/kiss-dream/scripts/guard.py` | The only way a run changes a memory folder: it checks for another writer first | (confirmed: skills/kiss-dream/scripts/guard.py:1-19) |
 | `skills/kiss-dream/scripts/check_memory.py` | The memory gate: checks the notes and their index | (confirmed: skills/kiss-dream/scripts/check_memory.py:1-13) |
 | `skills/kiss-doctor/` | `SKILL.md`: the device check and the setup | (confirmed: skills/kiss-doctor/SKILL.md:8-19, 36) |
-| `skills/kiss-doctor/scripts/doctor.py` | Runs the checks and holds the table of install commands | (confirmed: skills/kiss-doctor/scripts/doctor.py:1-22, 565-571) |
+| `skills/kiss-doctor/scripts/doctor.py` | Runs the checks and holds the table of install commands | (confirmed: skills/kiss-doctor/scripts/doctor.py:1-22, 572-578) |
 | `.claude/skills/kiss-check-update/` | `SKILL.md`: how the owner follows the sources. `upstream.json`: the recorded versions | (confirmed: .claude/skills/kiss-check-update/SKILL.md:8-13) |
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | Compares that record with the newest versions | (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:1-16) |
 | `tools/check_docs.py` | This repo's own copy of the docs gate, with its `CONFIG` | (confirmed: tools/check_docs.py:1-42) |

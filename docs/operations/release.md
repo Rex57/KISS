@@ -77,7 +77,7 @@ short lines, with no Markdown.
 
 Users update with `claude plugin marketplace update kiss` and `claude plugin update kiss@kiss`, and start a new
 session. Then they run `kiss-doctor setup`, because a new version can call a new tool.
-(confirmed: README.md:50-53)
+(confirmed: README.md:51-54)
 
 To keep KISS in step with the projects it uses, run the repo's own skill `kiss-check-update`.
 (confirmed: .claude/skills/kiss-check-update/SKILL.md:10, 15)
