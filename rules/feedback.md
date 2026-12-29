@@ -1,3 +1,7 @@
+---
+trigger: manual
+---
+
 ## KISS feedback — the rule
 
 The feedback mode is off by default. When `KISS_FEEDBACK` is `1`, `rules/feedback.py` prints this rule, with the

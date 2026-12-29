@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 ## CodeGraph — the rule
 
 **Installer trap:** `codegraph install` adds a `CODEGRAPH_START`/`CODEGRAPH_END` block to your instructions file: delete it;

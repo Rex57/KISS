@@ -70,6 +70,10 @@ def frontmatter(path):
     return dict(re.findall(r"^([\w-]+):[ \t]*(.*?)[ \t]*$", m.group(1), re.M)) if m else {}
 
 
+def strip_frontmatter(text):
+    return re.sub(r"\A---\r?\n.*?\r?\n---(?:\r?\n)+", "", text, count=1, flags=re.S)
+
+
 def skills_in(root):
     """{skill name: SKILL.md path} under one root; a root counts once per name."""
     found = {}
@@ -120,11 +124,14 @@ def agent_setup(agent):
         roots = [(os.path.basename(e), e) for e in sorted(glob.glob(os.path.join(gemini, "extensions", "*", "")))]
         return with_imports(files[0], 0), files, roots + [("~/.gemini/skills", os.path.join(gemini, "skills"))] + shared, ""
     cfg = os.path.join(gemini, "config")
-    files = [os.path.join(gemini, "GEMINI.md"), os.path.join(gemini, "AGENTS.md"),
-             os.path.join(cfg, "GEMINI.md"), os.path.join(cfg, "AGENTS.md")] + sorted(
-        glob.glob(os.path.join(glob.escape(cfg), "rules", "*.md")))
     plugins = [(os.path.basename(p.rstrip(os.sep)), p)
                for p in sorted(glob.glob(os.path.join(glob.escape(cfg), "plugins", "*", "")))]
+    plugin_rules = [r for _, p in plugins
+                    for r in sorted(glob.glob(os.path.join(glob.escape(p), "rules", "*.md")))
+                    if frontmatter(r).get("trigger") == "always_on"]
+    files = [os.path.join(gemini, "GEMINI.md"), os.path.join(gemini, "AGENTS.md"),
+             os.path.join(cfg, "GEMINI.md"), os.path.join(cfg, "AGENTS.md")] + sorted(
+        glob.glob(os.path.join(glob.escape(cfg), "rules", "*.md"))) + plugin_rules
     roots = plugins + [("~/.gemini/config/skills", os.path.join(cfg, "skills")),
                        ("~/.gemini/antigravity-cli/skills", os.path.join(gemini, "antigravity-cli", "skills")),
                        ("~/.gemini/skills", os.path.join(gemini, "skills"))] + shared
@@ -265,7 +272,7 @@ def replace_section(path, rule):
         text = exact(path)
     except (OSError, UnicodeDecodeError) as e:
         return 1, f"{path}: {e}; nothing changed"
-    span, new = rule_span(text, markers(os.path.dirname(os.path.dirname(rule)))), read(rule)
+    span, new = rule_span(text, markers(os.path.dirname(os.path.dirname(rule)))), strip_frontmatter(read(rule))
     if not span or span[0] is None:
         why = "none of the rule's lead-ins" if not span else "no heading above the rule"
         return 1, f"{path}: {why}; nothing changed"
@@ -283,7 +290,7 @@ def write_copy(rule, copy):
     """`copy` holds the rule file: a backup of a copy that differs (its name does not end in .md, so Claude Code does not
     load it), then write_whole. (exit code, output)."""
     try:
-        text = exact(rule)
+        text = strip_frontmatter(exact(rule))
         os.makedirs(os.path.dirname(copy), exist_ok=True)
         old = back_up(copy) if os.path.isfile(copy) and exact(copy) != text else None
         write_whole(copy, text)
@@ -734,7 +741,7 @@ def execute(argv, timeout=TIMEOUT):
             old = read(argv[3]) if os.path.isfile(argv[3]) else ""
             os.makedirs(os.path.dirname(argv[3]), exist_ok=True)
             with open(argv[3], "a", encoding="utf-8") as f:
-                f.write(("\n" if old and not old.endswith("\n") else "") + read(argv[1]))
+                f.write(("\n" if old and not old.endswith("\n") else "") + strip_frontmatter(read(argv[1])))
             return 0, ""
         if argv[0] == "allow" and argv[2:3] == ["in"]:      # one permission rule, added once to Claude Code's settings
             def change(data):
@@ -875,7 +882,7 @@ def gaps(system):
     binary = {key: b for key, b, _ in SERVERS}
     out.update({k: {} for k in servers_wanted(system["repo"]) if not shutil.which(binary[k])})
     need, marks = required(), markers()
-    rule = read(os.path.join(KISS, "rules", "codegraph.md"))
+    rule = strip_frontmatter(read(os.path.join(KISS, "rules", "codegraph.md")))
     for agent in system["agents"]:
         text, files, roots, note = agent_setup(agent)
         level = check_rule(agent, text, files, marks, rule)[0][0]
@@ -1440,17 +1447,27 @@ def selftest():
                 assert check_mcp("antigravity")[0][0] == "INFO" and "by hand" in check_mcp("antigravity")[0][2]
                 ag_mcp = [i for i in plan(dict(got, agents=["antigravity"]), gaps(dict(got, agents=["antigravity"]))) if i["what"] == "CodeGraph's MCP server"]
                 assert len(ag_mcp) == 1 and ag_mcp[0]["n"] is None and ag_mcp[0]["run"] == [] and "by hand:" in ag_mcp[0]["hand"], ag_mcp
-                # Plugin folder discovery (including paths with [ ]) and config AGENTS.md
+                # Plugin folder discovery (including paths with [ ]), always_on plugin rules, and config AGENTS.md
                 p_skill = os.path.join(ag_home, ".gemini", "config", "plugins", "kiss", "skills", "kiss-harness", "SKILL.md")
                 os.makedirs(os.path.dirname(p_skill), exist_ok=True)
                 with open(p_skill, "w") as f:
                     f.write("---\nname: kiss-harness\n---\n")
-                cfg_agents = os.path.join(ag_home, ".gemini", "config", "AGENTS.md")
-                with open(cfg_agents, "w") as f:
-                    f.write(read(os.path.join(KISS, "rules", "codegraph.md")))
+                p_rules = os.path.join(ag_home, ".gemini", "config", "plugins", "kiss", "rules")
+                os.makedirs(p_rules, exist_ok=True)
+                shutil.copyfile(os.path.join(KISS, "rules", "codegraph.md"), os.path.join(p_rules, "codegraph.md"))
+                shutil.copyfile(os.path.join(KISS, "rules", "feedback.md"), os.path.join(p_rules, "feedback.md"))
                 ag_text, ag_files, ag_roots, ag_note = agent_setup("antigravity")
-                assert ag_note == "" and cfg_agents in ag_files and any(lbl == "kiss" for lbl, _ in ag_roots), (ag_roots, ag_note)
-                assert check_rule("antigravity", ag_text, ag_files, markers(), read(os.path.join(KISS, "rules", "codegraph.md")))[0][0] == "OK"
+                assert ag_note == "" and any(lbl == "kiss" for lbl, _ in ag_roots), (ag_roots, ag_note)
+                assert os.path.join(p_rules, "codegraph.md") in ag_files and os.path.join(p_rules, "feedback.md") not in ag_files, ag_files
+                assert check_rule("antigravity", ag_text, ag_files, markers(), strip_frontmatter(read(os.path.join(KISS, "rules", "codegraph.md"))))[0][0] == "OK"
+                assert ("antigravity", "rule") not in gaps(dict(got, agents=["antigravity"]))
+                os.remove(os.path.join(p_rules, "codegraph.md"))
+                cfg_agents = os.path.join(ag_home, ".gemini", "config", "AGENTS.md")
+                assert execute(["cat", os.path.join(KISS, "rules", "codegraph.md"), ">>", cfg_agents]) == (0, "")
+                assert not read(cfg_agents).startswith("---") and "trigger:" not in read(cfg_agents), read(cfg_agents)[:120]
+                ag_text, ag_files, ag_roots, ag_note = agent_setup("antigravity")
+                assert cfg_agents in ag_files
+                assert check_rule("antigravity", ag_text, ag_files, markers(), strip_frontmatter(read(os.path.join(KISS, "rules", "codegraph.md"))))[0][0] == "OK"
                 assert check_skills("antigravity", ag_roots, {"kiss-harness": "Install KISS"})[0][:2] == ("OK", "antigravity")
             finally:
                 globals()["HOME"] = home_was
@@ -1488,7 +1505,8 @@ def selftest():
             assert check_index(None) == [] and "index" in gaps(dict(got, agents=[], repo=repo))   # no index: setup still offers init
             # D6: KISS's rule passes the rule check; a copy with other words is stale, and so is the rule of KISS 1 to 3 (its
             # two old lead-ins): it still counts as the rule, so setup offers to replace it
-            new = read(os.path.join(KISS, "rules", "codegraph.md"))
+            new = strip_frontmatter(read(os.path.join(KISS, "rules", "codegraph.md")))
+            assert not new.startswith("---") and "trigger:" not in new, new[:120]
             words = new.replace("Decide once per checkout", "Decide per checkout")
             old = new.replace("CodeGraph for code you do not know yet", "CodeGraph first, for every code question and before every edit").replace(
                 "Read or search directly when you know the file or the exact text", "grep, find or Read only for:")
@@ -1499,7 +1517,7 @@ def selftest():
                 got_rule = check_rule("claude", text, [os.path.join(fx, "kiss.md")], markers(), new)
                 assert got_rule[0][0] == want and why in got_rule[0][2], got_rule
             # D4: each WARN kind of the rule gets a numbered replace item naming its file; an OK copy and a FAIL none
-            real = read(os.path.join(KISS, "rules", "codegraph.md"))
+            real = strip_frontmatter(read(os.path.join(KISS, "rules", "codegraph.md")))
             def items(agent, path, text):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w") as f:
@@ -1863,7 +1881,7 @@ def main(argv):
 def report(agents):
     """The checks: (the report's lines, the number of FAIL lines)."""
     need, marks = required(), markers()
-    rule = read(os.path.join(KISS, "rules", "codegraph.md"))
+    rule = strip_frontmatter(read(os.path.join(KISS, "rules", "codegraph.md")))
     repo = run(["git", "rev-parse", "--show-toplevel"]).strip() if shutil.which("git") else ""
     rows = check_tools() + check_index(repo) + check_servers(repo) + check_feedback(settings_path(), project=os.getcwd())
     for agent in agents:

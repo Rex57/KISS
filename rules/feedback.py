@@ -8,7 +8,7 @@ The step holds the rule of rules/feedback.md (its one home) with the skill's nam
 version(): the first manifest the plugin root has, else "unknown") written in, so the run needs no read outside its
 project. Each KISS skill runs this as its last step (a Claude Code inline command).
 """
-import importlib.util, json, os, sys
+import importlib.util, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -20,7 +20,8 @@ _spec.loader.exec_module(prompt)                  # the version rule's one home 
 def step(n, skill, env, root=ROOT):
     if env.get("KISS_FEEDBACK") != "1":
         return ""
-    rule = open(os.path.join(root, "rules", "feedback.md"), encoding="utf-8").read()
+    raw = open(os.path.join(root, "rules", "feedback.md"), encoding="utf-8").read()
+    rule = re.sub(r"\A---\r?\n.*?\r?\n---(?:\r?\n)+", "", raw, count=1, flags=re.S)
     version = prompt.version(root) or "unknown"
     body = rule.split("\n\n", 2)[2].strip()                   # the rule without its heading and its intro
     body = body.replace("<the skill's name>", skill).replace("<version>", version)
@@ -32,6 +33,7 @@ def selftest():
     on = step(7, "kiss-doctor", {"KISS_FEEDBACK": "1"})
     version = json.load(open(os.path.join(ROOT, ".claude-plugin", "plugin.json")))["version"]   # another manifest
     assert on.startswith("7. **KISS feedback**"), on[:80]
+    assert "trigger:" not in on and not on.startswith("---"), on[:120]
     assert "Skill: kiss-doctor, KISS %s" % version in on and "## KISS feedback" in on and "Proposed changes:" in on, on
     assert "\n   Numbers: <the `Metrics:` line that `metrics.py --record` printed" in on and "never from\n   `metrics.md`" in on, on
     assert "This rule's home: rules/feedback.md" in on and "\n- **End your final message" in on and "\n1. " not in on, on
