@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 07de6df506d6.
+Commit: 378e3c779d46.
 
 This page says how the parts of KISS fit, and it holds the one [code map](#the-code-map). Other facts have other homes:
 [what KISS does for a user](docs/reference/kiss-fsd.md), [every command](docs/reference/commands.md),
@@ -16,7 +16,7 @@ says why nothing shows it.
 
 | Part | What it is | Evidence |
 |---|---|---|
-| Manifests | One small file per agent. It tells that agent that the folder is a plugin. | (confirmed: .claude-plugin/plugin.json:1-32, .codex-plugin/plugin.json:1-40, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-26) |
+| Manifests | One small file per agent. It tells that agent that the folder is a plugin. | (confirmed: .claude-plugin/plugin.json:1-32, .codex-plugin/plugin.json:1-40, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-27) |
 | Skills | Eight folders under `skills/`. The `SKILL.md` of each one is the text that the agent follows. | (confirmed: skills/kiss-harness/SKILL.md:7-16, skills/kiss-doctor/scripts/doctor.py:36-41) |
 | Scripts | Python files that the skill text tells the agent to run with `python3 -I`. They do the parts that need an exact result. | (confirmed: skills/kiss-harness/SKILL.md:14, skills/kiss-doctor/SKILL.md:38, skills/kiss-housekeeping/SKILL.md:24) |
 | Shared rules | The CodeGraph rule, the feedback rule, and the script that prints the feedback rule. | (confirmed: rules/codegraph.md:1, rules/feedback.md:1-4, rules/feedback.py:1-10) |
@@ -36,12 +36,12 @@ The steps are text, because the agent does the work. A check that must give the 
 | Claude Code | The same manifest, which names no skills path | The skills, as `kiss:<skill>` | (confirmed: mods/kiss-mini/register.tsx:1085-1086, skills/kiss-doctor/scripts/doctor.py:101-106) |
 | Codex | `.codex-plugin/plugin.json`; `.agents/plugins/marketplace.json` for the install | The skills, from `./skills/` | (confirmed: .codex-plugin/plugin.json:19, .agents/plugins/marketplace.json:3-9) |
 | Gemini CLI | `gemini-extension.json`, which names no skills path | The skills in the extension's folder | (inferred: skills/kiss-doctor/scripts/doctor.py:118-121 looks for skills in each extension folder) |
-| Antigravity | `.antigravity-plugin/plugin.json`, which names no skills path | The skills | (not confirmed: no line of the repo shows what Antigravity loads from a plugin folder) |
+| Antigravity | `.antigravity-plugin/plugin.json`, which names no skills path | The skills in `./skills/` under `~/.gemini/config/plugins/` | (inferred: skills/kiss-doctor/scripts/doctor.py:122-131 looks for skills in each installed plugin folder) |
 
-- Only the Claude Code manifest names the subagents and the mod (confirmed: .claude-plugin/plugin.json:19-27, .codex-plugin/plugin.json:19, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-26).
+- Only the Claude Code manifest names the subagents and the mod (confirmed: .claude-plugin/plugin.json:19-27, .codex-plugin/plugin.json:19, gemini-extension.json:1-5, .antigravity-plugin/plugin.json:1-27).
 - The other agents start a subagent with their own tool and the same prompt text (confirmed: skills/kiss-harness/references/agents.md:7-12).
 - All four manifests carry the same version, and `prompt.py` reads it from the first one it finds (confirmed: skills/kiss-harness/scripts/prompt.py:47, 182-190).
-- No manifest loads the CodeGraph rule. The user's own global instructions hold it, and `kiss-doctor setup` puts it there (confirmed: skills/kiss-harness/SKILL.md:52-53, skills/kiss-doctor/scripts/doctor.py:579-583).
+- No manifest loads the CodeGraph rule. The user's own global instructions hold it, and `kiss-doctor setup` puts it there (confirmed: skills/kiss-harness/SKILL.md:52-53, skills/kiss-doctor/scripts/doctor.py:596-600).
 
 One `skills/` folder serves all four agents, so a rule changes in one place (inferred: no second copy of a skill is
 in the repo).
@@ -229,7 +229,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `.claude-plugin/` | The Claude Code manifest, its marketplace file and an icon | (confirmed: .claude-plugin/plugin.json:1-32, .claude-plugin/marketplace.json:1-18) |
 | `.codex-plugin/` | The Codex manifest | (confirmed: .codex-plugin/plugin.json:1-40) |
 | `.agents/plugins/` | The Codex marketplace file | (confirmed: .agents/plugins/marketplace.json:1-17) |
-| `.antigravity-plugin/` | The Antigravity manifest | (confirmed: .antigravity-plugin/plugin.json:1-26) |
+| `.antigravity-plugin/` | The Antigravity manifest | (confirmed: .antigravity-plugin/plugin.json:1-27) |
 | `gemini-extension.json` | The Gemini CLI manifest | (confirmed: gemini-extension.json:1-5) |
 | `assets/` | The two SVG icons that the Codex and Antigravity manifests name | (confirmed: .codex-plugin/plugin.json:36-37, .antigravity-plugin/plugin.json:21) |
 | `claude-agents/` | The three named subagents | (confirmed: .claude-plugin/plugin.json:23-27) |
@@ -262,7 +262,7 @@ Every Python script here has a `--selftest` (inferred: a search finds that word 
 | `skills/kiss-dream/scripts/guard.py` | The only way a run changes a memory folder: it checks for another writer first | (confirmed: skills/kiss-dream/scripts/guard.py:1-19) |
 | `skills/kiss-dream/scripts/check_memory.py` | The memory gate: checks the notes and their index | (confirmed: skills/kiss-dream/scripts/check_memory.py:1-13) |
 | `skills/kiss-doctor/` | `SKILL.md`: the device check and the setup | (confirmed: skills/kiss-doctor/SKILL.md:8-19, 36) |
-| `skills/kiss-doctor/scripts/doctor.py` | Runs the checks and holds the table of install commands | (confirmed: skills/kiss-doctor/scripts/doctor.py:1-22, 548-554) |
+| `skills/kiss-doctor/scripts/doctor.py` | Runs the checks and holds the table of install commands | (confirmed: skills/kiss-doctor/scripts/doctor.py:1-22, 565-571) |
 | `.claude/skills/kiss-check-update/` | `SKILL.md`: how the owner follows the sources. `upstream.json`: the recorded versions | (confirmed: .claude/skills/kiss-check-update/SKILL.md:8-13) |
 | `.claude/skills/kiss-check-update/scripts/check_update.py` | Compares that record with the newest versions | (confirmed: .claude/skills/kiss-check-update/scripts/check_update.py:1-16) |
 | `tools/check_docs.py` | This repo's own copy of the docs gate, with its `CONFIG` | (confirmed: tools/check_docs.py:1-42) |
@@ -277,5 +277,4 @@ Claude Code writes a `tsconfig.json` in the root when it loads the plugin from a
 
 ## Open questions
 
-- Which path does Antigravity load the skills from? Its manifest names none (not confirmed: no line of the repo shows it).
 - What uses `.claude-plugin/icon.png`? No manifest names it (not confirmed: a search of the JSON, Markdown and Python files found no use).

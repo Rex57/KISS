@@ -43,9 +43,10 @@ gemini extensions install https://github.com/Rex57/KISS
 **Antigravity**
 
 ```bash
-git clone https://github.com/Rex57/KISS.git
-agy plugin install ./KISS
+agy plugin install https://github.com/Rex57/KISS
 ```
+
+Or from a local clone: `agy plugin install ./KISS`.
 
 **Then, after the first install and after each KISS update, run `kiss-doctor setup`** (Claude Code:
 `/kiss:kiss-doctor setup`; Codex: `$kiss:kiss-doctor setup`; Gemini CLI: say "kiss doctor setup"; Antigravity:
@@ -368,7 +369,7 @@ runs the checks again and lists the steps only you can do. It never runs `sudo` 
 it shows those lines for you to run. Name agents to set up those instead (`kiss-doctor setup claude codex`). The plan also
 offers two optional kinds of item: the language servers for `cgcallers`' LSP pass (only for a language your repo has
 files of), and CodeGraph's MCP server for each agent, added through the agent's own command (Claude Code also gets the
-permission `mcp__codegraph__*`; Antigravity: a step by hand). It never runs `codegraph install`. Or install each tool
+permission `mcp__codegraph__*`). It never runs `codegraph install`. Or install each tool
 yourself from its link, once per device, then run `kiss-doctor`: it checks the ones that a run needs.
 
 | Tool | Why | Install |
@@ -383,7 +384,7 @@ yourself from its link, once per device, then run `kiss-doctor`: it checks the o
 | `cgcallers` (in this repo) | CodeGraph's callers plus a word search of the importing files, before a delete or rename | `kiss-doctor setup` (into `~/.local/bin`, or the folder `KISS_BIN` names), or `install -m 755 skills/kiss-harness/scripts/cgcallers.py ~/.local/bin/cgcallers` (that folder on your `PATH`) |
 | [pyright](https://github.com/microsoft/pyright) (optional) | `cgcallers`' LSP pass for Python | `kiss-doctor setup` (for a repo with Python files), or `npm install -g pyright` |
 | [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) (optional) | `cgcallers`' LSP pass for JS/TS (it needs TypeScript 5 or 6: TypeScript 7 has no `tsserver.js`) | `kiss-doctor setup` (for a repo with JS/TS files), or `npm install -g typescript-language-server typescript@5` |
-| CodeGraph's MCP server (optional) | CodeGraph's tools in any session of each agent, without KISS | `kiss-doctor setup` (each agent's own `mcp add`: `claude mcp add --scope user codegraph -- codegraph serve --mcp` and the permission `mcp__codegraph__*`; `codex mcp add codegraph -- codegraph serve --mcp`; `gemini mcp add --scope user codegraph codegraph serve --mcp`; Antigravity: by hand in its MCP settings) |
+| CodeGraph's MCP server (optional) | CodeGraph's tools in any session of each agent, without KISS | `kiss-doctor setup` (each agent's own `mcp add`: `claude mcp add --scope user codegraph -- codegraph serve --mcp` and the permission `mcp__codegraph__*`; `codex mcp add codegraph -- codegraph serve --mcp`; `gemini mcp add --scope user codegraph codegraph serve --mcp`; `agy mcp add codegraph -- codegraph serve --mcp`) |
 | A headless browser (optional) | The reviewer uses a web UI | Chrome or Chromium, or Playwright |
 | [agentmemory](https://github.com/rohitg00/agentmemory) (optional) | Step 4 of `kiss-dream` | its README |
 | [kami](https://github.com/tw93/kami) (optional) | `kiss-docs pdf`: typesets the PDF; without it you get the Markdown only. The PDF also needs the Python packages weasyprint, pypdf, pymupdf and playwright: `kiss-docs` runs a missing one through `uv`, and names a missing system library in its report | its README |

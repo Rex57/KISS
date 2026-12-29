@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 07de6df506d6.
+Commit: 378e3c779d46.
 
 This page is for a person or an agent who changes KISS. It says how to run each test, what each one covers, and what no test covers. The rules that must hold are in [SPEC.md](../../SPEC.md). The release steps are in [release.md](release.md). The parts of the repo are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
@@ -12,7 +12,7 @@ KISS has no CI service. The `.github/` folder holds only an issue template (conf
 
 | Need | For | Mark |
 |---|---|---|
-| Python 3.9 or later | every script and selftest (the scripts use the standard library only) | (confirmed: skills/kiss-doctor/scripts/doctor.py:361) |
+| Python 3.9 or later | every script and selftest (the scripts use the standard library only) | (confirmed: skills/kiss-doctor/scripts/doctor.py:365) |
 | `claude` CLI | `claude plugin validate .` and `claude plugin test .` | (confirmed: tools/run_tests.py:34-35) |
 | TypeScript (`tsc`) and the types that Claude Code writes in `.claude-plugin/types` | the type check of the mod | (confirmed: mods/kiss-mini/tsconfig.json:9), (confirmed: .gitignore:11-12) |
 | `git` | the docs gate and several selftests, which build scratch repos | (inferred: the selftests of check_docs.py and proof.py run git in scratch folders) |
@@ -47,7 +47,7 @@ The 17 scripts that take `--selftest`:
 |---|---|
 | `skills/kiss-code-clean/scripts/rank.py` | (confirmed: skills/kiss-code-clean/scripts/rank.py:67) |
 | `skills/kiss-docs/scripts/cite.py` | (confirmed: skills/kiss-docs/scripts/cite.py:246) |
-| `skills/kiss-doctor/scripts/doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:1784) |
+| `skills/kiss-doctor/scripts/doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:1836) |
 | `skills/kiss-dream/scripts/check_memory.py` | (confirmed: skills/kiss-dream/scripts/check_memory.py:143) |
 | `skills/kiss-dream/scripts/guard.py` | (confirmed: skills/kiss-dream/scripts/guard.py:313) |
 | `skills/kiss-harness/scripts/callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:738) |
@@ -77,9 +77,10 @@ This runs the four `*.test.tsx` files of `mods/kiss-mini/`. They share the helpe
 
 ```
 claude plugin validate .
+agy plugin validate .
 ```
 
-It checks the plugin and its manifests and prints "Validation passed". It does not run the safety scan or the policy review of the directory (inferred: the command's own closing note).
+`claude plugin validate .` checks the Claude Code plugin and its manifests and prints "Validation passed". It does not run the safety scan or the policy review of the directory (inferred: the command's own closing note). `agy plugin validate .` validates `.antigravity-plugin/plugin.json` and Antigravity's bundled components when the Antigravity CLI (`agy`) is installed.
 
 ## The type check of the mod
 

@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 07de6df506d6.
+Commit: 378e3c779d46.
 
 Every file and store that KISS reads or writes: its form, who writes it, who reads it, and what you may delete. KISS has
 no database of its own: it keeps files in your repo's `.kiss/` folder, keys in Claude Code's plugin store (the mod only) and a
@@ -31,7 +31,7 @@ In this page, `R` is a run folder, `W` a run's worktree, `SCR` a run's scratch f
 | The mod's store keys | The mini tasks and the host's beat | Not by hand: the mod removes them | (confirmed: mods/kiss-mini/register.tsx:482-488, 754-758) |
 | `~/.cache/kiss-dream/<project>@<time>/` | One memory tidy-up's copies and drafts | The run moves it to the Trash at its end | (confirmed: skills/kiss-dream/SKILL.md:105-107) |
 | `~/Library/Caches/kiss-heavy/` on macOS, else `~/.cache/kiss-heavy/` | The queue for the heavy tests of this computer: `gate`, `slot-<n>` and `end-<n>`. The files hold numbers only | Yes, when no heavy test runs or waits | (confirmed: skills/kiss-harness/scripts/heavy.py:18, 32-35, 115-137, 164-194, 237) |
-| `<file>.kiss-backup-<time>` | The file as it was before `kiss-doctor` changed it | Yes, when you do not need the old text | (inferred: skills/kiss-doctor/scripts/doctor.py:496-506, no code removes a backup) |
+| `<file>.kiss-backup-<time>` | The file as it was before `kiss-doctor` changed it | Yes, when you do not need the old text | (inferred: skills/kiss-doctor/scripts/doctor.py:513-523, no code removes a backup) |
 
 **Git.** `kiss-harness` asks you to ignore `.kiss/runs/`, `.kiss/worktrees/`, `.kiss/scratch/` and `.playwright-mcp/`, or all of
 `.kiss/` (confirmed: skills/kiss-harness/SKILL.md:49-51). The mod adds `.kiss/` to the repo's `.git/info/exclude` when git does not ignore it yet
@@ -40,7 +40,7 @@ In this page, `R` is a run folder, `W` a run's worktree, `SCR` a run's scratch f
 
 **Safe writes.** The scripts write `run.json`, `lanes.json`, `marks.json`, `decisions.md`, `metrics.md`, `calls.jsonl` and each file `kiss-doctor` edits into a
 temporary file first, then rename it, so a stopped write keeps the old file. A left-over `*.tmp` or `*.kiss-new` file is safe to
-delete (confirmed: skills/kiss-harness/scripts/prompt.py:205-215, skills/kiss-harness/scripts/proof.py:84-91, skills/kiss-harness/scripts/metrics.py:816-826, skills/kiss-doctor/scripts/doctor.py:527-545, skills/kiss-harness/scripts/tickets.py:260-269). `tickets.py pass` writes `tickets.json` that way too (confirmed: skills/kiss-harness/scripts/tickets.py:307). The other files of a run are written in place (confirmed: skills/kiss-harness/scripts/tickets.py:908-909).
+delete (confirmed: skills/kiss-harness/scripts/prompt.py:205-215, skills/kiss-harness/scripts/proof.py:84-91, skills/kiss-harness/scripts/metrics.py:816-826, skills/kiss-doctor/scripts/doctor.py:544-562, skills/kiss-harness/scripts/tickets.py:260-269). `tickets.py pass` writes `tickets.json` that way too (confirmed: skills/kiss-harness/scripts/tickets.py:307). The other files of a run are written in place (confirmed: skills/kiss-harness/scripts/tickets.py:908-909).
 
 ## The run folder
 
@@ -237,13 +237,13 @@ old transcripts and this folder go to a dated folder in the Trash, never to `rm 
 
 | File | What KISS writes | Backup first? | Evidence |
 |---|---|---|---|
-| `~/.claude/settings.json` | `env.KISS_FEEDBACK` (`kiss-doctor feedback`); `mcp__codegraph__*` in `permissions.allow` (`kiss-doctor setup`) | Yes, when the file exists | (confirmed: skills/kiss-doctor/scripts/doctor.py:434-435, 475-483, 509-524, 722-729) |
-| `~/.claude/rules/kiss.md` | A copy of `rules/codegraph.md` | Yes, when the old copy differs | (confirmed: skills/kiss-doctor/scripts/doctor.py:278-288, 831-837) |
-| `~/.claude/CLAUDE.md`, or the file that holds the rule | Its CodeGraph section is moved out or replaced | Yes | (confirmed: skills/kiss-doctor/scripts/doctor.py:256-275, 291-312, 831-847) |
-| `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | The rule appended, or its old section replaced | No for an append; yes for a replace | (confirmed: skills/kiss-doctor/scripts/doctor.py:107-127, 256-275, 716-721, 867-870) |
-| `~/.local/bin/cgcallers` | A copy of `cgcallers.py` | No | (confirmed: skills/kiss-doctor/scripts/doctor.py:568-570, 736-740, 827) |
+| `~/.claude/settings.json` | `env.KISS_FEEDBACK` (`kiss-doctor feedback`); `mcp__codegraph__*` in `permissions.allow` (`kiss-doctor setup`) | Yes, when the file exists | (confirmed: skills/kiss-doctor/scripts/doctor.py:451-452, 492-500, 526-541, 739-746) |
+| `~/.claude/rules/kiss.md` | A copy of `rules/codegraph.md` | Yes, when the old copy differs | (confirmed: skills/kiss-doctor/scripts/doctor.py:282-292, 848-854) |
+| `~/.claude/CLAUDE.md`, or the file that holds the rule | Its CodeGraph section is moved out or replaced | Yes | (confirmed: skills/kiss-doctor/scripts/doctor.py:260-279, 295-316, 848-864) |
+| `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | The rule appended, or its old section replaced | No for an append; yes for a replace | (confirmed: skills/kiss-doctor/scripts/doctor.py:107-131, 260-279, 733-738, 884-887) |
+| `~/.local/bin/cgcallers` | A copy of `cgcallers.py` | No | (confirmed: skills/kiss-doctor/scripts/doctor.py:585-587, 753-757, 844) |
 | `<repo>/.git/info/exclude` | The ignore line of a `.kiss/` folder, appended | No | (confirmed: mods/kiss-mini/register.tsx:65-76, skills/kiss-mini/SKILL.md:50-53) |
-| `<repo>/.codegraph/` | CodeGraph's index: `codegraph init` and `sync` write it | No: CodeGraph can build it again | (confirmed: skills/kiss-doctor/scripts/doctor.py:571-572, skills/kiss-harness/SKILL.md:98) |
+| `<repo>/.codegraph/` | CodeGraph's index: `codegraph init` and `sync` write it | No: CodeGraph can build it again | (confirmed: skills/kiss-doctor/scripts/doctor.py:588-589, skills/kiss-harness/SKILL.md:98) |
 | `.kiss/leak-words.txt` of the KISS repo | The private words for `tools/leak_scan.py`: one pattern per line, `#` starts a comment. The owner writes it; only the scan reads it | Keep it, and never commit it: without it the scan refuses | (confirmed: tools/leak_scan.py:11-12, 32-53) |
 | `bench/results/<experiment>/` of the KISS repo | The benchmark's raw logs, diffs and grades. They hold paths of the computer, so git ignores them | Keep it: `report` and `publish` read it | (confirmed: bench/bench.py:23, .gitignore) |
 | `bench/report/result.md` of the KISS repo | The benchmark's public averages: names and numbers only | Git holds it | (confirmed: bench/bench.py:422-462) |
@@ -252,8 +252,8 @@ old transcripts and this folder go to a dated folder in the Trash, never to `rm 
 | `<repo>/docs/` and the root pages | The pages of `kiss-docs` and `kiss-housekeeping`; their homes are in [the docs standard](../../skills/kiss-housekeeping/standard.md) | Git holds them | (confirmed: skills/kiss-docs/SKILL.md:31-33) |
 
 A backup is a whole copy beside the file, `<file>.kiss-backup-<YYYYMMDD-HHMMSS>`, with `-2` for a second one in the same second
-(confirmed: skills/kiss-doctor/scripts/doctor.py:496-506). `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `KISS_BIN` move these files ([settings](settings.md)). An agent's own install
-commands write its plugin and MCP files, not KISS (confirmed: skills/kiss-doctor/scripts/doctor.py:594-622).
+(confirmed: skills/kiss-doctor/scripts/doctor.py:513-523). `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `KISS_BIN` move these files ([settings](settings.md)). An agent's own install
+commands write its plugin and MCP files, not KISS (confirmed: skills/kiss-doctor/scripts/doctor.py:611-640).
 
 ## Files KISS only reads
 
@@ -261,8 +261,8 @@ commands write its plugin and MCP files, not KISS (confirmed: skills/kiss-doctor
 |---|---|---|---|
 | `~/.claude/projects/*/<session>.jsonl`, and `agent-<id>.jsonl` with `agent-<id>.meta.json` under it | `metrics.py`; `kiss-dream` moves old ones to the Trash | Tokens, tool calls, an agent's last message | (confirmed: skills/kiss-harness/scripts/metrics.py:25-30, 142-156, skills/kiss-dream/SKILL.md:95-100) |
 | The version folders beside the running KISS | `prompt.py` | A newer installed KISS | (confirmed: skills/kiss-harness/scripts/prompt.py:182-202) |
-| Each agent's instructions, plugin list and skill folders | `kiss-doctor` | The CodeGraph rule and the skills | (confirmed: skills/kiss-doctor/scripts/doctor.py:97-127) |
-| `.zshrc` and the other shell profiles, the project's `.claude/` settings, `~/.gemini/settings.json` | `kiss-doctor` | Where the feedback mode is set; CodeGraph's MCP server | (confirmed: skills/kiss-doctor/scripts/doctor.py:404-409, 431-466) |
+| Each agent's instructions, plugin list and skill folders | `kiss-doctor` | The CodeGraph rule and the skills | (confirmed: skills/kiss-doctor/scripts/doctor.py:97-131) |
+| `.zshrc` and the other shell profiles, the project's `.claude/` settings, `~/.gemini/settings.json`, `~/.gemini/config/mcp_config.json` | `kiss-doctor` | Where the feedback mode is set; CodeGraph's MCP server | (confirmed: skills/kiss-doctor/scripts/doctor.py:406-426, 448-483) |
 
 ## upstream.json
 
@@ -288,7 +288,7 @@ KISS asks for no password and stores none on purpose (not confirmed: no line of 
   (confirmed: skills/kiss-harness/templates/reviewer.md:3). The facts file names the test accounts and how to sign in (confirmed: skills/kiss-harness/templates/project.md:47-51).
 - `calls.jsonl` keeps each Bash command whole, and the mod's store keeps the start of a worker's last 5 calls, so a secret typed
   into a command is saved there (inferred: skills/kiss-harness/scripts/metrics.py:61, 476-477, mods/kiss-mini/register.tsx:1192-1199).
-- A backup of `settings.json` holds every value of that file, also a secret in its `env` (inferred: skills/kiss-doctor/scripts/doctor.py:496-506).
+- A backup of `settings.json` holds every value of that file, also a secret in its `env` (inferred: skills/kiss-doctor/scripts/doctor.py:513-523).
 - kiss-dream's folder holds the old notes, secrets too, until the Trash; the memory gate fails a new note with a secret
   (confirmed: skills/kiss-dream/SKILL.md:106-107, skills/kiss-dream/scripts/check_memory.py:20-22, 60-62).
 - A task's `key` is a random value for the mod's own messages, not a login (confirmed: mods/kiss-mini/register.tsx:1212-1213).

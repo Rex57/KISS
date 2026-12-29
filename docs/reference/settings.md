@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 07de6df506d6.
+Commit: 378e3c779d46.
 
 This page lists what a person can set or must know: environment variables, the lines of the facts file, the fixed limits and the keys of the docs gate. It holds no command text: [commands.md](commands.md) has each command. [data.md](data.md) has each file KISS writes. What the product does is in [kiss-fsd.md](kiss-fsd.md).
 
@@ -12,10 +12,10 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 
 | Variable | Default | Who reads it, and what it does | Mark |
 |---|---|---|---|
-| `KISS_FEEDBACK` | off; only the value `1` turns it on, any other value or none is off | `rules/feedback.py` prints a skill's feedback step only when it is `1`. `kiss-doctor feedback on` or `off` writes `env.KISS_FEEDBACK` in the Claude Code user settings. | (confirmed: rules/feedback.py:21), (confirmed: rules/feedback.md:3-4), (confirmed: skills/kiss-doctor/scripts/doctor.py:480) |
-| `KISS_BIN` | `~/.local/bin` | `kiss-doctor` copies `cgcallers` into this folder. You put the folder on your PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:827), (confirmed: skills/kiss-doctor/scripts/doctor.py:569) |
+| `KISS_FEEDBACK` | off; only the value `1` turns it on, any other value or none is off | `rules/feedback.py` prints a skill's feedback step only when it is `1`. `kiss-doctor feedback on` or `off` writes `env.KISS_FEEDBACK` in the Claude Code user settings. | (confirmed: rules/feedback.py:21), (confirmed: rules/feedback.md:3-4), (confirmed: skills/kiss-doctor/scripts/doctor.py:497) |
+| `KISS_BIN` | `~/.local/bin` | `kiss-doctor` copies `cgcallers` into this folder. You put the folder on your PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:844), (confirmed: skills/kiss-doctor/scripts/doctor.py:586) |
 | `KISS_MINI_HOST` | unset | The mod `kiss-mini` treats a session as the background host only when it is `1`. The mod sets it itself, in the `--settings` of the host it starts. Do not set it by hand. | (confirmed: mods/kiss-mini/register.tsx:34), (confirmed: mods/kiss-mini/register.tsx:863) |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:435), (confirmed: skills/kiss-harness/scripts/metrics.py:74) |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | `kiss-doctor` reads the Claude Code settings, `CLAUDE.md` and `rules/` from it. `metrics.py` reads the agent transcripts from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:102), (confirmed: skills/kiss-doctor/scripts/doctor.py:452), (confirmed: skills/kiss-harness/scripts/metrics.py:74) |
 | `KISS_LAB` | `kiss-lab` in the temp folder | The folder that the agents of the benchmark work in. A run refuses one inside a git repo. Only `bench/bench.py` and `bench/judge.py` use it. | (confirmed: bench/bench.py:24) |
 | `KISS_BENCH_RESULTS` | `bench/results/` | Where the benchmark's raw results go. | (confirmed: bench/bench.py:23) |
 | `CODEX_HOME` | `~/.codex` | `kiss-doctor` reads the Codex `config.toml` from it. | (confirmed: skills/kiss-doctor/scripts/doctor.py:108) |
@@ -24,11 +24,11 @@ KISS has no settings file of its own. Each value below comes from the shell, fro
 | `KISS_HEAVY_FREE_GB`, `KISS_HEAVY_LOAD` | the computer's own values | For tests: the queue uses these numbers in place of the free memory and the load. | (confirmed: skills/kiss-harness/scripts/heavy.py:38-60) |
 | `KISS_HEAVY_INSIDE` | unset | The queue sets it for the command that it starts. A queue call inside that command then starts at once, so it does not wait for its own place. Do not set it by hand. | (confirmed: skills/kiss-harness/scripts/heavy.py:29, 206, 218) |
 | `TMPDIR` | `/tmp` | The mod uses `${TMPDIR}/kiss-mini/<id>` for a task that has no repository. The skill text says the same. | (confirmed: mods/kiss-mini/register.tsx:44-45), (confirmed: skills/kiss-mini/references/handoff.md:3-4) |
-| `CLAUDECODE` | unset | `kiss-doctor` lists the skills of this checkout as loaded only when it is `1`. | (confirmed: skills/kiss-doctor/scripts/doctor.py:818) |
-| `SHELL`, `COMSPEC` | empty | `kiss-doctor` reads the shell name from `SHELL`, else `COMSPEC`. | (confirmed: skills/kiss-doctor/scripts/doctor.py:822) |
-| `PATH` | the shell's | `kiss-doctor` prints the PATH it sees. `cgcallers` starts a language server only when its program is on PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:828), (confirmed: skills/kiss-harness/scripts/cgcallers.py:46-47) |
+| `CLAUDECODE` | unset | `kiss-doctor` lists the skills of this checkout as loaded only when it is `1`. | (confirmed: skills/kiss-doctor/scripts/doctor.py:835) |
+| `SHELL`, `COMSPEC` | empty | `kiss-doctor` reads the shell name from `SHELL`, else `COMSPEC`. | (confirmed: skills/kiss-doctor/scripts/doctor.py:839) |
+| `PATH` | the shell's | `kiss-doctor` prints the PATH it sees. `cgcallers` starts a language server only when its program is on PATH. | (confirmed: skills/kiss-doctor/scripts/doctor.py:845), (confirmed: skills/kiss-harness/scripts/cgcallers.py:46-47) |
 
-`kiss-doctor` finds where `KISS_FEEDBACK` is set in this order: the value of the running session decides; the label names the first of these that holds the same value: the Claude Code user settings, the project's `.claude/settings.local.json` then `.claude/settings.json`, a shell profile `export` line (confirmed: skills/kiss-doctor/scripts/doctor.py:438-466). The shell profiles it reads are `.zshenv`, `.zprofile`, `.zshrc`, `.bash_profile`, `.bashrc` and `.profile` (confirmed: skills/kiss-doctor/scripts/doctor.py:431). For Codex, Gemini CLI and Antigravity it prints the line for you to add, and writes nothing (confirmed: skills/kiss-doctor/scripts/doctor.py:486-493).
+`kiss-doctor` finds where `KISS_FEEDBACK` is set in this order: the value of the running session decides; the label names the first of these that holds the same value: the Claude Code user settings, the project's `.claude/settings.local.json` then `.claude/settings.json`, a shell profile `export` line (confirmed: skills/kiss-doctor/scripts/doctor.py:455-483). The shell profiles it reads are `.zshenv`, `.zprofile`, `.zshrc`, `.bash_profile`, `.bashrc` and `.profile` (confirmed: skills/kiss-doctor/scripts/doctor.py:448). For Codex, Gemini CLI and Antigravity it prints the line for you to add, and writes nothing (confirmed: skills/kiss-doctor/scripts/doctor.py:503-510).
 
 ## The facts file, `.kiss/project.md`
 
@@ -87,9 +87,9 @@ Each limit is a constant. To change one, edit the file.
 | Caller check, per name | 120 seconds | `LIMIT`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:64) |
 | Caller lines of a test helper that is gone | 20 in other files; past it, one line with their number. Not for a function in Python or JS/TS | `FEW`, `callcheck.py` | (confirmed: skills/kiss-harness/scripts/callcheck.py:174-196) |
 | Language-server pass | 120 seconds | `LSP_LIMIT`, `cgcallers.py` | (confirmed: skills/kiss-harness/scripts/cgcallers.py:48) |
-| `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:709) |
-| Least CodeGraph version | 1.6.4; `kiss-doctor` warns about an older one | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:342) |
-| Least Python version | 3.9 | the check in `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:361) |
+| `kiss-doctor` command | 300 seconds each | `TIMEOUT`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:726) |
+| Least CodeGraph version | 1.6.4; `kiss-doctor` warns about an older one | `CODEGRAPH_MIN`, `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:346) |
+| Least Python version | 3.9 | the check in `doctor.py` | (confirmed: skills/kiss-doctor/scripts/doctor.py:365) |
 | Mini: code workers at once | 3 from the harness, 1 from the owner's own task | `SLOTS` | (confirmed: mods/kiss-mini/register.tsx:26), (confirmed: mods/kiss-mini/register.tsx:789) |
 | Mini: code task time | 90 minutes, then it stops | `CODE_MAX` | (confirmed: mods/kiss-mini/register.tsx:23), (confirmed: mods/kiss-mini/register.tsx:719) |
 | Mini: brief length | 1500 characters | `BRIEF_MAX` | (confirmed: mods/kiss-mini/register.tsx:88), (confirmed: mods/kiss-mini/register.tsx:1138) |

@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 07de6df506d6.
+Commit: 378e3c779d46.
 IDs: REQ-1 to REQ-79, KEEP-1 to KEEP-13; shared with none.
 
 This page says what KISS does for the person who uses it. The words are in the [glossary](glossary.md). Every command and option is in [commands.md](commands.md), every file KISS writes is in [data.md](data.md), and every setting is in [settings.md](settings.md). How the parts fit is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
@@ -24,7 +24,7 @@ The owner is the person who runs the agent. The other users act for the owner or
 | Owner | Build a feature | Ask for it "with the harness", answer the questions, approve the tickets, wait for the build, review and fixes, read the merge gate, say "merge" | (confirmed: skills/kiss-harness/SKILL.md:3, 57-97, 238-242) |
 | Owner | Plan a product too big for one run | Start kiss-system-design, agree on the brief, settle one decision at a time, approve the design page and the run plan, start each run | (confirmed: skills/kiss-system-design/SKILL.md:21-73) |
 | Owner | Get a side task done | Type `/kiss-mini <task>`, go on with the main work, open the pane, answer a question if there is one, press a delivery button | (confirmed: mods/kiss-mini/register.tsx:1086-1118, 1290-1338) |
-| Owner | Set up a device | Run `kiss-doctor setup`, read the plan, answer with numbers, do the steps by hand, start a new session | (confirmed: skills/kiss-doctor/SKILL.md:19-34, skills/kiss-doctor/scripts/doctor.py:671-706) |
+| Owner | Set up a device | Run `kiss-doctor setup`, read the plan, answer with numbers, do the steps by hand, start a new session | (confirmed: skills/kiss-doctor/SKILL.md:19-34, skills/kiss-doctor/scripts/doctor.py:688-723) |
 | Owner | Write or clean up docs | Start kiss-docs with a word, or ask to "clean up the docs"; answer the questions; correct the pages | (confirmed: skills/kiss-docs/SKILL.md:15-27, 125-134, skills/kiss-housekeeping/SKILL.md:11-14, 46-55) |
 | Owner | Tidy an agent's memory | Say "tidy up memory", wait, read the report, decide the notes that wait | (confirmed: skills/kiss-dream/SKILL.md:12-13, 101-108) |
 | Owner | Find code to clean up | Start kiss-code-clean, read the ranked list, pick lines; each pick becomes a run or a side task | (confirmed: skills/kiss-code-clean/SKILL.md:27-73) |
@@ -151,12 +151,12 @@ A toast tells the session that started the task when it is done, ready, waiting 
 
 | Part | Field | Example | Rules | Evidence |
 |---|---|---|---|---|
-| Report line | level, agent or `device`, what was checked, fix | `FAIL  device       codegraph: not on PATH  [fix: README "Tools you need"]` | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:1821, skills/kiss-doctor/scripts/doctor.py:370-371) |
-| Report line | feedback mode, and where it is set | `feedback mode: off (set nowhere)` | REQ-68 | (confirmed: skills/kiss-doctor/scripts/doctor.py:469-472) |
-| Report end | the count of each level | `1 FAIL, 2 WARN, 3 INFO, 20 OK (claude)` | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:1822-1823) |
-| Plan head | system, shell, package manager, agents, repo | `KISS setup on macos (zsh), package manager: brew` | REQ-41 | (confirmed: skills/kiss-doctor/scripts/doctor.py:671-674) |
-| Plan item | number, name, agent, command, source, changes | `1. CodeGraph (device)` | REQ-41 | (confirmed: skills/kiss-doctor/scripts/doctor.py:675-678) |
-| Plan end | steps by hand, links to optional tools, plan id, the answer to give | `Answer all, none, or the numbers to install` | REQ-42, REQ-44 | (confirmed: skills/kiss-doctor/scripts/doctor.py:681-706) |
+| Report line | level, agent or `device`, what was checked, fix | `FAIL  device       codegraph: not on PATH  [fix: README "Tools you need"]` | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:1873, skills/kiss-doctor/scripts/doctor.py:374-375) |
+| Report line | feedback mode, and where it is set | `feedback mode: off (set nowhere)` | REQ-68 | (confirmed: skills/kiss-doctor/scripts/doctor.py:486-489) |
+| Report end | the count of each level | `1 FAIL, 2 WARN, 3 INFO, 20 OK (claude)` | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:1874-1875) |
+| Plan head | system, shell, package manager, agents, repo | `KISS setup on macos (zsh), package manager: brew` | REQ-41 | (confirmed: skills/kiss-doctor/scripts/doctor.py:688-691) |
+| Plan item | number, name, agent, command, source, changes | `1. CodeGraph (device)` | REQ-41 | (confirmed: skills/kiss-doctor/scripts/doctor.py:692-695) |
+| Plan end | steps by hand, links to optional tools, plan id, the answer to give | `Answer all, none, or the numbers to install` | REQ-42, REQ-44 | (confirmed: skills/kiss-doctor/scripts/doctor.py:698-723) |
 
 ### The feedback block
 
@@ -245,12 +245,12 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 
 ### kiss-doctor
 
-- **REQ-40** The checks print one line per item with OK, INFO, WARN or FAIL, and a count line at the end. A FAIL line names the README section with its fix. The skill calls an agent ready for a run only when that agent has no FAIL line. Acceptance: given a device with no CodeGraph, when the checks run, then a FAIL line names it and the exit code is 1. (confirmed: skills/kiss-doctor/scripts/doctor.py:360-377, 1802-1823, skills/kiss-doctor/SKILL.md:45-48)
-- **REQ-41** `setup` shows a numbered plan and waits. Each item has its command, its source and what it changes. The owner answers all, none or the numbers. Acceptance: given a plan of 3 items and the answer `1,3`, when it is applied, then item 2 does not run. (confirmed: skills/kiss-doctor/SKILL.md:19-29, skills/kiss-doctor/scripts/doctor.py:671-686, 748-758)
-- **REQ-42** The apply step refuses a plan that changed since the owner saw it, and an answer that is not in the plan. Acceptance: given another plan id, when `--apply` runs, then it prints `refused` and nothing runs. (confirmed: skills/kiss-doctor/scripts/doctor.py:665-668, 757-759, 785-786)
-- **REQ-43** Setup runs one item at a time and stops at the first failure. Then it runs the checks again. Acceptance: given item 1 that fails, when the output is read, then it names item 1 as FAIL and lists the items that did not run. (confirmed: skills/kiss-doctor/scripts/doctor.py:763-776, 789-795)
-- **REQ-44** Setup never runs `sudo` and never edits a shell profile. It prints those steps for the owner. Acceptance: given a Linux device with `apt`, when git is missing, then the plan shows the `sudo` command under "For you to do", with no number. (confirmed: skills/kiss-doctor/scripts/doctor.py:646-658, 689-701, 760-762)
-- **REQ-45** Before setup or the feedback switch changes a settings file or an old rule in an instructions file, it writes a backup beside it. Your lines outside the replaced section stay. Acceptance: given an edited rule section, when its item runs, then a file with `.kiss-backup-` in its name is there. (confirmed: skills/kiss-doctor/scripts/doctor.py:256-275, 291-312, 496-524)
+- **REQ-40** The checks print one line per item with OK, INFO, WARN or FAIL, and a count line at the end. A FAIL line names the README section with its fix. The skill calls an agent ready for a run only when that agent has no FAIL line. Acceptance: given a device with no CodeGraph, when the checks run, then a FAIL line names it and the exit code is 1. (confirmed: skills/kiss-doctor/scripts/doctor.py:364-381, 1854-1875, skills/kiss-doctor/SKILL.md:44-47)
+- **REQ-41** `setup` shows a numbered plan and waits. Each item has its command, its source and what it changes. The owner answers all, none or the numbers. Acceptance: given a plan of 3 items and the answer `1,3`, when it is applied, then item 2 does not run. (confirmed: skills/kiss-doctor/SKILL.md:19-29, skills/kiss-doctor/scripts/doctor.py:688-703, 765-775)
+- **REQ-42** The apply step refuses a plan that changed since the owner saw it, and an answer that is not in the plan. Acceptance: given another plan id, when `--apply` runs, then it prints `refused` and nothing runs. (confirmed: skills/kiss-doctor/scripts/doctor.py:682-685, 774-776, 802-803)
+- **REQ-43** Setup runs one item at a time and stops at the first failure. Then it runs the checks again. Acceptance: given item 1 that fails, when the output is read, then it names item 1 as FAIL and lists the items that did not run. (confirmed: skills/kiss-doctor/scripts/doctor.py:780-793, 806-812)
+- **REQ-44** Setup never runs `sudo` and never edits a shell profile. It prints those steps for the owner. Acceptance: given a Linux device with `apt`, when git is missing, then the plan shows the `sudo` command under "For you to do", with no number. (confirmed: skills/kiss-doctor/scripts/doctor.py:663-675, 706-718, 777-779)
+- **REQ-45** Before setup or the feedback switch changes a settings file or an old rule in an instructions file, it writes a backup beside it. Your lines outside the replaced section stay. Acceptance: given an edited rule section, when its item runs, then a file with `.kiss-backup-` in its name is there. (confirmed: skills/kiss-doctor/scripts/doctor.py:260-279, 295-316, 513-541)
 
 ### kiss-docs
 
@@ -293,7 +293,7 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 
 - **REQ-68** The mode is off by default, and only the value `1` of `KISS_FEEDBACK` turns it on. When it is off, a skill run has no feedback step. Acceptance: given `KISS_FEEDBACK=true`, when `feedback.py` runs, then it prints nothing. (confirmed: rules/feedback.py:20-28, 40-41, rules/feedback.md:3-4)
 - **REQ-69** When it is on, each run ends with one block, also a run that stops early. The block names no project, path, code, data or secret. Acceptance: given a run of one skill inside another, when the last message is read, then it has one block that names both skills. (confirmed: rules/feedback.md:6-29, rules/feedback.py:27-28)
-- **REQ-70** `kiss-doctor feedback on` writes a file only for Claude Code. For the other agents it prints the line to add. Acceptance: given `feedback on codex`, when it ends, then no file has changed. (confirmed: skills/kiss-doctor/SKILL.md:13-17, skills/kiss-doctor/scripts/doctor.py:475-493, 1786-1795)
+- **REQ-70** `kiss-doctor feedback on` writes a file only for Claude Code. For the other agents it prints the line to add. Acceptance: given `feedback on codex`, when it ends, then no file has changed. (confirmed: skills/kiss-doctor/SKILL.md:13-17, skills/kiss-doctor/scripts/doctor.py:492-510, 1838-1847)
 
 ## Error and edge cases
 
@@ -314,22 +314,22 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 | A branch was merged by hand or by a run | the task goes to done and its worktree goes, but a worktree with uncommitted changes, or that git cannot read, stays; a toast and a message to the sender say where | REQ-38 | (confirmed: mods/kiss-mini/register.tsx:690-717, mods/kiss-mini/tasks.test.tsx:714, mods/kiss-mini/reports.test.tsx:75, 92) |
 | A report comes after the task was stopped | it is sent once, marked "late report, after its stop"; the task stays failed | REQ-31 | (confirmed: mods/kiss-mini/register.tsx:563-572, mods/kiss-mini/tasks.test.tsx:406) |
 | A hand-off brief is over 1,500 characters | refused with the count; the owner's own long text is cut in the brief and saved whole beside it | REQ-36 | (confirmed: mods/kiss-mini/register.tsx:88, 376-390, 826, 1138, mods/kiss-mini/host.test.tsx:262) |
-| An older or edited copy of the CodeGraph rule | a WARN; setup offers to replace that section after a backup | REQ-45 | (confirmed: skills/kiss-doctor/scripts/doctor.py:165-194, 584-593) |
-| A settings file that is not valid JSON | "cannot read it as a JSON object"; the file is untouched | REQ-45 | (confirmed: skills/kiss-doctor/scripts/doctor.py:509-524) |
-| kiss-doctor on Antigravity | it cannot see the plugin folders and says so; the agent's own skill list decides | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:122-127, skills/kiss-doctor/SKILL.md:42) |
+| An older or edited copy of the CodeGraph rule | a WARN; setup offers to replace that section after a backup | REQ-45 | (confirmed: skills/kiss-doctor/scripts/doctor.py:169-198, 601-610) |
+| A settings file that is not valid JSON | "cannot read it as a JSON object"; the file is untouched | REQ-45 | (confirmed: skills/kiss-doctor/scripts/doctor.py:526-541) |
+| kiss-doctor on Antigravity | reads `~/.gemini/config/plugins/` and `~/.gemini/config/mcp_config.json`; when `mcp_config.json` cannot be read, MCP setup is by hand | REQ-40 | (confirmed: skills/kiss-doctor/scripts/doctor.py:122-131, 406-420, 892-894) |
 | agentmemory is not there or fails | that step is skipped and its report row says why | none | (confirmed: skills/kiss-dream/SKILL.md:46-50) |
 | A PDF build that fails | the job stops, and the last PDF stays as it was | REQ-52 | (confirmed: skills/kiss-docs/references/pdf.md:39-43) |
 
 ## Keep list
 
 - **KEEP-1** WHEN a run or a side task ends THE SYSTEM SHALL CONTINUE TO push nothing without the owner's yes, a standing yes for a CI proof's test branch, or the owner's press. (confirmed: skills/kiss-harness/SKILL.md:241-242, skills/kiss-harness/references/close.md:42-43, skills/kiss-harness/references/remote-proof.md:10-14, skills/kiss-harness/templates/implementer.md:5, mods/kiss-mini/register.tsx:1276-1283)
-- **KEEP-2** WHEN a step can lose data or record a false result THE SYSTEM SHALL CONTINUE TO check it in a script, not only in the skill's text. (confirmed: skills/kiss-dream/scripts/guard.py:98-107, skills/kiss-harness/scripts/metrics.py:655-691, 747-749, skills/kiss-harness/scripts/proof.py:194-218, skills/kiss-doctor/scripts/doctor.py:757-762, skills/kiss-harness/scripts/tickets.py:96-104)
+- **KEEP-2** WHEN a step can lose data or record a false result THE SYSTEM SHALL CONTINUE TO check it in a script, not only in the skill's text. (confirmed: skills/kiss-dream/scripts/guard.py:98-107, skills/kiss-harness/scripts/metrics.py:655-691, 747-749, skills/kiss-harness/scripts/proof.py:194-218, skills/kiss-doctor/scripts/doctor.py:774-779, skills/kiss-harness/scripts/tickets.py:96-104)
 - **KEEP-3** WHEN a skill from another plugin is missing THE SYSTEM SHALL CONTINUE TO do the run by its own copy of the rule. (confirmed: skills/kiss-harness/SKILL.md:18-35, skills/kiss-code-clean/SKILL.md:19-25, skills/kiss-mini/SKILL.md:20-31)
 - **KEEP-4** WHEN an agent sends a message THE SYSTEM SHALL CONTINUE TO refuse it as the owner's yes. (confirmed: skills/kiss-harness/references/side-tasks.md:24-25, skills/kiss-mini/SKILL.md:83-84, mods/kiss-mini/register.tsx:1212-1219, mods/kiss-mini/host.test.tsx:159, mods/kiss-mini/tasks.test.tsx:652)
 - **KEEP-5** WHEN a run merges THE SYSTEM SHALL CONTINUE TO move the main branch only by a fast-forward to a tested commit, and never by force. (confirmed: skills/kiss-harness/references/close.md:44-54, 71-73)
 - **KEEP-6** WHEN a run's worktree has uncommitted work THE SYSTEM SHALL CONTINUE TO leave it in place and ask. (confirmed: skills/kiss-harness/references/close.md:55-59)
 - **KEEP-7** WHEN something is missing on a device THE SYSTEM SHALL CONTINUE TO install it only on the owner's request, after the owner sees the command. (confirmed: skills/kiss-doctor/SKILL.md:10-11, 24-29)
-- **KEEP-8** WHEN the feedback mode is off THE SYSTEM SHALL CONTINUE TO print nothing about it in a skill's run, except in kiss-doctor's report. (confirmed: rules/feedback.py:20-22, skills/kiss-doctor/scripts/doctor.py:469-472)
+- **KEEP-8** WHEN the feedback mode is off THE SYSTEM SHALL CONTINUE TO print nothing about it in a skill's run, except in kiss-doctor's report. (confirmed: rules/feedback.py:20-22, skills/kiss-doctor/scripts/doctor.py:486-489)
 - **KEEP-9** WHEN KISS runs on Claude Code, Codex, Gemini CLI or Antigravity THE SYSTEM SHALL CONTINUE TO give the same flow, with each agent's own way to start a subagent. (confirmed: skills/kiss-harness/references/agents.md:3-12, skills/kiss-mini/SKILL.md:63-64, skills/kiss-doctor/scripts/doctor.py:27)
 - **KEEP-10** WHEN a memory note is replaced or removed THE SYSTEM SHALL CONTINUE TO keep the old one until it is in the Trash. (confirmed: skills/kiss-dream/SKILL.md:14-15, 68-76, 105-108, skills/kiss-dream/scripts/guard.py:121-132, 179-183)
 - **KEEP-11** WHEN a kiss-mini worker waits for the owner THE SYSTEM SHALL CONTINUE TO keep its worktree and its branch until the answer or a Discard. (confirmed: skills/kiss-mini/SKILL.md:67-69, skills/kiss-mini/references/handoff.md:74-76, mods/kiss-mini/reports.test.tsx:552)
@@ -338,4 +338,4 @@ Two kinds of rule are below. A script or the mod holds some of them, and its sel
 
 ## Open questions
 
-- On Gemini CLI and Antigravity, how to continue a subagent is "not documented", so each fix round starts a new agent. Has a whole run been tried there?, owner: Rex57. (confirmed: skills/kiss-harness/references/agents.md:7-15)
+- On Gemini CLI, how to continue a subagent is "not documented", so each fix round starts a new agent. Has a whole run been tried on Gemini CLI or Antigravity?, owner: Rex57. (confirmed: skills/kiss-harness/references/agents.md:7-15)

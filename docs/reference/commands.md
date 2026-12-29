@@ -2,7 +2,7 @@
 
 > Status: current · Owner: Rex57 · Reviewed: 2026-12-23
 
-Commit: 07de6df506d6.
+Commit: 378e3c779d46.
 
 This page lists every way to start a KISS skill, each skill's words and options, each script's command line, the tools of the kiss-mini mod and the messages that the mod's sessions send to each other. What the product does is in [kiss-fsd.md](kiss-fsd.md). Where the parts sit is in [ARCHITECTURE.md](../../ARCHITECTURE.md). Each file and store is in [data.md](data.md), and each environment variable and facts-file line is in [settings.md](settings.md). The rules that must hold are in [SPEC.md](../../SPEC.md).
 
@@ -83,11 +83,11 @@ An agent with no mod runs the steps of the skill in place of the mod (confirmed:
 
 | Form | What it does | Mark |
 |---|---|---|
-| `kiss-doctor` | Check each agent whose CLI is on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:1802 |
-| `kiss-doctor <agent> ...` | Check only the named agents: `claude`, `codex`, `gemini`, `antigravity` | confirmed: skills/kiss-doctor/scripts/doctor.py:27, skills/kiss-doctor/scripts/doctor.py:1803-1805 |
+| `kiss-doctor` | Check each agent whose CLI is on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:1854 |
+| `kiss-doctor <agent> ...` | Check only the named agents: `claude`, `codex`, `gemini`, `antigravity` | confirmed: skills/kiss-doctor/scripts/doctor.py:27, skills/kiss-doctor/scripts/doctor.py:1855-1857 |
 | `kiss-doctor setup [<agent> ...]` | Print the numbered plan of what is missing. It installs nothing | confirmed: skills/kiss-doctor/SKILL.md:19-23, skills/kiss-doctor/scripts/doctor.py:9-10 |
-| `setup ... --apply <answer> --plan <id>` | Run the plan items named by the answer (`all`, `none` or numbers such as `1,3`). The skill runs it only after the owner's answer | confirmed: skills/kiss-doctor/SKILL.md:24-32, skills/kiss-doctor/scripts/doctor.py:803-813 |
-| `kiss-doctor feedback on` or `feedback off` | Switch the feedback mode for the agent that runs the skill. Claude Code: writes `env.KISS_FEEDBACK` ("1" or "0") in the user settings, after a backup. Other agents: prints what to add by hand | confirmed: skills/kiss-doctor/SKILL.md:13-17, skills/kiss-doctor/scripts/doctor.py:475-493 |
+| `setup ... --apply <answer> --plan <id>` | Run the plan items named by the answer (`all`, `none` or numbers such as `1,3`). The skill runs it only after the owner's answer | confirmed: skills/kiss-doctor/SKILL.md:24-32, skills/kiss-doctor/scripts/doctor.py:820-830 |
+| `kiss-doctor feedback on` or `feedback off` | Switch the feedback mode for the agent that runs the skill. Claude Code: writes `env.KISS_FEEDBACK` ("1" or "0") in the user settings, after a backup. Other agents: prints what to add by hand | confirmed: skills/kiss-doctor/SKILL.md:13-17, skills/kiss-doctor/scripts/doctor.py:492-510 |
 
 ### Other skills
 
@@ -135,10 +135,10 @@ Every script runs as `python3 -I <path> ...` and uses the standard library only.
 
 | Script and forms | Prints | Exit codes | Mark |
 |---|---|---|---|
-| `doctor.py [AGENT ...]` | One line per check: OK, INFO, WARN or FAIL, the agent, the check and, for a WARN or FAIL, the README section with the fix; then `<n> FAIL, <n> WARN, <n> INFO, <n> OK (<agents>)` | 0. 1 when a line is FAIL. 1 with an unknown agent or no agent on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:17-18, skills/kiss-doctor/scripts/doctor.py:1802-1808, skills/kiss-doctor/scripts/doctor.py:1821-1823 |
-| `doctor.py feedback on` or `off <agent>` | What changed or what to add by hand, and a line that says a new session is needed | 0. 1 on a wrong form or a settings file it cannot write | confirmed: skills/kiss-doctor/scripts/doctor.py:1786-1794 |
-| `doctor.py setup [AGENT ...]` | The numbered plan, with a plan id; installs nothing | 0 when the plan has no failure. 1 otherwise | confirmed: skills/kiss-doctor/scripts/doctor.py:9-10, skills/kiss-doctor/scripts/doctor.py:1796-1801 |
-| `doctor.py setup [AGENT ...] --apply <answer> --plan <id>` | Runs the chosen items one at a time and stops at the first failure; then the checks again and the steps by hand | 0 when all ran. 1 on a failure, a changed plan or an agent not on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:11-14, skills/kiss-doctor/scripts/doctor.py:803-813, skills/kiss-doctor/scripts/doctor.py:1801 |
+| `doctor.py [AGENT ...]` | One line per check: OK, INFO, WARN or FAIL, the agent, the check and, for a WARN or FAIL, the README section with the fix; then `<n> FAIL, <n> WARN, <n> INFO, <n> OK (<agents>)` | 0. 1 when a line is FAIL. 1 with an unknown agent or no agent on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:5, skills/kiss-doctor/scripts/doctor.py:17-18, skills/kiss-doctor/scripts/doctor.py:1854-1860, skills/kiss-doctor/scripts/doctor.py:1873-1875 |
+| `doctor.py feedback on` or `off <agent>` | What changed or what to add by hand, and a line that says a new session is needed | 0. 1 on a wrong form or a settings file it cannot write | confirmed: skills/kiss-doctor/scripts/doctor.py:1838-1846 |
+| `doctor.py setup [AGENT ...]` | The numbered plan, with a plan id; installs nothing | 0 when the plan has no failure. 1 otherwise | confirmed: skills/kiss-doctor/scripts/doctor.py:9-10, skills/kiss-doctor/scripts/doctor.py:1848-1853 |
+| `doctor.py setup [AGENT ...] --apply <answer> --plan <id>` | Runs the chosen items one at a time and stops at the first failure; then the checks again and the steps by hand | 0 when all ran. 1 on a failure, a changed plan or an agent not on PATH | confirmed: skills/kiss-doctor/scripts/doctor.py:11-14, skills/kiss-doctor/scripts/doctor.py:820-830, skills/kiss-doctor/scripts/doctor.py:1853 |
 
 ### kiss-docs and kiss-code-clean
 
